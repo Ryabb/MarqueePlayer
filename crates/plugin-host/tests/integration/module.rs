@@ -28,7 +28,7 @@ impl Storage for Values {
     }
 }
 
-fn load(wasm: &[u8]) -> (Result<Instance, Fault>, Lines) {
+pub fn load(wasm: &[u8]) -> (Result<Instance, Fault>, Lines) {
     let lines: Lines = Default::default();
     let l = lines.clone();
     (Instance::load(wasm, Box::new(Values::default()), move |level, text| l.lock().unwrap().push((level, text))), lines)

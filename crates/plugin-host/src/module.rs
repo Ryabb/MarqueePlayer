@@ -75,8 +75,7 @@ impl std::fmt::Display for Fault {
 }
 
 fn short(e: impl std::fmt::Display) -> String {
-    let s: String = e.to_string().chars().filter(|c| !c.is_control()).take(300).collect();
-    s
+    plugin_api::label(&e.to_string(), 300)
 }
 
 fn fault(e: Error) -> Fault {

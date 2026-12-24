@@ -5,11 +5,14 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Runs a plugin's WebAssembly: loads and checks the module and calls it within a time and memory budget. No UI and no network of its own."
+description = "Runs a plugin's WebAssembly: loads and checks the module and calls it within a time and memory budget, one worker thread per plugin. No UI and no network of its own."
 
 [dependencies]
+plugin-api = { path = "../plugin-api" }
 wasmi.workspace = true
 log.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true
 # The `random` host function; already in the tree through ring (rustls) everywhere but Windows.
 getrandom = "0.2.17"
 

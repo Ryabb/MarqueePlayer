@@ -3,3 +3,4 @@
 
 mod guests;
 mod module;
+mod worker;
