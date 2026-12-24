@@ -3084,7 +3084,7 @@ msgstr "プラグイン"
 msgid "Home"
 msgstr "ホーム"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "アルバム"
 
@@ -4098,6 +4098,10 @@ msgid "play"
 msgid_plural "plays"
 msgstr[0] "回"
 
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "参加作品"
+
 #: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "プラグインフォルダを開けませんでした"
@@ -4113,6 +4117,10 @@ msgstr "{} に接続します。"
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
 msgstr "再生中の曲を知ります。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "ライブラリを読み取ります。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -7168,10 +7176,6 @@ msgstr "アーティスト"
 #: crates/app/ui/pages/artist.slint crates/app/ui/pages/listening.slint
 msgid "Top tracks"
 msgstr "人気曲"
-
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "参加作品"
 
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"

@@ -3134,7 +3134,7 @@ msgstr "Wtyczka"
 msgid "Home"
 msgstr "Start"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "Albumy"
 
@@ -4160,6 +4160,10 @@ msgstr[0] "odtworzenie"
 msgstr[1] "odtworzenia"
 msgstr[2] "odtworzeń"
 
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "Występuje na"
+
 #: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "Nie udało się otworzyć folderu wtyczek"
@@ -4175,6 +4179,10 @@ msgstr "Łączy się z {}."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
 msgstr "Wie, czego słuchasz."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "Odczytuje Twoją bibliotekę."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -7286,10 +7294,6 @@ msgstr "WYKONAWCA"
 #: crates/app/ui/pages/artist.slint crates/app/ui/pages/listening.slint
 msgid "Top tracks"
 msgstr "Top utwory"
-
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "Występuje na"
 
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"
