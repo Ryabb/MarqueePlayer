@@ -21,6 +21,36 @@ pub enum Event {
     /// Signed in to a music server, to another, or signed out (`None`); also sent after
     /// `started` when signed in.
     ServerChanged { server: Option<ServerInfo> },
+    /// A track started playing (an internet radio station is never told). Only with the
+    /// `listening` permission, as are the three below.
+    TrackStarted { track: TrackInfo },
+    /// The track was listened to long enough to count as a play (the rule plays are counted
+    /// and scrobbled by).
+    PlayCounted { track: TrackInfo },
+    Paused,
+    Resumed,
+}
+
+impl Event {
+    /// What only a plugin allowed `listening` is told.
+    pub fn is_listening(&self) -> bool {
+        matches!(self, Event::TrackStarted { .. } | Event::PlayCounted { .. } | Event::Paused | Event::Resumed)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TrackInfo {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_artist: String,
+    /// Seconds.
+    pub duration: f64,
+    /// The library's ID; 0 for a file played from outside the library.
+    pub library_id: i64,
+    /// The music server's ID, for a server's track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_id: Option<String>,
 }
 
 /// The signed-in music server.

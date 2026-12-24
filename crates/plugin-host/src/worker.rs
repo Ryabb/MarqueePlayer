@@ -114,6 +114,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
             Some(at) => rx.recv_deadline(at),
         };
         ok = match msg {
+            Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
