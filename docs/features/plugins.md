@@ -52,6 +52,11 @@ entry = "plugin.wasm"        # the module, beside plugin.toml (this is the defau
 [permissions]
 network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
+
+[[pages]]                    # up to 8, each with an entry in the sidebar
+id = "picks"
+title = "Picks"
+icon = "sparkle"             # one of the app's own (below); a plain one otherwise
 ```
 
 - `network` lists host names, with a port when it is not the scheme's own. `$server` means
@@ -113,6 +118,8 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `track_started` | A track started (never a radio station): its `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by. Only with `listening` |
 | `paused`, `resumed` | Only with `listening` |
+| `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
+| `pressed` | A button on one of its pages was pressed: the `page` and the button's `id` |
 | `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 
@@ -121,9 +128,10 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `http` | A request: an `id`, `method`, `url`, `headers`, a text `body` and a `timeout` in seconds (see [Network](#network)) |
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
 | `notify` | A short message at the bottom of the window |
+| `show_page` | What one of its pages shows (see [Pages](#pages)) |
 
 An action the app does not know, or one it refuses, is left out and logged, and the reply's
-other actions still run. IDs (of timers, and later of requests and nodes) are 1 to 64 of
+other actions still run. IDs (of timers, requests, pages and nodes) are 1 to 64 of
 `a-z 0-9 - _ . :`.
 
 ## Network
@@ -134,3 +142,27 @@ while you are signed out. A request with a user name or password in its address,
 `Content-Length` header, a body over 8 MiB, or to any other host is not sent; it is logged and
 answered `refused`. The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are
 out at once, and the rest wait their turn.
+
+## Pages
+
+A plugin's page holds what its last `show_page` for it said: a list of nodes, each with a
+`kind`, that the app draws with its own widgets, so the page follows the theme and works with
+the keyboard and a screen reader like any other. The page's title is the manifest's.
+
+```json
+{"type": "show_page", "page": "picks", "children": [
+  {"kind": "section", "title": "This week", "note": "From your plays", "children": [
+    {"kind": "text", "text": "Three albums for you.", "tone": "dim"},
+    {"id": "refresh", "kind": "button", "label": "Refresh", "primary": true}
+  ]}
+]}
+```
+
+| Kind | What |
+| --- | --- |
+| `section` | A heading (`title`), a line under it (`note`), and its `children` |
+| `text` | A paragraph; `tone` is `plain`, `dim` or `attention` |
+| `button` | A `label`, `primary` for the page's main one; it needs an `id`, which `pressed` reports |
+
+A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
+know, or with an ID that is not plain is not shown, and the page keeps what it showed.

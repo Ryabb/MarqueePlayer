@@ -2,14 +2,16 @@
 //!
 //! - [`Manifest`]: a plugin's `plugin.toml`, read and checked once ([`Manifest::parse`]).
 //! - [`Event`]: what the app tells a plugin; [`Reply`]: its answer, a list of [`Action`]s.
+//! - [`ui::Node`]: what a plugin's pages hold.
 //!
 //! A plugin's strings are shown as given (they are not in the app's catalogs), with control
 //! characters removed and their length capped ([`label`]).
 
 pub mod manifest;
 pub mod message;
+pub mod ui;
 
-pub use manifest::{Manifest, ManifestError, Network, Permissions};
+pub use manifest::{Manifest, ManifestError, Network, PageDecl, Permissions};
 pub use message::{Action, Event, HttpMethod, HttpRequest, HttpResult, Reply, ServerInfo, TrackInfo};
 
 /// The API this app speaks. A manifest's `api` above it needs a newer app.

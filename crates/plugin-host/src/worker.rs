@@ -162,6 +162,10 @@ impl Run {
                 }
                 Action::Notify { text } if text.trim().is_empty() => (self.out)(Output::Refused { action: "notify".into(), why: "an empty message".into() }),
                 Action::Notify { text } => for_app.push(Action::Notify { text: label(&text, 200) }),
+                Action::ShowPage { page, mut children } => match plugin_api::ui::prepare(&mut children) {
+                    Ok(()) => for_app.push(Action::ShowPage { page, children }),
+                    Err(why) => (self.out)(Output::Refused { action: "show_page".into(), why }),
+                },
             }
         }
         if !for_app.is_empty() {
