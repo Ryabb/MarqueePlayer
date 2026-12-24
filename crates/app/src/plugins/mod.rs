@@ -2,23 +2,115 @@
 //! by `plugin-host` on a thread of its own.
 //!
 //! - `catalog.rs`: what is in the plugins folder.
+//! - `net.rs`: a plugin's requests, through `crates/http`.
+//! - `storage.rs`: a plugin's keys and values, in a file of its own.
+//!
+//! A plugin runs only once the user allowed it, with what it asks for (settings.json,
+//! `plugins`); one that asks for more than was allowed waits until that is allowed too.
 
 mod catalog;
+mod net;
+mod storage;
 
+use std::cell::RefCell;
+use std::io::Read;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use crate::state::State;
+use plugin_api::{Action, Manifest, Network, Permissions};
+use plugin_host::{Output, Setup, Worker};
+use serde::{Deserialize, Serialize};
 
-/// At start: what the plugins folder holds, in the log.
+use crate::state::{self, State};
+
+/// What the user allowed a plugin (settings.json, `plugins`, by ID).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Grant {
+    /// The `network` entries of its manifest that were allowed, as written there.
+    pub network: Vec<String>,
+}
+
+thread_local! {
+    static WORKERS: RefCell<Vec<Worker>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What a plugin may do: what its manifest asks, if the grant covers all of it.
+fn allowed(m: &Manifest, grant: Option<&Grant>) -> Result<Permissions, String> {
+    let grant = grant.ok_or("not allowed yet")?;
+    let more: Vec<String> = m.permissions.network.iter().map(Network::to_string).filter(|n| !grant.network.contains(n)).collect();
+    if more.is_empty() { Ok(m.permissions.clone()) } else { Err(format!("asks for more than was allowed: {}", more.join(", "))) }
+}
+
+/// At start: the plugins folder read, and the plugins the user allowed started.
 pub fn install(st: &Rc<State>) {
     let (found, skipped) = catalog::scan(&st.paths.plugins());
-    for m in &found {
-        log::info!("plugin {} {} found", m.id, m.version);
+    for (folder, why) in skipped {
+        log::warn!("plugins: {folder} left out: {why}");
+    }
+    for f in found {
+        let m = &f.manifest;
         if !m.unknown.is_empty() {
             log::info!("plugin {}: plugin.toml keys this version does not know: {}", m.id, m.unknown.join(", "));
         }
+        let granted = match allowed(m, st.settings.borrow().plugins.get(&m.id)) {
+            Ok(p) => p,
+            Err(why) => {
+                log::info!("plugin {} {} not started: {why}", m.id, m.version);
+                continue;
+            }
+        };
+        let mut wasm = Vec::new();
+        let read = std::fs::File::open(f.dir.join(&m.entry)).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm));
+        if let Err(e) = read {
+            log::warn!("plugin {}: {}: {e}", m.id, m.entry);
+            continue;
+        }
+        let storage = Box::new(storage::FileStorage::open(st.paths.plugin_data().join(format!("{}.json", m.id))));
+        let id = m.id.clone();
+        match Worker::start(Setup { id: id.clone(), wasm, storage, granted, net: Arc::new(net::HttpNet) }, move |o| output(&id, o)) {
+            Ok(w) => {
+                log::info!("plugin {} {} started", m.id, m.version);
+                WORKERS.with(|ws| ws.borrow_mut().push(w));
+            }
+            Err(e) => log::warn!("plugin {}: no thread ({e})", m.id),
+        }
     }
-    for (folder, why) in skipped {
-        log::warn!("plugins: {folder} left out: {why}");
+}
+
+/// What a plugin's worker hands over, on its thread.
+fn output(id: &str, o: Output) {
+    match o {
+        Output::Actions(actions) => state::post(move |st| {
+            for a in actions {
+                if let Action::Notify { text } = a {
+                    crate::views::flash(st, &text);
+                }
+            }
+        }),
+        Output::Log { level, text } => log::log!(level, "plugin {id}: {text}"),
+        Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {why}"),
+        Output::Failed(fault) => log::warn!("plugin {id} {fault}"),
+        Output::Stopped => log::info!("plugin {id} stopped"),
+    }
+}
+
+/// At exit: each plugin told it is stopping, and waited for.
+pub fn stop() {
+    WORKERS.with(|ws| ws.borrow_mut().clear());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plugin_runs_only_with_all_it_asks_for_allowed() {
+        let m = Manifest::parse("[plugin]\nid = \"p-1\"\nname = \"P\"\nversion = \"1\"\napi = 1\n[permissions]\nnetwork = [\"api.example\", \"$server\"]").unwrap();
+        assert_eq!(allowed(&m, None), Err("not allowed yet".into()));
+        let some = Grant { network: vec!["api.example".into()] };
+        assert!(allowed(&m, Some(&some)).unwrap_err().contains("$server"));
+        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()] };
+        assert_eq!(allowed(&m, Some(&all)), Ok(m.permissions.clone()));
     }
 }

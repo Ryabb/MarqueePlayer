@@ -421,6 +421,7 @@ fn run() {
     server::downloads::stop_all(&st);
     server::streaming::shutdown();
     server::downloads::wait(Duration::from_secs(2));
+    plugins::stop();
     server::write::wait_for_timeline(Duration::from_secs(1));
     st.settings_dirty.set(true);
     st.flush_settings();

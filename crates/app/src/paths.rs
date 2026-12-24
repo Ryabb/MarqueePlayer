@@ -67,6 +67,12 @@ impl Paths {
         self.config.join("plugins")
     }
 
+    /// What each plugin keeps, a `<id>.json` each (`plugins::storage`). Not `plugins`, which is
+    /// the same folder where config and data are one (the portable edition, `MP_DATA_DIR`).
+    pub fn plugin_data(&self) -> PathBuf {
+        self.data.join("plugin-data")
+    }
+
     pub fn database(&self) -> PathBuf {
         self.data.join("library.db")
     }
