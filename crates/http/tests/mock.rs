@@ -344,3 +344,16 @@ fn same_server_calls_refuse_other_addresses_and_follow_same_server_paths() {
     assert!(e.to_string().contains("another address") && !e.to_string().contains("secret"), "{e}");
     assert!(other_seen.lock().unwrap().is_empty(), "the query string reached the other server: {:?}", other_seen.lock().unwrap());
 }
+
+/// Every header comes through in order, its name in lower case, a repeated one each time.
+#[test]
+fn every_header_comes_through_and_repeats_are_kept() {
+    let (url, _) = serve("/h", |_, c| {
+        write_head(c, "200 OK", &["Content-Length: 2".into(), "Set-Cookie: a=1; Path=/".into(), "Set-Cookie: b=2".into(), "X-Request-Id: 7".into()]);
+        c.write_all(b"ok").unwrap();
+    });
+    let r = http_client::download(&get(&url, &[], 5000), &mut Keep::default()).unwrap().head;
+    let h: Vec<(&str, &str)> = r.headers.iter().map(|(k, v)| (k.as_str(), v.as_str())).filter(|(k, _)| k.starts_with("set-") || k.starts_with("x-")).collect();
+    assert_eq!(h, [("set-cookie", "a=1; Path=/"), ("set-cookie", "b=2"), ("x-request-id", "7")]);
+    assert!(r.headers.iter().any(|(k, v)| k == "content-length" && v == "2"));
+}
