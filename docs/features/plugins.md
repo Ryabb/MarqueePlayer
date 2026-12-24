@@ -113,7 +113,7 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `track_started` | A track started (never a radio station): its `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by. Only with `listening` |
 | `paused`, `resumed` | Only with `listening` |
-| `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed` |
+| `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 
 | Action | What |
