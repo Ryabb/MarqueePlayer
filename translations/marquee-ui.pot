@@ -4123,6 +4123,34 @@ msgid_plural "plays"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr ""
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr ""
@@ -5411,6 +5439,10 @@ msgstr ""
 msgid "Application ID"
 msgstr ""
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr ""
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr ""
@@ -5445,6 +5477,10 @@ msgstr ""
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
+msgstr ""
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
 msgstr ""
 
 #: crates/app/src/sound.rs
@@ -8147,6 +8183,18 @@ msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr ""
 
 #: crates/app/ui/pages/settings/interface.slint

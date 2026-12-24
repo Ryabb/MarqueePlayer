@@ -4156,6 +4156,34 @@ msgstr[0] "прослушивание"
 msgstr[1] "прослушивания"
 msgstr[2] "прослушиваний"
 
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "Не удалось открыть папку плагинов"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "сервер, на котором вы вошли"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "Обращается к {}."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "Узнаёт, что вы слушаете."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "Больше ничего не просит."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "Он просит больше, чем вы разрешили. Включите его, чтобы разрешить и это."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "Он остановился с ошибкой; причина в журнале. Выключите и снова включите его, чтобы запустить заново."
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "станция отклонила подключение"
@@ -5458,6 +5486,10 @@ msgstr "Показывать в Discord"
 msgid "Application ID"
 msgstr "ID приложения"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "Установленные плагины"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "Сбросить все клавиши"
@@ -5493,6 +5525,10 @@ msgstr "Вернуть тему по умолчанию"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "Открыть папку тем"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "Открыть папку плагинов"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -8214,6 +8250,18 @@ msgstr "ID приложения Discord"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "Сохранить ID приложения Discord"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "Плагины"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "Функции, написанные другими. Каждая работает, только когда вы её разрешите."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "Скопируйте папку плагина в папку плагинов и перезапустите Marquee Player."
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

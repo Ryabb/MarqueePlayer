@@ -4094,6 +4094,34 @@ msgid "play"
 msgid_plural "plays"
 msgstr[0] "次播放"
 
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "无法打开插件文件夹"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "你已登录的服务器"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "访问 {}。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "会得知你在播放什么。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "不再要求其他权限。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "它要求的超出了你允许的范围。打开它即可一并允许。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "它因出错而停止；原因见日志。关闭再打开即可重新启动。"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "电台拒绝了连接"
@@ -5368,6 +5396,10 @@ msgstr "在 Discord 上显示"
 msgid "Application ID"
 msgstr "应用程序 ID"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "已安装的插件"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "重置所有按键"
@@ -5403,6 +5435,10 @@ msgstr "恢复默认主题"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "打开主题文件夹"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "打开插件文件夹"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -8086,6 +8122,18 @@ msgstr "Discord 应用程序 ID"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "保存 Discord 应用程序 ID"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "插件"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "他人编写的功能。每个插件只有在你允许后才会运行。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "将插件的文件夹复制到插件文件夹，然后重新启动 Marquee Player。"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

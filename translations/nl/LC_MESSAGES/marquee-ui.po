@@ -4125,6 +4125,34 @@ msgid_plural "plays"
 msgstr[0] "keer afgespeeld"
 msgstr[1] "keer afgespeeld"
 
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "Kan de pluginmap niet openen"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "de server waarbij je bent aangemeld"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "Bereikt {}."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "Krijgt te horen wat je afspeelt."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "Vraagt verder niets."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "Hij vraagt meer dan je hebt toegestaan. Zet hem aan om ook dat toe te staan."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "Hij is gestopt met een fout; het logboek zegt waarom. Zet hem uit en weer aan om hem opnieuw te starten."
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "de zender weigerde de verbinding"
@@ -5413,6 +5441,10 @@ msgstr "Tonen op Discord"
 msgid "Application ID"
 msgstr "Applicatie-ID"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "Geïnstalleerde plugins"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "Alle toetsen herstellen"
@@ -5448,6 +5480,10 @@ msgstr "Standaardthema herstellen"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "Themamap openen"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "Pluginmap openen"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -8150,6 +8186,18 @@ msgstr "Discord-applicatie-ID"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "De Discord-applicatie-ID opslaan"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "Plugins"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "Functies die anderen schreven. Elke draait pas als je hem toestaat."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "Kopieer de map van een plugin naar de pluginmap en start Marquee Player opnieuw."
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"
