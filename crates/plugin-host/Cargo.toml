@@ -1,0 +1,16 @@
+[package]
+name = "plugin-host"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Runs a plugin's WebAssembly: loads and checks the module and calls it within a time and memory budget. No UI and no network of its own."
+
+[dependencies]
+wasmi.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+# Test modules are written as WAT text; the app itself takes only binary modules.
+wat = "1.245.1"
