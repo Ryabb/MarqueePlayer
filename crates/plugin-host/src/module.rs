@@ -15,6 +15,8 @@ use std::sync::Arc;
 
 use wasmi::{AsContext, AsContextMut, Caller, Config, Engine, Error, Extern, ExternType, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TrapCode, TypedFunc, ValType};
 
+use crate::Storage;
+
 /// Larger modules are refused before they are read.
 pub const MAX_MODULE: usize = 32 * 1024 * 1024;
 pub const MEMORY: usize = 64 * 1024 * 1024;
@@ -26,17 +28,25 @@ pub const MAX_REPLY: usize = 4 * 1024 * 1024;
 /// A `log` line is cut at this many characters, and a minute's lines stop at [`LOG_LINES`].
 pub const LOG_TEXT: usize = 2000;
 pub const LOG_LINES: u32 = 120;
+/// A stored value, at most; the app's [`Storage`] caps them all together.
+pub const STORAGE_VALUE: usize = 1024 * 1024;
+pub const RANDOM_MAX: usize = 4096;
 
 /// The host functions a module may import from `marquee`, with their parameters and results.
 const IMPORTS: &[(&str, &[ValType], &[ValType])] = &[
     ("log", &[ValType::I32, ValType::I32, ValType::I32], &[]),
     ("now", &[], &[ValType::I64]),
+    ("random", &[ValType::I32, ValType::I32], &[]),
+    ("storage_get", &[ValType::I32, ValType::I32], &[ValType::I64]),
+    ("storage_set", &[ValType::I32, ValType::I32, ValType::I32, ValType::I32], &[ValType::I32]),
+    ("storage_remove", &[ValType::I32, ValType::I32], &[]),
 ];
 
 type Log = Arc<dyn Fn(log::Level, String) + Send + Sync>;
 
 struct HostState {
     limits: StoreLimits,
+    storage: Box<dyn Storage>,
     log: Log,
     log_minute: u64,
     log_lines: u32,
@@ -107,6 +117,10 @@ fn give(mut ctx: impl AsContextMut, memory: &Memory, alloc: &TypedFunc<i32, i32>
     Ok(pack(ptr as u32, len as u32))
 }
 
+fn key(memory: &Memory, ctx: impl AsContext, ptr: i32, len: i32) -> Result<String, Error> {
+    String::from_utf8(read(memory, ctx, ptr, len, 64)?).map_err(|_| Error::new("a key that is not UTF-8"))
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
@@ -137,6 +151,42 @@ fn linker(engine: &Engine) -> Linker<HostState> {
         Ok(())
     }).expect("one definition");
     l.func_wrap("marquee", "now", |_: Caller<'_, HostState>| -> i64 { now_ms() }).expect("one definition");
+    l.func_wrap("marquee", "random", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
+        let len = len as u32 as usize;
+        if len > RANDOM_MAX {
+            return Err(Error::new(format!("random: more than {RANDOM_MAX} bytes")));
+        }
+        let mut buf = vec![0; len];
+        getrandom::getrandom(&mut buf).map_err(|e| Error::new(format!("random: {e}")))?;
+        memory_of(&caller)?.write(&mut caller, ptr as u32 as usize, &buf).map_err(|_| Error::new("a pointer outside its memory"))
+    }).expect("one definition");
+    // -1 when there is no value; else where it was put, with the module's own mp_alloc.
+    l.func_wrap("marquee", "storage_get", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<i64, Error> {
+        let memory = memory_of(&caller)?;
+        let key = key(&memory, &caller, ptr, len)?;
+        let Some(value) = caller.data().storage.get(&key) else { return Ok(-1) };
+        let alloc = caller.get_export("mp_alloc").and_then(Extern::into_func).ok_or_else(|| Error::new("no mp_alloc export"))?.typed(&caller)?;
+        give(&mut caller, &memory, &alloc, value.as_bytes())
+    }).expect("one definition");
+    // 0 when kept; 1 when refused (a key that is not plain, or no room left), which is logged.
+    l.func_wrap("marquee", "storage_set", |mut caller: Caller<'_, HostState>, kp: i32, kl: i32, vp: i32, vl: i32| -> Result<i32, Error> {
+        let memory = memory_of(&caller)?;
+        let key = key(&memory, &caller, kp, kl)?;
+        let value = String::from_utf8(read(&memory, &caller, vp, vl, STORAGE_VALUE)?).map_err(|_| Error::new("a value that is not UTF-8"))?;
+        let s = caller.data_mut();
+        match s.storage.set(&key, Some(&value)) {
+            Ok(()) => Ok(0),
+            Err(why) => {
+                (s.log)(log::Level::Warn, format!("storage: {why}"));
+                Ok(1)
+            }
+        }
+    }).expect("one definition");
+    l.func_wrap("marquee", "storage_remove", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
+        let key = key(&memory_of(&caller)?, &caller, ptr, len)?;
+        let _ = caller.data_mut().storage.set(&key, None);
+        Ok(())
+    }).expect("one definition");
     l
 }
 
@@ -181,8 +231,8 @@ pub struct Instance {
 
 impl Instance {
     /// Checks and starts a module; its start function runs on the same budget as a call.
-    /// `log` is given each line the module logs, its control characters removed.
-    pub fn load(wasm: &[u8], log: impl Fn(log::Level, String) + Send + Sync + 'static) -> Result<Instance, Fault> {
+    /// `storage` holds its values; `log` is given each line it logs, control characters removed.
+    pub fn load(wasm: &[u8], storage: Box<dyn Storage>, log: impl Fn(log::Level, String) + Send + Sync + 'static) -> Result<Instance, Fault> {
         if wasm.len() > MAX_MODULE {
             return Err(Fault::Load(format!("larger than {} MiB", MAX_MODULE / (1024 * 1024))));
         }
@@ -195,7 +245,7 @@ impl Instance {
         let module = Module::new(&engine, wasm).map_err(|e| Fault::Load(short(e)))?;
         check_shape(&module).map_err(Fault::Load)?;
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(4).build();
-        let mut store = Store::new(&engine, HostState { limits, log: Arc::new(log), log_minute: 0, log_lines: 0 });
+        let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), log_minute: 0, log_lines: 0 });
         store.limiter(|s| &mut s.limits);
         store.set_fuel(FUEL).map_err(|e| Fault::Load(short(e)))?;
         let instance = linker(&engine).instantiate_and_start(&mut store, &module).map_err(|e| match fault(e) {

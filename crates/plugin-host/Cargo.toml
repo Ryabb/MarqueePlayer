@@ -10,6 +10,8 @@ description = "Runs a plugin's WebAssembly: loads and checks the module and call
 [dependencies]
 wasmi.workspace = true
 log.workspace = true
+# The `random` host function; already in the tree through ring (rustls) everywhere but Windows.
+getrandom = "0.2.17"
 
 [dev-dependencies]
 # Test modules are written as WAT text; the app itself takes only binary modules.

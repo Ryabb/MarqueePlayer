@@ -1,16 +1,37 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use plugin_host::{Fault, Instance, LOG_LINES};
+use plugin_host::{Fault, Instance, LOG_LINES, Storage};
 
 use crate::guests::{LOG, echo, guest, wat};
 
 type Lines = Arc<Mutex<Vec<(log::Level, String)>>>;
 
+/// Keeps values in memory; refuses more than four.
+#[derive(Default)]
+pub struct Values(pub Arc<Mutex<BTreeMap<String, String>>>);
+
+impl Storage for Values {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+
+    fn set(&mut self, key: &str, value: Option<&str>) -> Result<(), String> {
+        let mut values = self.0.lock().unwrap();
+        match value {
+            Some(_) if values.len() >= 4 && !values.contains_key(key) => return Err("full".into()),
+            Some(v) => values.insert(key.into(), v.into()),
+            None => values.remove(key),
+        };
+        Ok(())
+    }
+}
+
 fn load(wasm: &[u8]) -> (Result<Instance, Fault>, Lines) {
     let lines: Lines = Default::default();
     let l = lines.clone();
-    (Instance::load(wasm, move |level, text| l.lock().unwrap().push((level, text))), lines)
+    (Instance::load(wasm, Box::new(Values::default()), move |level, text| l.lock().unwrap().push((level, text))), lines)
 }
 
 fn texts(lines: &Lines) -> Vec<String> {
@@ -84,4 +105,65 @@ fn a_chatty_module_is_cut_short_in_the_log() {
     let texts = texts(&lines);
     assert_eq!(texts.len(), LOG_LINES as usize + 1);
     assert!(texts.last().unwrap().contains("left out"));
+}
+
+const STORAGE: &str = r#"(import "marquee" "log" (func $log (param i32 i32 i32)))
+    (import "marquee" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))
+    (import "marquee" "storage_get" (func $get (param i32 i32) (result i64)))
+    (import "marquee" "storage_remove" (func $remove (param i32 i32)))"#;
+
+/// Logs storage_get(key at 512, 1 byte) where the host put it, or "-" for none.
+const LOG_K: &str = r#"(local.set $r (call $get (i32.const 512) (i32.const 1)))
+    (if (i64.eq (local.get $r) (i64.const -1))
+        (then (call $log (i32.const 3) (i32.const 1024) (i32.const 1)))
+        (else (call $log (i32.const 3) (i32.wrap_i64 (i64.shr_u (local.get $r) (i64.const 32))) (i32.wrap_i64 (local.get $r)))))"#;
+
+#[test]
+fn storage_keeps_what_the_module_stores() {
+    // "k" = "v", read back, removed, read again.
+    let body = format!(r#"(local $r i64)
+        (drop (call $set (i32.const 512) (i32.const 1) (i32.const 513) (i32.const 1)))
+        {LOG_K}
+        (call $remove (i32.const 512) (i32.const 1))
+        {LOG_K}"#);
+    let values = Values::default();
+    let kept = values.0.clone();
+    let lines: Lines = Default::default();
+    let l = lines.clone();
+    let mut i = Instance::load(&guest(STORAGE, &body, "-"), Box::new(values), move |level, text| l.lock().unwrap().push((level, text))).unwrap();
+    i.call(b"x").unwrap();
+    assert_eq!(texts(&lines), ["v", "-"]);
+    assert!(kept.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_refused_value_is_told_and_logged() {
+    // Five one-byte keys, k v x y z; the store takes four.
+    let body = r#"(local $i i32)
+        (i32.store8 (i32.const 514) (i32.const 120))
+        (i32.store8 (i32.const 515) (i32.const 121))
+        (i32.store8 (i32.const 516) (i32.const 122))
+        (loop $l
+            (if (i32.ne (call $set (i32.add (i32.const 512) (local.get $i)) (i32.const 1) (i32.const 512) (i32.const 1)) (i32.const 0))
+                (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+            (local.set $i (i32.add (local.get $i) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $i) (i32.const 5))))"#;
+    let (i, lines) = load(&guest(STORAGE, body, "refused"));
+    i.unwrap().call(b"x").unwrap();
+    assert_eq!(texts(&lines), ["storage: full", "refused"]);
+}
+
+#[test]
+fn random_bytes_come_from_the_system_and_not_too_many() {
+    // Fills 16 bytes and logs whether any is not zero.
+    let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))
+        (import "marquee" "log" (func $log (param i32 i32 i32)))"#;
+    let body = r#"(call $random (i32.const 2048) (i32.const 16))
+        (if (i64.ne (i64.or (i64.load (i32.const 2048)) (i64.load (i32.const 2056))) (i64.const 0))
+            (then (call $log (i32.const 3) (i32.const 512) (i32.const 2))))"#;
+    let (i, lines) = load(&guest(imports, body, ""));
+    i.unwrap().call(b"x").unwrap();
+    assert_eq!(texts(&lines), ["kv"]);
+    let mut i = load(&guest(imports, "(call $random (i32.const 2048) (i32.const 5000))", "")).0.unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("random")));
 }
