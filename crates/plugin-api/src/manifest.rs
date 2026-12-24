@@ -41,6 +41,9 @@ pub struct Permissions {
     pub network: Vec<Network>,
     /// What is played: each track as it starts and once it counts as a play, pause and resume.
     pub listening: bool,
+    /// `library = "read"`: what the library holds; so far, the albums of each artist page
+    /// opened, which it may arrange.
+    pub library: bool,
 }
 
 /// A page the plugin draws (`[[pages]]`), and its entry in the sidebar.
@@ -141,12 +144,13 @@ struct RawPermissions {
     network: Vec<String>,
     #[serde(default)]
     listening: bool,
+    library: Option<String>,
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
-    ("permissions", &["network", "listening"]),
+    ("permissions", &["network", "listening", "library"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon"];
 
@@ -229,6 +233,11 @@ impl Manifest {
                 _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name (no scheme or path)", label(n, 80)) })?),
             });
         }
+        let library = match raw.permissions.library.as_deref().map(str::trim) {
+            None | Some("none") => false,
+            Some("read") => true,
+            Some(other) => return Err(ManifestError::Invalid { key: "permissions.library", why: format!("{:?} is not none or read", label(other, 20)) }),
+        };
         if raw.pages.len() > MAX_PAGES {
             return Err(ManifestError::Invalid { key: "pages", why: format!("more than {MAX_PAGES} pages") });
         }
@@ -248,7 +257,7 @@ impl Manifest {
             author: label(&p.author, 60),
             description: label(&p.description, 500),
             entry,
-            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening },
+            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library },
             pages,
             unknown,
         })

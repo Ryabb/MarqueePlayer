@@ -205,3 +205,24 @@ fn only_a_plugin_allowed_listening_is_told_what_plays() {
         assert_eq!(told.len(), if listening { 2 } else { 0 }, "{told:?}");
     }
 }
+
+#[test]
+fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
+    let arrange = r#"{"actions": [{"type": "arrange_artist", "artist": "a", "sections": [{"title": "Singles", "albums": [7]}]}]}"#;
+    for library in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { library, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()) };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        let album = plugin_api::AlbumInfo { id: 7, title: "One".into(), year: None, release_type: Some("single".into()), appears: false };
+        w.send(Event::ArtistOpened { artist: "a".into(), name: "A".into(), albums: vec![album] });
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        assert_eq!(logs(&seen).iter().any(|l| l.contains("artist_opened")), library, "{seen:?}");
+        let arranged = seen.iter().any(|o| matches!(o, Output::Actions(a) if matches!(&a[..], [Action::ArrangeArtist { .. }])));
+        let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "arrange_artist"));
+        assert_eq!((arranged, refused), (library, !library));
+    }
+}

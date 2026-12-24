@@ -25,7 +25,8 @@ left out still opens from its key or links.
 - **Albums** sorts by artist, title, release date, date added or most played, either way
   round. The filter box narrows the grid as you type; Enter goes to the covers, Esc clears it.
 - **Artists** lists every album artist; an artist's page has their albums, the albums they
-  appear on and their most played tracks.
+  appear on and their most played tracks. A [plugin](plugins.md#artist-pages) may arrange the
+  albums in sections of its own (singles and EPs apart, say).
 - **Genres** and **Labels** open their albums.
 - **Artists**, **Genres**, **Labels** and **Playlists** have name filters. Type part of a name
   to narrow the list. Case and accents are ignored. Esc clears the filter.
