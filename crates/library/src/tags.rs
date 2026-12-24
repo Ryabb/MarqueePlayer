@@ -46,6 +46,7 @@ pub struct TrackTags {
     /// Each genre (`names::split_genres` of each value).
     pub genres: Vec<String>,
     pub label: Option<String>,
+    /// RELEASETYPE as shown: the primary type, then any secondary ones ("album; live").
     pub release_type: Option<String>,
     pub mb_album_id: Option<String>,
     /// MUSICBRAINZ_TRACKID (Picard's recording id): what a server's copy of the track is
@@ -506,7 +507,7 @@ fn read_unguarded(path: &Path, want_art: bool) -> Result<(TrackTags, Option<Vec<
     let genre_values = all(tag, ItemKey::Genre);
     (t.genre, t.genres) = genres_of(&genre_values);
     t.label = get(tag, ItemKey::Label).or_else(|| get(tag, ItemKey::Publisher)).map(|s| names::tidy(&s));
-    t.release_type = get(tag, ItemKey::MusicBrainzReleaseType);
+    t.release_type = shown(&all(tag, ItemKey::MusicBrainzReleaseType));
     t.mb_album_id = get(tag, ItemKey::MusicBrainzReleaseId);
     t.mb_recording_id = get(tag, ItemKey::MusicBrainzRecordingId).map(|s| s.to_ascii_lowercase());
     t.compilation = flag(tag, ItemKey::FlagCompilation);

@@ -148,6 +148,8 @@ pub fn run_library() {
         check(r, "two spellings of a title: case and spaces merge, other words do not", has("Patchwork", "Scarlet Foxes", 8) && has("Patchwork (Deluxe)", "Scarlet Foxes", 1), String::new());
         let dates: Option<(String, String, String)> = st.db.query_row("SELECT date, genre, label FROM albums WHERE title = 'Dates'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
         check(r, "album values are the most common (fullest date of the year)", dates == Some(("2004-03-15".into(), "Pop".into(), "Paper Moon".into())), format!("{dates:?}"));
+        let types: Option<String> = st.db.query_row("SELECT release_type FROM albums WHERE title = 'Live'", [], |r| r.get(0)).ok();
+        check(r, "every release type of a file is kept", types.as_deref() == Some("album; live"), format!("{types:?}"));
         let paper: Vec<(String, i64)> = query::album_artists(&st.db).unwrap_or_default().into_iter().filter(|g| library::names::norm(&g.name) == "the paper harbour").map(|g| (g.name, g.albums)).collect();
         check(r, "names in other case and spacing are one artist, in the most common spelling", paper == vec![("The Paper Harbour".to_owned(), 4)], format!("{paper:?}"));
         let zoe = query::album_artists(&st.db).unwrap_or_default().into_iter().filter(|g| g.name.starts_with("Zo")).count();

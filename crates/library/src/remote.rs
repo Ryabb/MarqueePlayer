@@ -186,7 +186,7 @@ pub struct RemoteAlbum {
     pub release_date: Option<String>,
     pub genres: Vec<String>,
     pub label: Option<String>,
-    /// MusicBrainz release types ("album", "live"...); the first is kept, as a tag's is.
+    /// MusicBrainz release types ("album", "live"...); kept joined with "; ", as a tag's are.
     pub release_types: Vec<String>,
     pub compilation: bool,
     pub mb_album_id: Option<String>,
@@ -1036,7 +1036,7 @@ fn write_song(tx: &Connection, row: Option<i64>, album: i64, a: &RemoteAlbum, k:
         original,
         release,
         a.label.as_deref().map(names::tidy).filter(|l| !l.is_empty()),
-        a.release_types.first().cloned(),
+        Some(a.release_types.join("; ")).filter(|t| !t.is_empty()),
         lower_mb(a.mb_album_id.as_deref()),
         a.compilation,
         lower_mb(s.mb_recording_id.as_deref()),

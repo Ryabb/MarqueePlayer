@@ -356,7 +356,7 @@ fn messy(lib: &mut Lib) {
             lib.add(
                 format!("Messy/Atomic Tides/Live CD{d}/{t:02}.flac"),
                 Fmt::Flac,
-                kv(&[(K::TrackArtist, "Atomic Tides"), (K::AlbumArtist, "Atomic Tides"), (K::AlbumTitle, "Live"), (K::TrackTitle, &format!("Live {d}-{t}")), (K::TrackNumber, &t.to_string()), (K::DiscNumber, &d.to_string()), (K::RecordingDate, "2010")]),
+                kv(&[(K::TrackArtist, "Atomic Tides"), (K::AlbumArtist, "Atomic Tides"), (K::AlbumTitle, "Live"), (K::TrackTitle, &format!("Live {d}-{t}")), (K::TrackNumber, &t.to_string()), (K::DiscNumber, &d.to_string()), (K::RecordingDate, "2010"), (K::MusicBrainzReleaseType, "album"), (K::MusicBrainzReleaseType, "live")]),
             );
         }
         lib.covers.push((format!("Messy/Atomic Tides/Live CD{d}"), 924));
