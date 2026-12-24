@@ -15,7 +15,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
-use plugin_api::{API, Action, Event, HttpRequest, HttpResult, Permissions, Reply, label, valid_key};
+use plugin_api::{API, Action, Event, HttpRequest, HttpResult, Network, Permissions, Reply, ServerInfo, label, valid_key};
 
 use crate::{Instance, Net, Output, Storage, policy};
 
@@ -27,7 +27,7 @@ pub const MAX_QUEUED: usize = 256;
 
 enum Msg {
     Event(Event),
-    Server(Option<String>),
+    Server(Option<ServerInfo>),
     HttpDone(String, HttpResult),
     Stop,
 }
@@ -79,9 +79,10 @@ impl Worker {
         let _ = self.tx.send(Msg::Event(event));
     }
 
-    /// The signed-in server's address (`None`: signed out), for `$server`.
-    pub fn set_server(&self, url: Option<&str>) {
-        let _ = self.tx.send(Msg::Server(url.and_then(|u| policy::authority(u).ok())));
+    /// Signed in to `server` (with its address), or signed out: the plugin is told, with the
+    /// address only if it was allowed `$server`, which then reaches that host.
+    pub fn server_changed(&self, server: Option<ServerInfo>) {
+        let _ = self.tx.send(Msg::Server(server));
     }
 }
 
@@ -112,8 +113,9 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
         ok = match msg {
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
-                run.server = s;
-                true
+                run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
+                let told = s.map(|s| ServerInfo { url: s.url.filter(|_| run.granted.network.contains(&Network::SignedInServer)), ..s });
+                run.event(&Event::ServerChanged { server: told })
             }
             Ok(Msg::HttpDone(id, result)) => {
                 run.in_flight -= 1;
