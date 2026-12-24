@@ -3109,7 +3109,7 @@ msgstr "Plugin"
 msgid "Home"
 msgstr "Start"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "Alben"
 
@@ -4129,6 +4129,10 @@ msgid_plural "plays"
 msgstr[0] "Wiedergabe"
 msgstr[1] "Wiedergaben"
 
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "Zu hören auf"
+
 #: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "Plugin-Ordner konnte nicht geöffnet werden"
@@ -4144,6 +4148,10 @@ msgstr "Erreicht {}."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
 msgstr "Erfährt, was du hörst."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "Liest deine Mediathek."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -7227,10 +7235,6 @@ msgstr "INTERPRET"
 #: crates/app/ui/pages/artist.slint crates/app/ui/pages/listening.slint
 msgid "Top tracks"
 msgstr "Top-Titel"
-
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "Zu hören auf"
 
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"

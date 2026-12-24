@@ -3134,7 +3134,7 @@ msgstr "Плагин"
 msgid "Home"
 msgstr "Главная"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "Альбомы"
 
@@ -4160,6 +4160,10 @@ msgstr[0] "прослушивание"
 msgstr[1] "прослушивания"
 msgstr[2] "прослушиваний"
 
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "Встречается на"
+
 #: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "Не удалось открыть папку плагинов"
@@ -4175,6 +4179,10 @@ msgstr "Обращается к {}."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
 msgstr "Узнаёт, что вы слушаете."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "Читает вашу медиатеку."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -7286,10 +7294,6 @@ msgstr "ИСПОЛНИТЕЛЬ"
 #: crates/app/ui/pages/artist.slint crates/app/ui/pages/listening.slint
 msgid "Top tracks"
 msgstr "Популярные треки"
-
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "Встречается на"
 
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"
