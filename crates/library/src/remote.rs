@@ -186,7 +186,7 @@ pub struct RemoteAlbum {
     pub release_date: Option<String>,
     pub genres: Vec<String>,
     pub label: Option<String>,
-    /// MusicBrainz release types ("album", "live"...); the first is kept, as a tag's is.
+    /// MusicBrainz release types ("album", "live"...); kept joined with "; ", as a tag's are.
     pub release_types: Vec<String>,
     pub compilation: bool,
     pub mb_album_id: Option<String>,
@@ -1036,7 +1036,7 @@ fn write_song(tx: &Connection, row: Option<i64>, album: i64, a: &RemoteAlbum, k:
         original,
         release,
         a.label.as_deref().map(names::tidy).filter(|l| !l.is_empty()),
-        a.release_types.first().cloned(),
+        Some(a.release_types.join("; ")).filter(|t| !t.is_empty()),
         lower_mb(a.mb_album_id.as_deref()),
         a.compilation,
         lower_mb(s.mb_recording_id.as_deref()),
@@ -1391,7 +1391,8 @@ fn sync_inner(conn: &mut Connection, identity: &str, catalog: &Catalog, opts: &S
 /// from it).
 fn keep(tx: &Connection, a: &RemoteAlbum, first: &HashMap<&str, &str>) -> rusqlite::Result<(bool, usize)> {
     let data = serde_json::to_string(a).unwrap_or_default();
-    let hash = hash_of(&[&data]);
+    // An album of several release types was written with the first alone: placed again once.
+    let hash = if a.release_types.len() > 1 { hash_of(&[&data, "every release type"]) } else { hash_of(&[&data]) };
     let stored: Option<i64> = tx.prepare_cached("SELECT hash FROM remote_albums WHERE id = ?1")?.query_row([&a.id], |r| r.get(0)).optional()?;
     let changed_album = stored != Some(hash);
     if changed_album {

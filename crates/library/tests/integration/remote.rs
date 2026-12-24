@@ -348,6 +348,7 @@ fn a_server_alone_is_a_library() {
     jazz.songs[1].artists.push(RemoteArtist { name: "Guest Horn".into(), ..Default::default() });
     jazz.artist_sort = Some("Example, Miles".into());
     jazz.created = Some(1_500_000_000_000);
+    jazz.release_types = vec!["album".into(), "live".into()];
     let mut various = server("v1", &al("Various Artists", "Hits Today", Some("2020"), Some("ABCD-1"), tracks("Hit", 2)), None);
     various.compilation = true;
     various.songs[0].artist = "Singer One".into();
@@ -372,7 +373,7 @@ fn a_server_alone_is_a_library() {
     let facts = query::album_facts(&lib.conn, jazz_id).unwrap().unwrap();
     assert_eq!(facts.key, "nd:j1");
     assert_eq!(facts.folder, "navidrome:album/j1");
-    assert_eq!((facts.date.as_deref(), facts.label.as_deref(), facts.release_type.as_deref()), (Some("1959-08-17"), Some("Server Label"), Some("album")));
+    assert_eq!((facts.date.as_deref(), facts.label.as_deref(), facts.release_type.as_deref()), (Some("1959-08-17"), Some("Server Label"), Some("album; live")));
     assert_eq!((facts.added_at, facts.added_source.as_deref()), (1_500_000_000_000, Some("server")));
     assert_eq!(facts.genres, ["Jazz", "Modal"]);
     assert_eq!(facts.first_track, None, "no file to look in for art");
