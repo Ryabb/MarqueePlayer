@@ -145,9 +145,17 @@ out at once, and the rest wait their turn.
 
 ## Pages
 
+Each page in a running plugin's manifest has an entry in the sidebar, after the app's own and
+before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, `clock`,
+`cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
+`sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
+plugin hears `page_opened` each time it is opened. Turned off, its entries go, and a page of
+it on screen gives way to Home.
+
 A plugin's page holds what its last `show_page` for it said: a list of nodes, each with a
 `kind`, that the app draws with its own widgets, so the page follows the theme and works with
-the keyboard and a screen reader like any other. The page's title is the manifest's.
+the keyboard and a screen reader like any other. The page's title is the manifest's; until
+the plugin shows something, the page says there is nothing to show yet.
 
 ```json
 {"type": "show_page", "page": "picks", "children": [

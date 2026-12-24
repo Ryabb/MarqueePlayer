@@ -4,6 +4,7 @@
 //!
 //! - `catalog.rs`: what is in the plugins folder.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
+//! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
 //!
 //! A plugin runs only once the user allowed it, with what it asks for (settings.json,
@@ -11,6 +12,7 @@
 
 mod catalog;
 mod net;
+pub mod pages;
 mod storage;
 
 use std::cell::{Cell, RefCell};
@@ -18,7 +20,7 @@ use std::io::Read;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use plugin_api::{Action, Event, Network, Permissions, ServerInfo, TrackInfo};
+use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
 use plugin_host::{Output, Setup, Worker};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -94,6 +96,28 @@ pub fn install(st: &Rc<State>) {
     }
     PLUGINS.with(|p| *p.borrow_mut() = entries);
     show(st);
+    crate::sidebar::refresh(st);
+}
+
+/// `f` with each running plugin's manifest, in order.
+fn each_running(mut f: impl FnMut(&Manifest)) {
+    PLUGINS.with(|p| p.borrow().iter().filter(|e| e.worker.is_some()).for_each(|e| f(&e.found.manifest)));
+}
+
+/// The first of `f`'s answers for the running plugins' pages (plugin ID, page ID, title).
+fn each_page<T>(mut f: impl FnMut(&str, &str, &str) -> Option<T>) -> Option<T> {
+    let mut found = None;
+    each_running(|m| {
+        if found.is_none() {
+            found = m.pages.iter().find_map(|p| f(&m.id, &p.id, &p.title));
+        }
+    });
+    found
+}
+
+/// Sent to the plugin `id`, if it runs.
+fn send(id: &str, event: Event) {
+    PLUGINS.with(|p| p.borrow().iter().filter(|e| e.found.manifest.id == id).filter_map(|e| e.worker.as_ref()).for_each(|w| w.send(event.clone())));
 }
 
 fn start(st: &Rc<State>, e: &mut Entry) {
@@ -143,8 +167,12 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
             }
         }
     });
+    if !on {
+        pages::forget(st, id);
+    }
     st.save_settings_soon();
     show(st);
+    crate::sidebar::refresh(st);
 }
 
 pub fn open_folder(st: &Rc<State>) {
@@ -248,13 +276,18 @@ pub fn playing(now: bool) {
 /// What a plugin's worker hands over, on its thread.
 fn output(id: &str, o: Output) {
     match o {
-        Output::Actions(actions) => state::post(move |st| {
-            for a in actions {
-                if let Action::Notify { text } = a {
-                    crate::views::flash(st, &text);
+        Output::Actions(actions) => {
+            let id = id.to_string();
+            state::post(move |st| {
+                for a in actions {
+                    match a {
+                        Action::Notify { text } => crate::views::flash(st, &text),
+                        Action::ShowPage { page, children } => pages::shown(st, &id, page, children),
+                        _ => {}
+                    }
                 }
-            }
-        }),
+            })
+        }
         Output::Log { level, text } => log::log!(level, "plugin {id}: {text}"),
         Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {why}"),
         Output::Failed(fault) => {

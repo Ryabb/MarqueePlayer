@@ -1276,6 +1276,10 @@ fn wire(app: &AppWindow) {
     a.on_plugins_open_folder(|| {
         state::with(plugins::open_folder);
     });
+    a.on_plugin_page_open(|entry| {
+        state::with(|st| plugins::pages::open(st, &entry));
+    });
+    a.on_plugin_pressed(|id| plugins::pages::pressed(&id));
     a.on_discord_set(|enabled, id| {
         state::with(|st| connections::presence::set(st, enabled, &id));
     });

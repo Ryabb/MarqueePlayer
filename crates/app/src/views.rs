@@ -262,6 +262,7 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
     // not guaranteed when the page is destroyed). About stops measuring.
     crate::keys::edit::leave(st);
     crate::about::leave();
+    crate::plugins::pages::leave();
     // A selection belongs to the page it was made on.
     crate::selected::clear_all(st);
     let page = match route {
@@ -300,6 +301,12 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
             Page::Shelf
         }
         Route::SearchAll { kind, query } => fill_search_all(st, *kind, query),
+        Route::Plugin { plugin, page, .. } => {
+            if !crate::plugins::pages::fill(st, plugin, page) {
+                return false;
+            }
+            Page::Plugin
+        }
         Route::Settings(section) => {
             crate::output::rescan_devices();
             let v = app.global::<SettingsView>();

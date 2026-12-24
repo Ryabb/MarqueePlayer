@@ -41,7 +41,7 @@ Each folder is one area; its `mod.rs` says what each file does.
 | `server/` | Plex and Subsonic servers: sign-in, sync, write-back, streaming, album downloads |
 | `playlists/`, `metadata/`, `lyrics/`, `radio/`, `visualizer/` | Those features |
 | `connections/` | Last.fm, ListenBrainz, Discord |
-| `plugins/` | [Plugins](features/plugins.md): the plugins folder, starting the allowed ones, their requests and storage |
+| `plugins/` | [Plugins](features/plugins.md): the plugins folder, starting the allowed ones, their requests, storage and pages |
 | `keys/`, `settings/`, `theme/`, `tray/` | Key bindings, settings.json, the [theme catalogue](features/theming.md), the tray icon (and the app icon's art) |
 | `platform/` | The platform seam (below) |
 | `bench/` | The measurement harness, `bench` feature only; one file per subject ([Testing](testing.md#the-bench-runner)) |
