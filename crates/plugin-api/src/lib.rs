@@ -10,7 +10,7 @@ pub mod manifest;
 pub mod message;
 
 pub use manifest::{Manifest, ManifestError, Network, Permissions};
-pub use message::{Action, Event, Reply};
+pub use message::{Action, Event, HttpMethod, HttpRequest, HttpResult, Reply};
 
 /// The API this app speaks. A manifest's `api` above it needs a newer app.
 pub const API: u32 = 1;

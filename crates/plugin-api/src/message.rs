@@ -1,6 +1,9 @@
 //! The messages (docs/features/plugins.md, "Events and actions"). The app sends one [`Event`]
 //! at a time and the plugin answers each with a [`Reply`]: JSON objects tagged by `type`.
-//! Nothing is waited for: a timer comes back later as [`Event::Timer`].
+//! Nothing is waited for: a timer comes back later as [`Event::Timer`], a request's answer as
+//! [`Event::HttpDone`].
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,12 +17,49 @@ pub enum Event {
     /// The last, before the app quits or the plugin is turned off.
     Stopping,
     Timer { id: String },
+    HttpDone { id: String, result: HttpResult },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum HttpMethod {
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HttpRequest {
+    pub id: String,
+    pub method: HttpMethod,
+    /// `https://`, or `http://` (a home server often has no certificate), to a granted host.
+    pub url: String,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Seconds, 1 to 300; 30 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HttpResult {
+    Ok { status: u16, headers: BTreeMap<String, String>, body: String },
+    /// Never sent: not allowed (the host, the local network, too many waiting), or malformed.
+    Refused { why: String },
+    /// Sent, and no answer: timed out, no connection, or a body that is not text.
+    Failed { why: String },
 }
 
 /// What a plugin asks of the app.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
+    Http(HttpRequest),
     /// Fires once after `after` milliseconds, then every `every` if given; the same ID replaces
     /// the timer.
     SetTimer { id: String, after: u64, #[serde(default, skip_serializing_if = "Option::is_none")] every: Option<u64> },
@@ -93,5 +133,13 @@ mod tests {
         assert_eq!(Reply::parse(b"").unwrap(), Reply::default());
         assert_eq!(Reply::parse(b"{}").unwrap(), Reply::default());
         assert!(Reply::parse(b"{\"actions\": ").is_err());
+    }
+
+    #[test]
+    fn a_request_reads_as_a_plugin_writes_it() {
+        let r = Reply::parse(br#"{"actions": [{"type": "http", "id": "a", "method": "POST", "url": "https://x.example/api",
+            "headers": {"Accept": "application/json"}, "body": "{}", "timeout": 90}]}"#).unwrap();
+        let [Action::Http(h)] = &r.actions[..] else { panic!("{r:?}") };
+        assert_eq!((h.method, h.timeout, h.headers.len(), h.body.as_deref()), (HttpMethod::Post, Some(90), 1, Some("{}")));
     }
 }

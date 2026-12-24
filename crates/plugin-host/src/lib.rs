@@ -1,19 +1,29 @@
 //! Runs plugins (docs/features/plugins.md, "How a plugin is built"). Nothing here touches the
-//! window, the network or the disk.
+//! window, the network or the disk: the app supplies a [`Net`] and a [`Storage`].
 //!
 //! - `module.rs`: loading and checking a module (what it imports and exports), the host
 //!   functions it may import, and calling it within its time ([`FUEL`]) and memory
 //!   ([`MEMORY`]) budget.
 //! - `worker.rs`: a plugin's thread, which calls its module with one event at a time and keeps
-//!   its timers.
+//!   its timers and requests.
+//! - `policy.rs`: where a plugin's requests may go.
 
 mod module;
+pub mod policy;
 mod worker;
 
-use plugin_api::Action;
+use plugin_api::{Action, HttpRequest, HttpResult};
 
 pub use module::{FUEL, Fault, Instance, LOG_LINES, MEMORY, STORAGE_VALUE};
-pub use worker::{MAX_TIMERS, MIN_TIMER_MS, Worker};
+pub use worker::{MAX_IN_FLIGHT, MAX_TIMERS, MIN_TIMER_MS, Setup, Worker};
+
+/// Given a request's answer, once, from any thread.
+pub type Done = Box<dyn FnOnce(HttpResult) + Send>;
+
+/// How the app sends a plugin's requests (through `crates/http`).
+pub trait Net: Send + Sync {
+    fn request(&self, req: HttpRequest, done: Done);
+}
 
 /// What a worker hands the app, from its thread.
 #[derive(Debug, PartialEq)]

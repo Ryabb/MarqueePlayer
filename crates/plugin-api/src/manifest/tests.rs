@@ -29,6 +29,15 @@ fn a_manifest_reads_as_written() {
 }
 
 #[test]
+fn the_signed_in_server_is_reachable_only_while_signed_in() {
+    let p = with("id = \"ok-id\"", "[permissions]\nnetwork = [\"$server\", \"api.example\"]").unwrap().permissions;
+    assert!(p.may_reach("api.example", None) && p.may_reach("API.example", None));
+    assert!(!p.may_reach("music.example", None));
+    assert!(p.may_reach("music.example", Some("music.example")));
+    assert!(!p.may_reach("other.example", Some("music.example")));
+}
+
+#[test]
 fn unknown_keys_are_listed_not_refused() {
     let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
     assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);

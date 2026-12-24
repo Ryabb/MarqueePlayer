@@ -1,18 +1,37 @@
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
-use plugin_api::{Action, Event};
-use plugin_host::{Fault, Output, Worker};
+use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions};
+use plugin_host::{Done, Fault, Net, Output, Setup, Worker};
 
-use crate::guests::{echo, guest};
+use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
 
-fn start(wasm: Vec<u8>) -> (Worker, Receiver<Output>) {
+/// Answers every request with 200 and its URL as the body, and keeps what it was sent.
+#[derive(Default)]
+struct FakeNet(Mutex<Vec<HttpRequest>>);
+
+impl Net for FakeNet {
+    fn request(&self, req: HttpRequest, done: Done) {
+        let body = req.url.clone();
+        self.0.lock().unwrap().push(req);
+        std::thread::spawn(move || done(HttpResult::Ok { status: 200, headers: Default::default(), body }));
+    }
+}
+
+fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
-    let w = Worker::start("test", wasm, Box::new(Values::default()), move |o| {
+    let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer] };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net };
+    let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
     (w, rx)
+}
+
+fn start(wasm: Vec<u8>) -> (Worker, Receiver<Output>) {
+    start_with(wasm, Default::default())
 }
 
 /// What the worker hands the app until `until` holds for one (included), or 5 s pass.
@@ -92,4 +111,59 @@ fn a_cancelled_timer_does_not_fire() {
     let seen = until(&rx, |o| matches!(o, Output::Refused { .. }));
     assert!(matches!(seen.last(), Some(Output::Refused { action, .. }) if action == "set_timer"));
     assert!(rx.recv_timeout(Duration::from_millis(600)).is_err(), "nothing fired");
+}
+
+#[test]
+fn requests_go_out_through_the_apps_net_and_come_back_as_events() {
+    let net = Arc::new(FakeNet::default());
+    // Asks only when told it started (byte 9 of the event is "s"), so its answers are not asked again.
+    let body = r#"(call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 115)) (then (return (i64.const 0))))"#;
+    let reply = r#"{"actions": [
+        {"type": "http", "id": "picks", "method": "GET", "url": "https://api.example.com/picks"},
+        {"type": "http", "id": "home", "method": "GET", "url": "http://music.example:4600/api"},
+        {"type": "http", "id": "nope", "method": "GET", "url": "https://elsewhere.example/"}
+    ]}"#;
+    let (w, rx) = start_with(guest(LOG, body, reply), net.clone());
+    let mut seen = vec![];
+    while ["picks", "home", "nope"].iter().any(|id| !logs(&seen).iter().any(|l| l.contains(&format!(r#""http_done","id":"{id}""#)))) {
+        seen.push(rx.recv_timeout(Duration::from_secs(5)).expect("all three answered"));
+    }
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "http" && why.contains("elsewhere.example"))));
+    assert!(logs(&seen).iter().any(|l| l.contains(r#""id":"nope","result":{"refused""#)), "a refusal is answered too");
+    assert!(logs(&seen).iter().any(|l| l.contains(r#""id":"home","result":{"refused""#)), "not signed in to that server");
+    assert_eq!(net.0.lock().unwrap().iter().map(|r| (r.url.as_str(), r.timeout)).collect::<Vec<_>>(), [("https://api.example.com/picks", Some(30))]);
+
+    // Signed in, the same request reaches the server.
+    w.set_server(Some("http://music.example:4600/"));
+    w.send(Event::Started { api: 1 });
+    until(&rx, logged(r#""id":"home","result":{"ok""#));
+}
+
+#[test]
+fn no_more_than_eight_requests_are_out_at_once() {
+    /// Holds every answer until told.
+    #[derive(Default)]
+    struct Held(Mutex<Vec<Done>>);
+    impl Net for Held {
+        fn request(&self, _: HttpRequest, done: Done) {
+            self.0.lock().unwrap().push(done);
+        }
+    }
+    let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
+    let net = Arc::new(Held::default());
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let granted = Permissions { network: vec![Network::Host("api.example.com".into())] };
+    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone() };
+    let _w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(net.0.lock().unwrap().len(), 8);
+    // One answered: one more goes out (and the answer's reply asks for ten more, of which none go yet).
+    let done = net.0.lock().unwrap().remove(0);
+    done(HttpResult::Failed { why: "test".into() });
+    until(&rx, logged(r#""id":"r0""#));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(net.0.lock().unwrap().len(), 8);
 }

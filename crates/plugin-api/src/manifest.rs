@@ -45,6 +45,17 @@ pub enum Network {
     SignedInServer,
 }
 
+impl Permissions {
+    /// Whether a request may go to `host` (as `host` or `host:port`, the scheme's own port left
+    /// out), given the signed-in server's.
+    pub fn may_reach(&self, host: &str, signed_in: Option<&str>) -> bool {
+        self.network.iter().any(|n| match n {
+            Network::Host(h) => h.eq_ignore_ascii_case(host),
+            Network::SignedInServer => signed_in.is_some_and(|s| s.eq_ignore_ascii_case(host)),
+        })
+    }
+}
+
 impl fmt::Display for Network {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
