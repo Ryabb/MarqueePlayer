@@ -4094,6 +4094,34 @@ msgid "play"
 msgid_plural "plays"
 msgstr[0] "회"
 
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "플러그인 폴더를 열 수 없습니다"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "로그인한 서버"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "{}에 접속합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "재생하는 음악을 전달받습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "그 밖에는 요구하지 않습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "허용한 것보다 더 많은 것을 요구합니다. 그것도 허용하려면 켜세요."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "오류로 멈췄습니다. 이유는 로그에 있습니다. 다시 시작하려면 껐다가 켜세요."
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "방송국이 연결을 거부했습니다"
@@ -5368,6 +5396,10 @@ msgstr "Discord에 표시"
 msgid "Application ID"
 msgstr "애플리케이션 ID"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "설치된 플러그인"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "모든 키 초기화"
@@ -5403,6 +5435,10 @@ msgstr "기본 테마로 복원"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "테마 폴더 열기"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "플러그인 폴더 열기"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -8086,6 +8122,18 @@ msgstr "Discord 애플리케이션 ID"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "Discord 애플리케이션 ID 저장"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "플러그인"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "다른 사람이 만든 기능입니다. 각각 허용해야만 실행됩니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

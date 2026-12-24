@@ -4094,6 +4094,34 @@ msgid "play"
 msgid_plural "plays"
 msgstr[0] "回"
 
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "プラグインフォルダを開けませんでした"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "サインイン中のサーバー"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "{} に接続します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "再生中の曲を知ります。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "ほかには何も求めません。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "許可した以上のものを求めています。それも許可するにはオンにしてください。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "エラーで停止しました。理由はログにあります。もう一度起動するにはオフにしてからオンにしてください。"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "ステーションが接続を拒否しました"
@@ -5368,6 +5396,10 @@ msgstr "Discord に表示"
 msgid "Application ID"
 msgstr "アプリケーション ID"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "インストール済みのプラグイン"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "すべてのキーをリセット"
@@ -5403,6 +5435,10 @@ msgstr "既定のテーマに戻す"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "テーマフォルダを開く"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "プラグインフォルダを開く"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -8086,6 +8122,18 @@ msgstr "Discord のアプリケーション ID"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "Discord のアプリケーション ID を保存"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "プラグイン"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "ほかの人が作った機能です。それぞれ許可するまで動きません。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "プラグインのフォルダをプラグインフォルダにコピーし、Marquee Player を起動し直してください。"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"
