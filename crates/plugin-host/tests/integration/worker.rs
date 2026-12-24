@@ -77,6 +77,18 @@ fn checked_actions_go_to_the_app_and_the_rest_are_refused() {
 }
 
 #[test]
+fn a_page_goes_to_the_app_only_when_it_can_be_drawn() {
+    let (_w, rx) = start(echo(r#"{"actions": [
+        {"type": "show_page", "page": "picks", "children": [{"kind": "button", "label": "No id"}]},
+        {"type": "show_page", "page": "picks", "children": [{"kind": "text", "text": " Hello\u0007 "}]}
+    ]}"#));
+    let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "show_page" && why.contains("id"))));
+    let text = plugin_api::ui::Node { id: None, body: plugin_api::ui::Body::Text { text: "Hello".into(), tone: Default::default() } };
+    assert_eq!(seen.last(), Some(&Output::Actions(vec![Action::ShowPage { page: "picks".into(), children: vec![text] }])));
+}
+
+#[test]
 fn a_module_that_faults_is_not_called_again() {
     let (w, rx) = start(guest("", "unreachable", ""));
     let seen = until(&rx, |o| matches!(o, Output::Stopped));

@@ -8,11 +8,13 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use crate::{API, label};
+use crate::{API, label, valid_key};
 
 /// Larger manifests are refused before they are parsed.
 pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_HOSTS: usize = 16;
+/// The sidebar has room for a few.
+pub const MAX_PAGES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
@@ -26,6 +28,8 @@ pub struct Manifest {
     /// The module's file name, beside the manifest.
     pub entry: String,
     pub permissions: Permissions,
+    /// Its pages, each with an entry in the sidebar, in order.
+    pub pages: Vec<PageDecl>,
     /// Keys this app does not know (`plugin.homepage`), for the log.
     pub unknown: Vec<String>,
 }
@@ -37,6 +41,16 @@ pub struct Permissions {
     pub network: Vec<Network>,
     /// What is played: each track as it starts and once it counts as a play, pause and resume.
     pub listening: bool,
+}
+
+/// A page the plugin draws (`[[pages]]`), and its entry in the sidebar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageDecl {
+    /// A key ([`valid_key`]), unique among its pages.
+    pub id: String,
+    pub title: String,
+    /// A name from the app's own icons (`star`, `radio`); a plain one for a name it lacks.
+    pub icon: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,6 +110,16 @@ struct Raw {
     plugin: Option<RawPlugin>,
     #[serde(default)]
     permissions: RawPermissions,
+    #[serde(default)]
+    pages: Vec<RawPage>,
+}
+
+#[derive(Deserialize)]
+struct RawPage {
+    id: Option<String>,
+    title: Option<String>,
+    #[serde(default)]
+    icon: String,
 }
 
 #[derive(Deserialize)]
@@ -121,8 +145,13 @@ struct RawPermissions {
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
+    ("pages", &[]),
     ("permissions", &["network", "listening"]),
 ];
+const PAGE_KEYS: &[&str] = &["id", "title", "icon"];
+
+/// The most keys [`Manifest::unknown`] names.
+const MAX_UNKNOWN: usize = 20;
 
 fn unknown_keys(table: &toml::Table) -> Vec<String> {
     let mut out = BTreeSet::new();
@@ -135,7 +164,16 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
             out.extend(t.keys().filter(|k| !known.contains(&k.as_str())).map(|k| format!("{key}.{k}")));
         }
     }
-    out.into_iter().collect()
+    for page in table.get("pages").and_then(|p| p.as_array()).into_iter().flatten() {
+        out.extend(page.as_table().into_iter().flat_map(|t| t.keys()).filter(|k| !PAGE_KEYS.contains(&k.as_str())).map(|k| format!("pages.{k}")));
+    }
+    // Each as it may be shown (a key may be any string), and a few at most: they go in the log.
+    let n = out.len();
+    let mut shown: Vec<String> = out.into_iter().take(MAX_UNKNOWN).map(|k| crate::label(&k, 64)).collect();
+    if n > MAX_UNKNOWN {
+        shown.push(format!("and {} more", n - MAX_UNKNOWN));
+    }
+    shown
 }
 
 fn valid_id(id: &str) -> bool {
@@ -220,6 +258,17 @@ impl Manifest {
                 _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name or an address such as 192.0.2.1 (no scheme or path)", label(n, 80)) })?),
             });
         }
+        if raw.pages.len() > MAX_PAGES {
+            return Err(ManifestError::Invalid { key: "pages", why: format!("more than {MAX_PAGES} pages") });
+        }
+        let mut pages: Vec<PageDecl> = Vec::new();
+        for p in raw.pages {
+            let id = p.id.ok_or(ManifestError::Missing("pages.id"))?;
+            if !valid_key(&id) || pages.iter().any(|o| o.id == id) {
+                return Err(ManifestError::Invalid { key: "pages.id", why: format!("{:?} is not 1 to 64 of a-z 0-9 - _ . :, or is there twice", label(&id, 64)) });
+            }
+            pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32) });
+        }
         Ok(Manifest {
             id,
             name: required(p.name, "plugin.name", 60)?,
@@ -229,6 +278,7 @@ impl Manifest {
             description: label(&p.description, 500),
             entry,
             permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening },
+            pages,
             unknown,
         })
     }

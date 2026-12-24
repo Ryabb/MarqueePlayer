@@ -29,6 +29,11 @@ pub enum Event {
     PlayCounted { track: TrackInfo },
     Paused,
     Resumed,
+    /// One of its pages was opened (from the sidebar, or Back and Forward to it): what it shows
+    /// is up to date only once the plugin shows it again.
+    PageOpened { page: String },
+    /// A button of a page was pressed.
+    Pressed { page: String, id: String },
 }
 
 impl Event {
@@ -121,6 +126,8 @@ pub enum Action {
     CancelTimer { id: String },
     /// A short message at the bottom of the window.
     Notify { text: String },
+    /// What one of its pages (`[[pages]]`) shows, in place of what it showed.
+    ShowPage { page: String, #[serde(default)] children: Vec<crate::ui::Node> },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).

@@ -18,6 +18,15 @@ fn a_manifest_reads_as_written() {
         [permissions]
         network = ["$server", "Covers.Example.com", "music.example:4600", "api.example:443"]
         listening = true
+
+        [[pages]]
+        id = "picks"
+        title = "Picks"
+        icon = "sparkle"
+
+        [[pages]]
+        id = "queue.status"
+        title = "Status"
     "#).unwrap();
     assert_eq!((m.id.as_str(), m.name.as_str(), m.entry.as_str()), ("now-playing-file", "Now playing to a file", "plugin.wasm"));
     assert_eq!(m.permissions.network, vec![
@@ -27,7 +36,23 @@ fn a_manifest_reads_as_written() {
         Network::SignedInServer,
     ]);
     assert!(m.permissions.listening);
+    assert_eq!(m.pages, [
+        PageDecl { id: "picks".into(), title: "Picks".into(), icon: "sparkle".into() },
+        PageDecl { id: "queue.status".into(), title: "Status".into(), icon: String::new() },
+    ]);
     assert!(m.unknown.is_empty());
+}
+
+#[test]
+fn pages_need_an_id_of_their_own_and_a_title() {
+    let page = |s: &str| with("id = \"ok-id\"", &format!("[[pages]]\n{s}"));
+    assert_eq!(page("title = \"T\"").unwrap_err(), ManifestError::Missing("pages.id"));
+    assert_eq!(page("id = \"p\"").unwrap_err(), ManifestError::Missing("pages.title"));
+    assert!(page("id = \"Bad Id\"\ntitle = \"T\"").is_err());
+    assert!(with("id = \"ok-id\"", "[[pages]]\nid = \"p\"\ntitle = \"A\"\n[[pages]]\nid = \"p\"\ntitle = \"B\"").is_err(), "twice");
+    let nine: String = (0..9).map(|i| format!("[[pages]]\nid = \"p{i}\"\ntitle = \"T\"\n")).collect();
+    assert!(with("id = \"ok-id\"", &nine).unwrap_err().to_string().contains("more than 8"));
+    assert_eq!(page("id = \"p\"\ntitle = \"T\"\nbadge = 1").unwrap().unknown, ["pages.badge"]);
 }
 
 #[test]
