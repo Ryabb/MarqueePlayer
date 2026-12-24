@@ -106,6 +106,7 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | --- | --- |
 | `started` | First, once the module is loaded, with the `api` the app speaks |
 | `timer` | A timer it set fired |
+| `server_changed` | You signed in to a music server, to another, or out (`null`); also after `started` when signed in. `kind` is `subsonic` or `plex`; `url` is given only to a plugin allowed `$server` |
 | `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed` |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 

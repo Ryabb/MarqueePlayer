@@ -17,7 +17,7 @@ use std::io::Read;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use plugin_api::{Action, Manifest, Network, Permissions};
+use plugin_api::{Action, Manifest, Network, Permissions, ServerInfo};
 use plugin_host::{Output, Setup, Worker};
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,8 @@ pub struct Grant {
 
 thread_local! {
     static WORKERS: RefCell<Vec<Worker>> = const { RefCell::new(Vec::new()) };
+    /// What the plugins were last told of the signed-in server.
+    static SERVER: RefCell<Option<ServerInfo>> = const { RefCell::new(None) };
 }
 
 /// What a plugin may do: what its manifest asks, if the grant covers all of it.
@@ -76,6 +78,25 @@ pub fn install(st: &Rc<State>) {
             Err(e) => log::warn!("plugin {}: no thread ({e})", m.id),
         }
     }
+    let server = current_server();
+    if server.is_some() {
+        WORKERS.with(|ws| ws.borrow().iter().for_each(|w| w.server_changed(server.clone())));
+    }
+    SERVER.with(|s| *s.borrow_mut() = server);
+}
+
+fn current_server() -> Option<ServerInfo> {
+    crate::server::signed_in_server().map(|(plex, url)| ServerInfo { kind: if plex { "plex" } else { "subsonic" }.into(), url: Some(url) })
+}
+
+/// Signed in, to another server, or out: each plugin told, once per change.
+pub fn server_changed() {
+    let server = current_server();
+    if SERVER.with(|s| *s.borrow() == server) {
+        return;
+    }
+    WORKERS.with(|ws| ws.borrow().iter().for_each(|w| w.server_changed(server.clone())));
+    SERVER.with(|s| *s.borrow_mut() = server);
 }
 
 /// What a plugin's worker hands over, on its thread.

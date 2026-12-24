@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
-use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions};
+use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
 use plugin_host::{Done, Fault, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
@@ -134,10 +134,24 @@ fn requests_go_out_through_the_apps_net_and_come_back_as_events() {
     assert!(logs(&seen).iter().any(|l| l.contains(r#""id":"home","result":{"refused""#)), "not signed in to that server");
     assert_eq!(net.0.lock().unwrap().iter().map(|r| (r.url.as_str(), r.timeout)).collect::<Vec<_>>(), [("https://api.example.com/picks", Some(30))]);
 
-    // Signed in, the same request reaches the server.
-    w.set_server(Some("http://music.example:4600/"));
+    // Signed in, it is told where, and the same request reaches the server.
+    w.server_changed(Some(ServerInfo { kind: "subsonic".into(), url: Some("http://music.example:4600/".into()) }));
+    until(&rx, logged(r#"{"type":"server_changed","server":{"kind":"subsonic","url":"http://music.example:4600/"}}"#));
     w.send(Event::Started { api: 1 });
     until(&rx, logged(r#""id":"home","result":{"ok""#));
+    w.server_changed(None);
+    until(&rx, logged(r#"{"type":"server_changed","server":null}"#));
+}
+
+#[test]
+fn only_a_plugin_allowed_the_server_is_told_its_address() {
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()) };
+    let w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    w.server_changed(Some(ServerInfo { kind: "plex".into(), url: Some("https://plex.example/".into()) }));
+    until(&rx, logged(r#"{"type":"server_changed","server":{"kind":"plex"}}"#));
 }
 
 #[test]

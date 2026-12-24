@@ -18,6 +18,19 @@ pub enum Event {
     Stopping,
     Timer { id: String },
     HttpDone { id: String, result: HttpResult },
+    /// Signed in to a music server, to another, or signed out (`None`); also sent after
+    /// `started` when signed in.
+    ServerChanged { server: Option<ServerInfo> },
+}
+
+/// The signed-in music server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerInfo {
+    /// `subsonic` or `plex`.
+    pub kind: String,
+    /// Its address, given only to a plugin allowed `$server`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
