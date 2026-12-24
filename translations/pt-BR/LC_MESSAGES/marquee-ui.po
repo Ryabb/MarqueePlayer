@@ -3101,6 +3101,10 @@ msgstr "Playlist inteligente"
 msgid "Shelf"
 msgstr "Seção"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "Plugin"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "Início"
@@ -7734,6 +7738,10 @@ msgstr "Exportar a playlist como arquivo"
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
 msgstr "Excluir a playlist"
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "Nada para mostrar ainda."
 
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"

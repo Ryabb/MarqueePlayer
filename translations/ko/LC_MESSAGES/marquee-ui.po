@@ -3076,6 +3076,10 @@ msgstr "스마트 플레이리스트"
 msgid "Shelf"
 msgstr "섹션"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "플러그인"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "홈"
@@ -7670,6 +7674,10 @@ msgstr "플레이리스트를 파일로 내보내기"
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
 msgstr "플레이리스트 삭제"
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "아직 표시할 것이 없습니다."
 
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"

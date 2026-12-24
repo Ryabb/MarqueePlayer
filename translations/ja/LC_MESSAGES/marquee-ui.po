@@ -3076,6 +3076,10 @@ msgstr "スマートプレイリスト"
 msgid "Shelf"
 msgstr "セクション"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "プラグイン"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "ホーム"
@@ -7670,6 +7674,10 @@ msgstr "プレイリストをファイルに書き出す"
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
 msgstr "プレイリストを削除"
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "まだ表示するものがありません。"
 
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"

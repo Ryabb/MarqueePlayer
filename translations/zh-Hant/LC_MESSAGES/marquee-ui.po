@@ -3076,6 +3076,10 @@ msgstr "智慧型播放清單"
 msgid "Shelf"
 msgstr "區塊"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "外掛程式"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "首頁"
@@ -7670,6 +7674,10 @@ msgstr "將播放清單匯出為檔案"
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
 msgstr "刪除播放清單"
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "暫無內容。"
 
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"

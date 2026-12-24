@@ -3126,6 +3126,10 @@ msgstr "Умный плейлист"
 msgid "Shelf"
 msgstr "Раздел"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "Плагин"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "Главная"
@@ -7798,6 +7802,10 @@ msgstr "Экспортировать плейлист в файл"
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
 msgstr "Удалить плейлист"
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "Пока нечего показать."
 
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"
