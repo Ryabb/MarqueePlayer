@@ -1,0 +1,223 @@
+//! A plugin's `plugin.toml` (docs/features/plugins.md, "The manifest"). Everything in it is
+//! checked here, once: an ID that is safe as a folder name, an entry beside the manifest, hosts
+//! that are host names. Keys this app does not know are listed and otherwise left alone, as
+//! settings.json does, so a plugin written for a later version still loads where it can.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde::Deserialize;
+
+use crate::{API, label};
+
+/// Larger manifests are refused before they are parsed.
+pub const MAX_BYTES: usize = 64 * 1024;
+pub const MAX_HOSTS: usize = 16;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Manifest {
+    /// `a-z`, `0-9` and `-`, 3 to 48, not starting or ending with `-`; also its folder's name.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub api: u32,
+    pub author: String,
+    pub description: String,
+    /// The module's file name, beside the manifest.
+    pub entry: String,
+    pub permissions: Permissions,
+    /// Keys this app does not know (`plugin.homepage`), for the log.
+    pub unknown: Vec<String>,
+}
+
+/// What a plugin may do beyond what every plugin may. The user agrees to it before the plugin
+/// first runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Permissions {
+    pub network: Vec<Network>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Network {
+    /// A host name, lower case, with a port when it is not the scheme's own.
+    Host(String),
+    /// `$server`: whichever music server the user is signed in to.
+    SignedInServer,
+}
+
+impl fmt::Display for Network {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Network::Host(h) => f.write_str(h),
+            Network::SignedInServer => f.write_str("$server"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ManifestError {
+    TooLarge,
+    Syntax(String),
+    Missing(&'static str),
+    Invalid { key: &'static str, why: String },
+    /// Written for an API this app does not speak yet.
+    NewerApi(u32),
+}
+
+impl fmt::Display for ManifestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ManifestError::TooLarge => write!(f, "plugin.toml is larger than {} KiB", MAX_BYTES / 1024),
+            ManifestError::Syntax(e) => write!(f, "plugin.toml: {e}"),
+            ManifestError::Missing(k) => write!(f, "plugin.toml has no {k}"),
+            ManifestError::Invalid { key, why } => write!(f, "plugin.toml: {key}: {why}"),
+            ManifestError::NewerApi(n) => write!(f, "written for plugin API {n}; this version of Marquee Player speaks up to {API}"),
+        }
+    }
+}
+
+impl std::error::Error for ManifestError {}
+
+#[derive(Deserialize)]
+struct Raw {
+    plugin: Option<RawPlugin>,
+    #[serde(default)]
+    permissions: RawPermissions,
+}
+
+#[derive(Deserialize)]
+struct RawPlugin {
+    id: Option<String>,
+    name: Option<String>,
+    version: Option<String>,
+    api: Option<i64>,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    description: String,
+    entry: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct RawPermissions {
+    #[serde(default)]
+    network: Vec<String>,
+}
+
+const KNOWN: &[(&str, &[&str])] = &[
+    ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
+    ("permissions", &["network"]),
+];
+
+fn unknown_keys(table: &toml::Table) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for (key, value) in table {
+        let Some((_, known)) = KNOWN.iter().find(|(s, _)| s == key) else {
+            out.insert(key.clone());
+            continue;
+        };
+        if let Some(t) = value.as_table() {
+            out.extend(t.keys().filter(|k| !known.contains(&k.as_str())).map(|k| format!("{key}.{k}")));
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn valid_id(id: &str) -> bool {
+    (3..=48).contains(&id.len()) && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) && !id.starts_with('-') && !id.ends_with('-') && !windows_device(id)
+}
+
+/// A name Windows keeps for a device, which no folder or file there may have.
+fn windows_device(id: &str) -> bool {
+    matches!(id, "con" | "prn" | "aux" | "nul") || (id.len() == 4 && (id.starts_with("com") || id.starts_with("lpt")) && id.as_bytes()[3].is_ascii_digit())
+}
+
+fn valid_entry(entry: &str) -> bool {
+    entry.strip_suffix(".wasm").is_some_and(|stem| (1..=64).contains(&stem.len()) && !stem.starts_with('.') && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
+}
+
+/// Whether a host is read as an IPv4 address, as a URL's is when its last label is a number,
+/// decimal or `0x` hex (`2130706433`, `0x7f.1`).
+fn numeric(name: &str) -> bool {
+    let last = name.rsplit('.').next().unwrap_or(name);
+    !last.is_empty() && (last.bytes().all(|b| b.is_ascii_digit()) || last.strip_prefix("0x").is_some_and(|h| h.bytes().all(|b| b.is_ascii_hexdigit())))
+}
+
+/// An IPv4 address as four decimal numbers of 0 to 255, without leading zeros.
+fn dotted_quad(name: &str) -> bool {
+    name.split('.').count() == 4 && name.split('.').all(|l| l.parse::<u8>().is_ok_and(|n| n.to_string() == l))
+}
+
+/// A host name, lower case, with a port unless it is 80 or 443 (a request's address is
+/// compared without the scheme's own): letters, digits and `-` in labels of 1 to 63. One read as
+/// an IPv4 address is taken only as four plain numbers (`192.0.2.1`), so it can be only one
+/// address however it is written.
+fn host(s: &str) -> Option<String> {
+    let s = s.trim().to_ascii_lowercase();
+    let (name, port) = match s.rsplit_once(':') {
+        Some((n, p)) => (n, Some(p.parse::<u16>().ok().filter(|&p| p > 0)?)),
+        None => (s.as_str(), None),
+    };
+    let ok = name.len() <= 253 && name.split('.').all(|l| (1..=63).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !l.starts_with('-') && !l.ends_with('-'));
+    let ok = ok && (!numeric(name) || dotted_quad(name));
+    ok.then(|| match port {
+        None | Some(80 | 443) => name.to_string(),
+        Some(p) => format!("{name}:{p}"),
+    })
+}
+
+fn required(v: Option<String>, key: &'static str, limit: usize) -> Result<String, ManifestError> {
+    let v = label(&v.ok_or(ManifestError::Missing(key))?, limit);
+    if v.is_empty() { Err(ManifestError::Invalid { key, why: "empty".into() }) } else { Ok(v) }
+}
+
+impl Manifest {
+    pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
+        if text.len() > MAX_BYTES {
+            return Err(ManifestError::TooLarge);
+        }
+        let syntax = |e: toml::de::Error| ManifestError::Syntax(label(e.message(), 200));
+        let table: toml::Table = toml::from_str(text).map_err(syntax)?;
+        let unknown = unknown_keys(&table);
+        let raw: Raw = toml::Value::Table(table).try_into().map_err(syntax)?;
+        let p = raw.plugin.ok_or(ManifestError::Missing("[plugin]"))?;
+
+        let id = p.id.ok_or(ManifestError::Missing("plugin.id"))?;
+        if !valid_id(&id) {
+            return Err(ManifestError::Invalid { key: "plugin.id", why: "3 to 48 of a-z, 0-9 and -, not starting or ending with -".into() });
+        }
+        let api = p.api.ok_or(ManifestError::Missing("plugin.api"))?;
+        let api = u32::try_from(api).ok().filter(|&a| a > 0).ok_or(ManifestError::Invalid { key: "plugin.api", why: "not a version number".into() })?;
+        if api > API {
+            return Err(ManifestError::NewerApi(api));
+        }
+        let entry = p.entry.unwrap_or_else(|| "plugin.wasm".into());
+        if !valid_entry(&entry) {
+            return Err(ManifestError::Invalid { key: "plugin.entry", why: "a .wasm file name beside plugin.toml".into() });
+        }
+        if raw.permissions.network.len() > MAX_HOSTS {
+            return Err(ManifestError::Invalid { key: "permissions.network", why: format!("more than {MAX_HOSTS} hosts") });
+        }
+        let mut network = BTreeSet::new();
+        for n in &raw.permissions.network {
+            network.insert(match n.trim() {
+                "$server" => Network::SignedInServer,
+                _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name or an address such as 192.0.2.1 (no scheme or path)", label(n, 80)) })?),
+            });
+        }
+        Ok(Manifest {
+            id,
+            name: required(p.name, "plugin.name", 60)?,
+            version: required(p.version, "plugin.version", 32)?,
+            api,
+            author: label(&p.author, 60),
+            description: label(&p.description, 500),
+            entry,
+            permissions: Permissions { network: network.into_iter().collect() },
+            unknown,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

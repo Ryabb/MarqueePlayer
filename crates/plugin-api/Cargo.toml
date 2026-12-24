@@ -1,0 +1,12 @@
+[package]
+name = "plugin-api"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What a plugin and the app say to each other, starting with the plugin.toml manifest. No runtime: the host and a plugin's own code both build on it."
+
+[dependencies]
+serde.workspace = true
+toml = "1.2.1"
