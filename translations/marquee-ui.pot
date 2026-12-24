@@ -3099,6 +3099,10 @@ msgstr ""
 msgid "Shelf"
 msgstr ""
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr ""
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr ""
@@ -7731,6 +7735,10 @@ msgstr ""
 
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
+msgstr ""
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
 msgstr ""
 
 #: crates/app/ui/pages/radio.slint

@@ -3101,6 +3101,10 @@ msgstr "Slimme afspeellijst"
 msgid "Shelf"
 msgstr "Sectie"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "Plugin"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "Home"
@@ -7734,6 +7738,10 @@ msgstr "De afspeellijst exporteren als bestand"
 #: crates/app/ui/pages/playlists.slint
 msgid "Delete the playlist"
 msgstr "De afspeellijst verwijderen"
+
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "Nog niets te tonen."
 
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"
