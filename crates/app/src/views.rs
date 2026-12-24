@@ -1701,13 +1701,44 @@ fn fill_artist(st: &Rc<State>, key: &str) {
     let favs = favourite_set(st, top.iter().map(|t| t.id));
     st.lists.artist.set(top, favs, false);
     st.lists.artist.set_playing(playing_track_id(st));
-    st.models.artist_albums.set(own);
-    st.models.artist_appears.set(appears);
+    show_artist_sections(st, vec![(tr!("Albums"), own), (tr!("Appears on"), appears)]);
     let p = app.global::<ArtistPage>();
     p.set_name(artist.map_or_else(|| tr!("Not in the library"), |a| a.name).into());
-    p.set_albums(ModelRc::from(st.models.artist_albums.clone()));
-    p.set_appears(ModelRc::from(st.models.artist_appears.clone()));
     p.set_top(ModelRc::from(st.lists.artist.clone()));
+}
+
+thread_local! {
+    /// The artist page's sections as drawn: changed row by row, so a section that stays keeps
+    /// its grid when another artist is opened.
+    static ARTIST_SECTIONS: Rc<VecModel<crate::AlbumSection>> = Rc::new(VecModel::default());
+}
+
+/// The artist page's grids, in order; a section without albums is left out.
+pub fn show_artist_sections(st: &Rc<State>, sections: Vec<(String, Vec<Album>)>) {
+    let Some(app) = st.app.upgrade() else { return };
+    let mut models = st.models.artist.borrow_mut();
+    let mut n = 0;
+    ARTIST_SECTIONS.with(|drawn| {
+        for (title, albums) in sections.into_iter().filter(|(_, albums)| !albums.is_empty()) {
+            if models.len() == n {
+                models.push(AlbumModel::new(Vec::new()));
+            }
+            models[n].set(albums);
+            let title = slint::SharedString::from(title);
+            if drawn.row_data(n).is_none_or(|d| d.title != title) {
+                let row = crate::AlbumSection { title, albums: ModelRc::from(models[n].clone()) };
+                if n < drawn.row_count() { drawn.set_row_data(n, row) } else { drawn.push(row) }
+            }
+            n += 1;
+        }
+        for m in &models[n..] {
+            m.set(Vec::new());
+        }
+        while drawn.row_count() > n {
+            drawn.remove(drawn.row_count() - 1);
+        }
+        app.global::<ArtistPage>().set_sections(ModelRc::from(drawn.clone()));
+    });
 }
 
 // ---- search ---------------------------------------------------------------------

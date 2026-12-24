@@ -169,6 +169,8 @@ pub fn run_library() {
         check(r, "she appears on the compilation and as a featured artist", ["Summer Hits 2003", "Low Tide"].iter().all(|t| appears.iter().any(|a| a.title == *t)), String::new());
         let page = app.global::<ArtistPage>();
         check(r, "the page names her", page.get_name() == "Mara Lind", page.get_name().to_string());
+        let titles: Vec<String> = page.get_sections().iter().map(|s| s.title.to_string()).collect();
+        check(r, "her albums, then those she appears on", titles == ["Albums", "Appears on"], format!("{titles:?}"));
     });
     step!(300, |st, _app, _r| views::open_artist(st, "Kenji Arai"));
     step!(1200, |st, app, r| {

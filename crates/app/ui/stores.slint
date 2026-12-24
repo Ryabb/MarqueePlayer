@@ -1,6 +1,6 @@
 // One global per area. Pages bind to these directly; Rust fills them
 // (`app.global::<X>()`) and handles every callback in `Actions`.
-import { AlbumCard, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock } from "types.slint";
+import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock } from "types.slint";
 import { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
 // The open context menu (menu.slint). Rust fills the entries and runs the chosen one.
@@ -357,8 +357,8 @@ export global AlbumPage {
 
 export global ArtistPage {
     in-out property <string> name;
-    in-out property <[AlbumCard]> albums;
-    in-out property <[AlbumCard]> appears;
+    // Their albums, then those they appear on: the sections with albums.
+    in-out property <[AlbumSection]> sections;
     in-out property <[TrackRow]> top;
 }
 
