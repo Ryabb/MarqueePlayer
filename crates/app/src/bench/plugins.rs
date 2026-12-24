@@ -5,10 +5,11 @@
 //!
 //! - the list: each plugin with what it asks for, none allowed, nothing running; Find a setting;
 //! - one allowed: settings.json keeps what it was allowed; it starts, shows its notice, keeps a
-//!   value in `plugin-data`; told what plays, paused and resumed;
+//!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed;
+//!   told what plays, paused and resumed;
 //! - one whose module does not load: allowed, marked as stopped with an error;
 //! - one updated to ask for more: not started, marked, until allowed again;
-//! - turned off: out of settings.json, stopped, told nothing more.
+//! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -29,21 +30,46 @@ thread_local! {
 
 const NOTICE: &str = "Hello from a bench plugin";
 
-/// Keeps each event under the first two letters of its type (`tr` for track_started, `pa` for
-/// paused), by storage_set; on `started`, a notice.
+const PRESSED: &str = "Pressed refresh";
+const HELLO: &str = "network = [\"api.example.test\"]\nlistening = true\n\n[[pages]]\nid = \"picks\"\ntitle = \"Picks\"\nicon = \"sparkle\"";
+
+/// Keeps each event under the first three letters of its type (`tra` for track_started, `pau`
+/// for paused), by storage_set. Answers `started` with a notice, `page_opened` with its page,
+/// and `pressed` with another notice.
 fn module() -> Vec<u8> {
-    let reply = format!(r#"{{"actions": [{{"type": "notify", "text": "{NOTICE}"}}]}}"#);
+    let started = format!(r#"{{"actions": [{{"type": "notify", "text": "{NOTICE}"}}]}}"#);
+    let page = r#"{"actions": [{"type": "show_page", "page": "picks", "children": [{"kind": "section", "title": "This week", "note": "From the bench", "children": [
+        {"kind": "text", "text": "Three albums for you.", "tone": "dim"}, {"id": "refresh", "kind": "button", "label": "Refresh", "primary": true}]}]}]}"#.replace('\n', "");
+    let pressed = format!(r#"{{"actions": [{{"type": "notify", "text": "{PRESSED}"}}]}}"#);
+    let data = |s: &str| s.replace('"', "\\22");
+    // The reply at `at`, of `len` bytes, when the type's first three letters are `a b c`.
+    let answer = |a: u8, b: u8, c: u8, at: u32, len: usize| format!(
+        "(if (i32.and (i32.and (i32.eq (local.get $a) (i32.const {a})) (i32.eq (local.get $b) (i32.const {b}))) (i32.eq (local.get $c) (i32.const {c})))
+          (then (return (i64.or (i64.shl (i64.const {at}) (i64.const 32)) (i64.const {len})))))");
     let wat = format!(r#"(module
   (import "marquee" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 2)
   (data (i32.const 1024) "{}")
+  (data (i32.const 2048) "{}")
+  (data (i32.const 3072) "{}")
   (func (export "mp_alloc") (param i32) (result i32) (i32.const 4096))
   (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
-    (drop (call $set (i32.add (local.get $ptr) (i32.const 9)) (i32.const 2) (local.get $ptr) (local.get $len)))
-    (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 115))
-      (then (return (i64.const 0))))
-    (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {}))))"#, reply.replace('"', "\\22"), reply.len());
+    (local $a i32) (local $b i32) (local $c i32)
+    (drop (call $set (i32.add (local.get $ptr) (i32.const 9)) (i32.const 3) (local.get $ptr) (local.get $len)))
+    (local.set $a (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))))
+    (local.set $b (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))))
+    (local.set $c (i32.load8_u (i32.add (local.get $ptr) (i32.const 11))))
+    {}
+    {}
+    {}
+    (i64.const 0)))"#, data(&started), data(&page), data(&pressed),
+        answer(b's', b't', b'a', 1024, started.len()), answer(b'p', b'a', b'g', 2048, page.len()), answer(b'p', b'r', b'e', 3072, pressed.len()));
     wat::parse_str(wat).expect("the bench plugin's WAT")
+}
+
+/// The sidebar's entry for a page of bench-hello.
+fn sidebar_has(app: &AppWindow, entry: &str) -> bool {
+    app.global::<crate::SidebarEntries>().get_shown().iter().any(|e| e.id == entry)
 }
 
 fn install(dir: &Path, id: &str, permissions: &str, wasm: &[u8]) {
@@ -97,7 +123,7 @@ pub fn run() {
         let dir = st.paths.plugins();
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(st.paths.plugin_data());
-        install(&dir, "bench-hello", "network = [\"api.example.test\"]\nlistening = true", &module());
+        install(&dir, "bench-hello", HELLO, &module());
         install(&dir, "bench-broken", "", b"\0asm not a module");
         st.settings.borrow_mut().plugins.clear();
         crate::plugins::install(st);
@@ -132,8 +158,29 @@ pub fn run() {
         let flash = app.global::<Nav>().get_flash().to_string();
         check(r, "it started and its notice is shown", flash == NOTICE, flash);
         let k = kept(st);
-        check(r, "what it keeps is in plugin-data/bench-hello.json", k.contains(r#""st":"#), k);
+        check(r, "what it keeps is in plugin-data/bench-hello.json", k.contains(r#""sta":"#), k);
         snapshot(app, "plugins-02-allowed");
+        check(r, "its page has an entry in the sidebar", sidebar_has(app, "plugin:bench-hello/picks"), String::new());
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
+        // Pinned open for the snapshot: its entry beside the page.
+        app.global::<Nav>().set_sidebar_pinned(true);
+    });
+    step!(1200, |st, app, r| {
+        let p = app.global::<Plugins>();
+        let blocks: Vec<_> = p.get_blocks().iter().map(|b| (b.kind, b.text.to_string())).collect();
+        check(r, "its page opened: told so, and drawn as it showed it", app.global::<Nav>().get_page() == Page::Plugin && p.get_title() == "Picks" && kept(st).contains(r#""pag":"#)
+            && blocks == [(0, "This week".into()), (1, "Three albums for you.".into()), (2, "Refresh".into())], format!("{blocks:?}"));
+        check(r, "the pill names it", st.history.borrow().current.title() == "Picks", String::new());
+        snapshot(app, "plugins-02-page");
+        app.global::<Nav>().set_sidebar_pinned(false);
+        app.global::<Actions>().invoke_plugin_pressed("refresh".into());
+    });
+    step!(1000, |st, app, r| {
+        let flash = app.global::<Nav>().get_flash().to_string();
+        check(r, "a button pressed: told which, and it answered", flash == PRESSED && kept(st).contains(r#"\"id\":\"refresh\""#), flash);
+        views::back(st);
+    });
+    step!(800, |st, _app, r| {
         let albums = library::query::all_albums(&st.db, library::query::AlbumSort::Artist, false).unwrap_or_default();
         let tracks = albums.first().map(|a| library::query::album_tracks(&st.db, a.id).unwrap_or_default()).unwrap_or_default();
         line(r, format!("[play] {:?}", tracks.first().map(|t| t.title.clone())));
@@ -142,17 +189,17 @@ pub fn run() {
     // The first play opens the output device first: a second or two.
     step!(3500, |st, _app, r| {
         let k = kept(st);
-        check(r, "told what plays", k.contains(r#""tr":"#) && k.contains("library_id"), k);
+        check(r, "told what plays", k.contains(r#""tra":"#) && k.contains("library_id"), k);
         crate::playback::toggle_play(st);
     });
     step!(1500, |st, _app, r| {
         let k = kept(st);
-        check(r, "told it paused", k.contains(r#""pa":"#), k);
+        check(r, "told it paused", k.contains(r#""pau":"#), k);
         crate::playback::toggle_play(st);
     });
     step!(1500, |st, app, r| {
         let k = kept(st);
-        check(r, "told it resumed", k.contains(r#""re":"#), k);
+        check(r, "told it resumed", k.contains(r#""res":"#), k);
         app.global::<Actions>().invoke_plugin_allow("bench-broken".into(), true);
     });
 
@@ -165,7 +212,7 @@ pub fn run() {
 
     // ---- updated to ask for more -------------------------------------------------------------------
     step!(500, |st, app, r| {
-        install(&st.paths.plugins(), "bench-hello", "network = [\"api.example.test\", \"$server\"]\nlistening = true", &module());
+        install(&st.paths.plugins(), "bench-hello", &HELLO.replace("\"api.example.test\"", "\"api.example.test\", \"$server\""), &module());
         crate::plugins::install(st);
         let hello = row(app, "bench-hello");
         check(r, "asking for more: off, and marked", hello.as_ref().is_some_and(|h| !h.0 && h.1.contains("more than you allowed")), format!("{hello:?}"));
@@ -175,12 +222,15 @@ pub fn run() {
         let grant = st.settings.borrow().plugins.get("bench-hello").cloned();
         check(r, "allowed again, with the server too", grant.as_ref().is_some_and(|g| g.network.iter().any(|n| n == "$server")), format!("{grant:?}"));
         check(r, "started again", app.global::<Nav>().get_flash() == NOTICE, String::new());
+        // Turned off with its page on screen: Home in its place.
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);
     });
 
     // ---- turned off ---------------------------------------------------------------------------
     step!(1500, |st, app, r| {
         check(r, "out of settings.json, its switch off", !st.settings.borrow().plugins.contains_key("bench-hello") && row(app, "bench-hello").is_some_and(|h| !h.0), String::new());
+        check(r, "its page gone from the sidebar, and from the screen", !sidebar_has(app, "plugin:bench-hello/picks") && app.global::<Nav>().get_page() == Page::Home, format!("{:?}", app.global::<Nav>().get_page()));
         KEPT.with(|k| *k.borrow_mut() = kept(st));
         crate::playback::toggle_play(st);
     });

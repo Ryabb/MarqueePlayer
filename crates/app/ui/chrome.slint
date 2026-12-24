@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Page, SidebarEntry, SoundChoice } from "types.slint";
-import { Nav, Player, Queue, Playlists, Backdrop, Actions, AboutView, Chrome, Library, Server, Focus, Keys, Equalizer, Visualizer, Radio, Sound, Output } from "stores.slint";
+import { Nav, Player, Queue, Playlists, Backdrop, Actions, AboutView, Chrome, Library, Server, Focus, Keys, Equalizer, Visualizer, Radio, Sound, Output, Plugins } from "stores.slint";
 import { Icon, Icons, IconButton, Cover, Slider, ArtistLinks, LinkText, FocusRing, FocusTarget, MarqueeText, TipAbove, TextButton, Segmented, Switch } from "widgets.slint";
 import { StationLogo, LivePill, LiveCard } from "radio.slint";
 import { QueueList } from "lists.slint";
@@ -336,12 +336,16 @@ export component Sidebar inherits Rectangle {
                     }
                 }
                 // Left out (Settings > Interface), an entry is not there at all: Tab never stops on it.
+                // A plugin's page (Page.plugin) is told apart by its entry's id.
                 for e in SidebarEntries.shown: NavItem {
                     glyph: e.glyph;
                     text: e.text;
                     tabbable: root.open;
-                    current: root.family(Nav.page) == e.page;
-                    clicked => { Nav.sidebar-forced = false; Nav.go(e.page); }
+                    current: root.family(Nav.page) == e.page && (e.page != Page.plugin || Plugins.open == e.id);
+                    clicked => {
+                        Nav.sidebar-forced = false;
+                        if e.page == Page.plugin { Actions.plugin-page-open(e.id); } else { Nav.go(e.page); }
+                    }
                 }
                 Rectangle { height: 14px; }
                 // Left out (Settings > Interface), the heading and the list take no room: the space

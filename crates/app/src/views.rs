@@ -300,6 +300,12 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
             Page::Shelf
         }
         Route::SearchAll { kind, query } => fill_search_all(st, *kind, query),
+        Route::Plugin { plugin, page, .. } => {
+            if !crate::plugins::pages::fill(st, plugin, page) {
+                return false;
+            }
+            Page::Plugin
+        }
         Route::Settings(section) => {
             crate::output::rescan_devices();
             let v = app.global::<SettingsView>();
@@ -331,6 +337,12 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
             *p
         }
     };
+    // Only once the next page is filled: when it no longer exists, the plugin page on screen
+    // stays, and what is pressed on it still reaches its plugin. A plugin page in place of
+    // another has said so itself (`pages::fill`).
+    if page != Page::Plugin {
+        crate::plugins::pages::leave();
+    }
     // The scroll goes in before the page switch, so the page is created already there.
     app.global::<Nav>().set_page_scroll(scroll);
     app.global::<Nav>().set_page(page);

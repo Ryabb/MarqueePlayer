@@ -255,6 +255,21 @@ export struct VizPresetRow {
 }
 
 // A palette shown in Settings > Interface, including its preview colours.
+// A line of a plugin's page (plugins/pages.rs): the plugin's tree, flattened.
+export struct PluginBlock {
+    // 0 a section's heading (`text`, `note`), 1 text, 2 a button.
+    kind: int,
+    // How many sections it is inside.
+    depth: int,
+    // The node's ID, which a press reports.
+    id: string,
+    text: string,
+    note: string,
+    // 0 plain, 1 dim, 2 attention.
+    tone: int,
+    primary: bool,
+}
+
 // Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
 export struct PluginRow {
     id: string,
@@ -355,7 +370,7 @@ export struct ListenGenre {
     other: bool,
 }
 
-export enum Page { home, albums, album, artist, search, playlists, playlist, now-playing, settings, shelves, shelf, artists, genres, labels, tracks, smart, smart-edit, listening, radio }
+export enum Page { home, albums, album, artist, search, playlists, playlist, now-playing, settings, shelves, shelf, artists, genres, labels, tracks, smart, smart-edit, listening, radio, plugin }
 
 // An entry of the sidebar (chrome.slint, `SidebarEntries`).
 export struct SidebarEntry {

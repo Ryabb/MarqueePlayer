@@ -12,6 +12,7 @@ import { SettingsPage } from "pages/settings/settings.slint";
 import { ShelvesPage } from "pages/shelves.slint";
 import { ListeningPage } from "pages/listening.slint";
 import { RadioPage } from "pages/radio.slint";
+import { PluginPage } from "pages/plugin.slint";
 import { Sidebar, PlayerBar, QueueSidebar, NavPill, TitleStrip, CaptionButtons, SidebarEntries, SoundPanel } from "chrome.slint";
 import { AppMenu } from "menu.slint";
 import { NamePrompt, ClashPrompt, ConfirmPrompt } from "dialogs.slint";
@@ -31,7 +32,7 @@ export { Theme, Nav, Home, Grid, AlbumPage, ArtistPage, Search, Playlists, Playe
 export { Page, AlbumCard, TrackRow, ShelfView, ShelfLayout, QueueRow, PlaylistRow, NamedCount, ShelfEdit }
 export { SidebarEntry } from "types.slint";
 export { Appearance, Activity, MenuStore, Chrome, ShelfPage, Focus, Keys, Browse, TrackPage, Output, LastFm, ListenBrainz, Server, Discord, Plugins, Lyrics, Visualizer, SettingsView, Autoscroll, Dialog, Meta, AboutView, SmartList, SmartEdit, Picker, Equalizer, EqPreview, PlatformWords, Radio, Sound }
-export { MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, SmartRow, SmartSlot, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, PluginRow } from "types.slint";
+export { MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, SmartRow, SmartSlot, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, PluginRow, PluginBlock } from "types.slint";
 export { ListenStats } from "stores.slint";
 export { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
@@ -251,6 +252,7 @@ export component AppWindow inherits PlatformWindow {
                     if Nav.page == Page.smart-edit: SmartEditorPage { }
                     if Nav.page == Page.listening: ListeningPage { }
                     if Nav.page == Page.radio: RadioPage { }
+                    if Nav.page == Page.plugin: PluginPage { }
 
                 }
             }

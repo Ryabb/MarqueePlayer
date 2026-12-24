@@ -19,7 +19,10 @@ pub fn refresh(st: &Rc<State>) {
     let g = app.global::<SidebarEntries>();
     let hidden = st.settings.borrow().sidebar_hidden.clone();
     let all: Vec<SidebarEntry> = g.get_all().iter().map(|e| SidebarEntry { hidden: left_out(&e, &hidden), ..e }).collect();
-    let shown: Vec<SidebarEntry> = all.iter().filter(|e| !e.hidden).cloned().collect();
+    let mut shown: Vec<SidebarEntry> = all.iter().filter(|e| !e.hidden).cloned().collect();
+    // The running plugins' pages, after the app's own and before Now playing and Settings.
+    let at = shown.iter().position(|e| e.id == "now_playing" || e.id == "settings").unwrap_or(shown.len());
+    shown.splice(at..at, crate::plugins::pages::sidebar_entries(&app));
     if !same(&g.get_shown(), &shown) {
         g.set_shown(ModelRc::from(Rc::new(VecModel::from(shown))));
     }
