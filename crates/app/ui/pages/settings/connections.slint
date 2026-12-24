@@ -1,7 +1,7 @@
-// Settings > Connections: Last.fm, ListenBrainz, Discord.
+// Settings > Connections: Last.fm, ListenBrainz, Discord, plugins.
 
 import { Theme } from "../../theme.slint";
-import { Player, Actions, LastFm, ListenBrainz, Server, Discord } from "../../stores.slint";
+import { Player, Actions, LastFm, ListenBrainz, Server, Discord, Plugins } from "../../stores.slint";
 import { Icons, TextButton, LineField, SettingCard, SettingRow, SwitchRow, StatusNote } from "../../widgets.slint";
 import { SectionHead, ServiceHead } from "parts.slint";
 
@@ -179,6 +179,29 @@ export component ConnectionsSection inherits VerticalLayout {
                     clicked => { Actions.discord-set(Discord.enabled, Discord.app-id); }
                 }
             }
+        }
+    }
+    // Plugins (plugins/mod.rs): a gap above, as for Discord.
+    VerticalLayout {
+        padding-top: 12px;
+        ServiceHead { title: @tr("Plugins"); blurb: @tr("Features others wrote. Each runs only once you allow it."); }
+    }
+    SettingCard {
+        SettingRow {
+            label: @tr("Installed plugins");
+            hint: Plugins.list.length == 0 ? @tr("Copy a plugin's folder into the plugins folder, then start Marquee Player again.") : "";
+            TextButton {
+                text: @tr("Open plugins folder");
+                glyph: Icons.folder;
+                clicked => { Actions.plugins-open-folder(); }
+            }
+        }
+        for p in Plugins.list: SwitchRow {
+            label: p.name;
+            hint: p.hint;
+            more: p.more;
+            checked: p.allowed;
+            toggled => { Actions.plugin-allow(p.id, !p.allowed); }
         }
     }
 }

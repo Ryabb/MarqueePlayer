@@ -3,8 +3,7 @@
 A plugin adds to Marquee Player without changing it. It is a WebAssembly module with a
 `plugin.toml` beside it, and one copy works on Windows, Linux and macOS.
 
-> Work in progress: this describes the plugin API as it is being built. There is no
-> Settings page for plugins yet: one is allowed in settings.json (below).
+> Work in progress: this describes the plugin API as it is being built.
 
 ## Installing a plugin
 
@@ -19,19 +18,22 @@ A plugin is a folder named as its ID, holding its `plugin.toml` and its module, 
 
 The portable edition keeps it in its `Data` folder. A folder that is a link, or whose
 `plugin.toml` does not read, names another ID or a module that is not there, is left out, and
-the log says why.
+the log says why. **Open plugins folder** in Settings > Connections > Plugins opens it; a
+plugin copied there shows after Marquee Player starts again.
 
-A plugin runs only once you allowed it and what it asks for. Until Settings has a page for
-it, that is `plugins` in `settings.json`, by ID, with the `network` entries of its manifest
-you allow:
+A plugin runs only once you allowed it. Settings > Connections > Plugins lists each one with
+its version, its author and what it asks for (the hosts it reaches, whether it is told what
+you play), and its switch allows all of that and starts it, or stops it. `settings.json` keeps
+what each was allowed, by ID:
 
 ```json
 "plugins": {"now-playing-file": {"network": ["api.example.com", "$server"], "listening": true}}
 ```
 
 A plugin whose manifest asks for more than you allowed (after an update, say) is not started,
-and the log says what it asks for. What it stores is kept in `plugin-data/<id>.json` in the
-app's data folder, up to 8 MiB.
+and its row says so until you turn it on again. One whose module does not load, or that stops
+with an error, says so too; the log says why. What a plugin stores is kept in
+`plugin-data/<id>.json` in the app's data folder, up to 8 MiB.
 
 ## The manifest
 

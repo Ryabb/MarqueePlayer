@@ -1,5 +1,6 @@
 //! Plugins (docs/features/plugins.md): WebAssembly modules from the plugins folder, each run
-//! by `plugin-host` on a thread of its own.
+//! by `plugin-host` on a thread of its own, and Settings > Connections > Plugins, where each is
+//! allowed or not.
 //!
 //! - `catalog.rs`: what is in the plugins folder.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
@@ -12,16 +13,18 @@ mod catalog;
 mod net;
 mod storage;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io::Read;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
+use plugin_api::{Action, Event, Network, Permissions, ServerInfo, TrackInfo};
 use plugin_host::{Output, Setup, Worker};
 use serde::{Deserialize, Serialize};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::state::{self, State};
+use crate::{PluginRow, Plugins};
 
 /// What the user allowed a plugin (settings.json, `plugins`, by ID).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,22 +36,38 @@ pub struct Grant {
     pub listening: bool,
 }
 
+impl Grant {
+    /// All that a manifest asks for.
+    fn of(p: &Permissions) -> Grant {
+        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening }
+    }
+
+    fn covers(&self, p: &Permissions) -> bool {
+        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening)
+    }
+}
+
+/// Why an allowed plugin is not running.
+#[derive(Clone, Copy, PartialEq)]
+enum Problem {
+    /// It asks for more than was allowed (it was updated).
+    AsksMore,
+    /// Its module did not load, or it stopped with an error.
+    Failed,
+}
+
+struct Entry {
+    found: catalog::Found,
+    worker: Option<Worker>,
+    problem: Option<Problem>,
+}
+
 thread_local! {
-    static WORKERS: RefCell<Vec<Worker>> = const { RefCell::new(Vec::new()) };
+    static PLUGINS: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
     /// What the plugins were last told of the signed-in server.
     static SERVER: RefCell<Option<ServerInfo>> = const { RefCell::new(None) };
     /// Whether the plugins were last told the player is playing.
-    static PLAYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// What a plugin may do: what its manifest asks, if the grant covers all of it.
-fn allowed(m: &Manifest, grant: Option<&Grant>) -> Result<Permissions, String> {
-    let grant = grant.ok_or("not allowed yet")?;
-    let mut more: Vec<String> = m.permissions.network.iter().map(Network::to_string).filter(|n| !grant.network.contains(n)).collect();
-    if m.permissions.listening && !grant.listening {
-        more.push("listening".into());
-    }
-    if more.is_empty() { Ok(m.permissions.clone()) } else { Err(format!("asks for more than was allowed: {}", more.join(", "))) }
+    static PLAYING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// At start: the plugins folder read, and the plugins the user allowed started.
@@ -57,57 +76,150 @@ pub fn install(st: &Rc<State>) {
     for (folder, why) in skipped {
         log::warn!("plugins: {} left out: {why}", plugin_api::label(&folder, 64));
     }
-    for f in found {
-        let m = &f.manifest;
+    SERVER.with(|s| *s.borrow_mut() = current_server());
+    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None }).collect();
+    for e in &mut entries {
+        let m = &e.found.manifest;
         if !m.unknown.is_empty() {
             log::info!("plugin {}: plugin.toml keys this version does not know: {}", m.id, m.unknown.join(", "));
         }
-        let granted = match allowed(m, st.settings.borrow().plugins.get(&m.id)) {
-            Ok(p) => p,
-            Err(why) => {
-                log::info!("plugin {} {} not started: {why}", m.id, m.version);
-                continue;
+        match st.settings.borrow().plugins.get(&m.id) {
+            None => log::info!("plugin {} {} not allowed", m.id, m.version),
+            Some(g) if !g.covers(&m.permissions) => {
+                log::info!("plugin {} {} not started: it asks for more than was allowed", m.id, m.version);
+                e.problem = Some(Problem::AsksMore);
             }
-        };
-        let mut wasm = Vec::new();
-        let read = std::fs::File::open(f.dir.join(&m.entry)).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm));
-        if let Err(e) = read {
-            log::warn!("plugin {}: {}: {e}", m.id, m.entry);
-            continue;
-        }
-        let storage = Box::new(storage::FileStorage::open(st.paths.plugin_data().join(format!("{}.json", m.id))));
-        let id = m.id.clone();
-        match Worker::start(Setup { id: id.clone(), wasm, storage, granted, net: Arc::new(net::HttpNet) }, move |o| output(&id, o)) {
-            Ok(w) => {
-                log::info!("plugin {} {} started", m.id, m.version);
-                WORKERS.with(|ws| ws.borrow_mut().push(w));
-            }
-            Err(e) => log::warn!("plugin {}: no thread ({e})", m.id),
+            Some(_) => start(st, e),
         }
     }
-    let server = current_server();
-    if server.is_some() {
-        WORKERS.with(|ws| ws.borrow().iter().for_each(|w| w.server_changed(server.clone())));
+    PLUGINS.with(|p| *p.borrow_mut() = entries);
+    show(st);
+}
+
+fn start(st: &Rc<State>, e: &mut Entry) {
+    let m = &e.found.manifest;
+    let mut wasm = Vec::new();
+    let read = std::fs::File::open(e.found.dir.join(&m.entry)).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm));
+    if let Err(err) = read {
+        log::warn!("plugin {}: {}: {err}", m.id, m.entry);
+        e.problem = Some(Problem::Failed);
+        return;
     }
-    SERVER.with(|s| *s.borrow_mut() = server);
+    let storage = Box::new(storage::FileStorage::open(st.paths.plugin_data().join(format!("{}.json", m.id))));
+    let id = m.id.clone();
+    let setup = Setup { id: id.clone(), wasm, storage, granted: m.permissions.clone(), net: Arc::new(net::HttpNet) };
+    match Worker::start(setup, move |o| output(&id, o)) {
+        Ok(w) => {
+            log::info!("plugin {} {} started", m.id, m.version);
+            if let Some(server) = SERVER.with(|s| s.borrow().clone()) {
+                w.server_changed(Some(server));
+            }
+            e.worker = Some(w);
+            e.problem = None;
+        }
+        Err(err) => {
+            log::warn!("plugin {}: no thread ({err})", m.id);
+            e.problem = Some(Problem::Failed);
+        }
+    }
+}
+
+/// Settings' switch: allowed with all it asks for, and started; or no longer, and stopped.
+pub fn allow(st: &Rc<State>, id: &str, on: bool) {
+    PLUGINS.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(e) = p.iter_mut().find(|e| e.found.manifest.id == id) else { return };
+        if on {
+            st.settings.borrow_mut().plugins.insert(id.into(), Grant::of(&e.found.manifest.permissions));
+            if e.worker.is_none() {
+                start(st, e);
+            }
+        } else {
+            st.settings.borrow_mut().plugins.remove(id);
+            e.problem = None;
+            // Off the UI thread: a call under way may take up to its fuel to end.
+            if let Some(w) = e.worker.take() {
+                let _ = std::thread::Builder::new().name("mp-plugin-stop".into()).spawn(move || drop(w));
+            }
+        }
+    });
+    st.save_settings_soon();
+    show(st);
+}
+
+pub fn open_folder(st: &Rc<State>) {
+    let path = st.paths.plugins();
+    if std::fs::create_dir_all(&path).is_err() || !crate::explorer::open_folder(&path) {
+        crate::views::flash(st, &tr!("Could not open the plugins folder"));
+    }
+}
+
+/// What a plugin asks to be allowed, for Settings.
+fn asks(p: &Permissions) -> String {
+    let mut parts = Vec::new();
+    if !p.network.is_empty() {
+        let hosts: Vec<String> = p.network.iter().map(|n| match n {
+            Network::Host(h) => h.clone(),
+            Network::SignedInServer => tr!("the server you are signed in to"),
+        }).collect();
+        parts.push(tr!("Reaches {}.", hosts.join(", ")));
+    }
+    if p.listening {
+        parts.push(tr!("Is told what you play."));
+    }
+    if parts.is_empty() {
+        parts.push(tr!("Asks for nothing more."));
+    }
+    parts.join(" ")
+}
+
+/// Its row: what it asks for always in view (after what keeps it from running), and what it
+/// says of itself behind More, so that its own words cannot pass for what it asks.
+fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
+    let m = &e.found.manifest;
+    let asks = asks(&m.permissions);
+    let hint = match e.problem {
+        Some(Problem::AsksMore) => format!("{} {asks}", tr!("It asks for more than you allowed. Turn it on to allow that too.")),
+        Some(Problem::Failed) => format!("{} {asks}", tr!("It stopped with an error; the log says why. Turn it off and on to start it again.")),
+        None => asks,
+    };
+    let by = if m.author.is_empty() { m.version.clone() } else { format!("{} \u{b7} {}", m.version, m.author) };
+    let more = if m.description.is_empty() { by } else { format!("{by} \u{b7} {}", m.description) };
+    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)) }
+}
+
+/// The list in Settings: each row changed in place when the plugins are the same, so the
+/// switch just turned keeps the keyboard focus.
+fn show(st: &Rc<State>) {
+    let Some(app) = st.app.upgrade() else { return };
+    let settings = st.settings.borrow();
+    let rows: Vec<PluginRow> = PLUGINS.with(|p| p.borrow().iter().map(|e| row(e, settings.plugins.get(&e.found.manifest.id))).collect());
+    let list = app.global::<Plugins>().get_list();
+    if list.row_count() == rows.len() && list.iter().zip(&rows).all(|(a, b)| a.id == b.id) {
+        for (i, r) in rows.into_iter().enumerate() {
+            if list.row_data(i).as_ref() != Some(&r) {
+                list.set_row_data(i, r);
+            }
+        }
+    } else {
+        app.global::<Plugins>().set_list(ModelRc::new(VecModel::from(rows)));
+    }
 }
 
 fn current_server() -> Option<ServerInfo> {
     crate::server::signed_in_server().map(|(plex, url)| ServerInfo { kind: if plex { "plex" } else { "subsonic" }.into(), url: Some(url) })
 }
 
+fn workers(f: impl Fn(&Worker)) {
+    PLUGINS.with(|p| p.borrow().iter().filter_map(|e| e.worker.as_ref()).for_each(f));
+}
+
 /// Signed in, to another server, or out: each plugin told, once per change.
 pub fn server_changed() {
     let server = current_server();
-    if SERVER.with(|s| *s.borrow() == server) {
-        return;
+    if SERVER.with(|s| s.replace(server.clone())) != server {
+        workers(|w| w.server_changed(server.clone()));
     }
-    WORKERS.with(|ws| ws.borrow().iter().for_each(|w| w.server_changed(server.clone())));
-    SERVER.with(|s| *s.borrow_mut() = server);
-}
-
-fn tell(event: Event) {
-    WORKERS.with(|ws| ws.borrow().iter().for_each(|w| w.send(event.clone())));
 }
 
 fn info(t: &library::Track) -> TrackInfo {
@@ -125,18 +237,20 @@ fn info(t: &library::Track) -> TrackInfo {
 /// A track of the queue started (`playback::tick`; a station's never come here).
 pub fn track_started(t: &library::Track) {
     PLAYING.with(|p| p.set(true));
-    tell(Event::TrackStarted { track: info(t) });
+    let e = Event::TrackStarted { track: info(t) };
+    workers(|w| w.send(e.clone()));
 }
 
 /// A track's play counted (`playback::count_listening`).
 pub fn play_counted(t: &library::Track) {
-    tell(Event::PlayCounted { track: info(t) });
+    let e = Event::PlayCounted { track: info(t) };
+    workers(|w| w.send(e.clone()));
 }
 
 /// The player is playing or not, at each tick: `paused` and `resumed` when that changes.
 pub fn playing(now: bool) {
     if PLAYING.with(|p| p.replace(now)) != now {
-        tell(if now { Event::Resumed } else { Event::Paused });
+        workers(|w| w.send(if now { Event::Resumed } else { Event::Paused }));
     }
 }
 
@@ -152,30 +266,46 @@ fn output(id: &str, o: Output) {
         }),
         Output::Log { level, text } => log::log!(level, "plugin {id}: {text}"),
         Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {why}"),
-        Output::Failed(fault) => log::warn!("plugin {id} {fault}"),
+        Output::Failed(fault) => {
+            log::warn!("plugin {id} {fault}");
+            let id = id.to_string();
+            state::post(move |st| {
+                PLUGINS.with(|p| {
+                    if let Some(e) = p.borrow_mut().iter_mut().find(|e| e.found.manifest.id == id) {
+                        e.problem = Some(Problem::Failed);
+                    }
+                });
+                show(st);
+            });
+        }
         Output::Stopped => log::info!("plugin {id} stopped"),
     }
 }
 
 /// At exit: each plugin told it is stopping, and waited for.
 pub fn stop() {
-    WORKERS.with(|ws| ws.borrow_mut().clear());
+    PLUGINS.with(|p| p.borrow_mut().clear());
 }
 
 #[cfg(test)]
 mod tests {
+    use plugin_api::Manifest;
+
     use super::*;
+
+    fn manifest(perms: &str) -> Manifest {
+        Manifest::parse(&format!("[plugin]\nid = \"p-1\"\nname = \"P\"\nversion = \"1\"\napi = 1\n[permissions]\n{perms}")).unwrap()
+    }
 
     #[test]
     fn a_plugin_runs_only_with_all_it_asks_for_allowed() {
-        let m = Manifest::parse("[plugin]\nid = \"p-1\"\nname = \"P\"\nversion = \"1\"\napi = 1\n[permissions]\nnetwork = [\"api.example\", \"$server\"]").unwrap();
-        assert_eq!(allowed(&m, None), Err("not allowed yet".into()));
+        let m = manifest("network = [\"api.example\", \"$server\"]");
         let some = Grant { network: vec!["api.example".into()], listening: true };
-        assert!(allowed(&m, Some(&some)).unwrap_err().contains("$server"));
+        assert!(!some.covers(&m.permissions));
         let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false };
-        assert_eq!(allowed(&m, Some(&all)), Ok(m.permissions.clone()));
-        let listens = Manifest::parse("[plugin]\nid = \"p-2\"\nname = \"P\"\nversion = \"1\"\napi = 1\n[permissions]\nlistening = true").unwrap();
-        assert!(allowed(&listens, Some(&all)).unwrap_err().contains("listening"));
-        assert!(allowed(&listens, Some(&some)).is_ok());
+        assert!(all.covers(&m.permissions));
+        assert!(!all.covers(&manifest("listening = true").permissions));
+        assert!(Grant::of(&m.permissions).covers(&m.permissions));
+        assert!(Grant::default().covers(&manifest("").permissions));
     }
 }
