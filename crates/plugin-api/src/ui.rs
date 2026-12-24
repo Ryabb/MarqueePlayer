@@ -51,9 +51,32 @@ pub enum Body {
         #[serde(default)]
         primary: bool,
     },
+    /// A line of a list: a title, a quieter line under it (in `tone`), a status, and buttons at
+    /// its right. Rows one after another stand together, as a list.
+    Row {
+        title: String,
+        #[serde(default)]
+        line: String,
+        #[serde(default)]
+        tone: Tone,
+        #[serde(default)]
+        status: String,
+        #[serde(default)]
+        buttons: Vec<RowButton>,
+    },
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// A row's button: a press reports its `id`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RowButton {
+    pub id: String,
+    pub label: String,
+}
+
+/// A row has room for a few.
+pub const MAX_ROW_BUTTONS: usize = 4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
     #[default]
@@ -62,6 +85,17 @@ pub enum Tone {
     Dim,
     /// Something gone wrong, or waiting for the user.
     Attention,
+}
+
+/// A tone a later app may add reads as plain, so a page that uses one still draws here.
+impl<'de> Deserialize<'de> for Tone {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(d)?.as_str() {
+            "dim" => Tone::Dim,
+            "attention" => Tone::Attention,
+            _ => Tone::Plain,
+        })
+    }
 }
 
 /// A tree as the app may draw it: at most [`MAX_NODES`] nodes and [`MAX_DEPTH`] deep, IDs that
@@ -97,6 +131,20 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
                     return Err("a button without an id".into());
                 }
                 *l = label(l, 60);
+            }
+            Body::Row { title, line, status, buttons, .. } => {
+                if buttons.len() > MAX_ROW_BUTTONS {
+                    return Err(format!("a row with more than {MAX_ROW_BUTTONS} buttons"));
+                }
+                *title = label(title, 200);
+                *line = label(line, 500);
+                *status = label(status, 30);
+                for b in buttons {
+                    if !valid_key(&b.id) {
+                        return Err(format!("button ID {:?} is not 1 to 64 of a-z 0-9 - _ . :", label(&b.id, 64)));
+                    }
+                    b.label = label(&b.label, 40);
+                }
             }
         }
     }
@@ -137,6 +185,25 @@ mod tests {
         assert!(prepare(&mut nodes(&format!("[{deep}]"))).unwrap_err().contains("deep"));
         assert!(prepare(&mut nodes(r#"[{"id": "Bad Id", "kind": "text", "text": "x"}]"#)).is_err());
         assert!(prepare(&mut nodes(r#"[{"kind": "button", "label": "Go"}]"#)).unwrap_err().contains("id"));
+        assert!(prepare(&mut nodes(r#"[{"kind": "row", "title": "x", "buttons": [{"id": "A B", "label": "Go"}]}]"#)).is_err());
+        let five = [r#"{"id": "b", "label": "B"}"#; MAX_ROW_BUTTONS + 1].join(",");
+        assert!(prepare(&mut nodes(&format!(r#"[{{"kind": "row", "title": "x", "buttons": [{five}]}}]"#))).unwrap_err().contains("buttons"));
+    }
+
+    #[test]
+    fn a_tone_this_app_does_not_know_is_drawn_plain() {
+        let mut tree = nodes(r#"[{"kind": "text", "text": "Done", "tone": "success"}]"#);
+        prepare(&mut tree).unwrap();
+        assert_eq!(tree[0].body, Body::Text { text: "Done".into(), tone: Tone::Plain });
+    }
+
+    #[test]
+    fn a_row_reads_with_its_status_and_buttons() {
+        let mut tree = nodes(r#"[{"kind": "row", "title": "An album", "line": "Waiting for you", "tone": "attention", "status": "Requested",
+            "buttons": [{"id": "approve:7", "label": "Approve"}, {"id": "decline:7", "label": "Decline"}]}]"#);
+        prepare(&mut tree).unwrap();
+        let Body::Row { status, buttons, tone, .. } = &tree[0].body else { panic!() };
+        assert_eq!((status.as_str(), *tone, buttons[1].id.as_str()), ("Requested", Tone::Attention, "decline:7"));
     }
 
     #[test]

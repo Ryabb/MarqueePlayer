@@ -254,10 +254,16 @@ export struct VizPresetRow {
     user: bool,
 }
 
-// A palette shown in Settings > Interface, including its preview colours.
+// A button of a row of a plugin's page.
+export struct PluginButton {
+    id: string,
+    label: string,
+}
+
 // A line of a plugin's page (plugins/pages.rs): the plugin's tree, flattened.
 export struct PluginBlock {
-    // 0 a section's heading (`text`, `note`), 1 text, 2 a button.
+    // 0 a section's heading (`text`, `note`), 1 text, 2 a button, 3 a row of a list (its title
+    // in `text`, its line in `note`, in `tone`).
     kind: int,
     // How many sections it is inside.
     depth: int,
@@ -268,6 +274,11 @@ export struct PluginBlock {
     // 0 plain, 1 dim, 2 attention.
     tone: int,
     primary: bool,
+    // A row's status pill, and its buttons.
+    status: string,
+    buttons: [PluginButton],
+    // A row right after another, as one list: no gap, a line between.
+    joined: bool,
 }
 
 // Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
@@ -281,6 +292,7 @@ export struct PluginRow {
     allowed: bool,
 }
 
+// A palette shown in Settings > Interface, including its preview colours.
 export struct ThemeChoice {
     id: string,
     name: string,
