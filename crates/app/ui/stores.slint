@@ -1,6 +1,6 @@
 // One global per area. Pages bind to these directly; Rust fills them
 // (`app.global::<X>()`) and handles every callback in `Actions`.
-import { AlbumCard, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice } from "types.slint";
+import { AlbumCard, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow } from "types.slint";
 import { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
 // The open context menu (menu.slint). Rust fills the entries and runs the chosen one.
@@ -1049,6 +1049,11 @@ export global Discord {
     in-out property <bool> attention;
 }
 
+// Settings > Connections > Plugins (plugins/mod.rs).
+export global Plugins {
+    in-out property <[PluginRow]> list;
+}
+
 // Settings > Connections > Last.fm (connections/scrobble.rs).
 export global LastFm {
     in-out property <string> api-key;
@@ -1367,6 +1372,9 @@ export global Actions {
     callback toggle-listenbrainz-love();
     // The Discord switch and application ID as they should now be.
     callback discord-set(bool /* on */, string /* application id */);
+    // A plugin allowed (with all it asks for) and started, or no longer.
+    callback plugin-allow(string /* id */, bool /* on */);
+    callback plugins-open-folder();
     callback toggle-prevent-clipping();
     callback toggle-close-action();
     callback toggle-tray-click();

@@ -1270,6 +1270,12 @@ fn wire(app: &AppWindow) {
     a.on_server_confirm_removal(|| {
         state::with(server::confirm_removal);
     });
+    a.on_plugin_allow(|id, on| {
+        state::with(|st| plugins::allow(st, &id, on));
+    });
+    a.on_plugins_open_folder(|| {
+        state::with(plugins::open_folder);
+    });
     a.on_discord_set(|enabled, id| {
         state::with(|st| connections::presence::set(st, enabled, &id));
     });

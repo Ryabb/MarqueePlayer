@@ -255,6 +255,17 @@ export struct VizPresetRow {
 }
 
 // A palette shown in Settings > Interface, including its preview colours.
+// Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
+export struct PluginRow {
+    id: string,
+    name: string,
+    // What it does, or what keeps it from running.
+    hint: string,
+    // Its version and author, and what it asks to be allowed.
+    more: string,
+    allowed: bool,
+}
+
 export struct ThemeChoice {
     id: string,
     name: string,
