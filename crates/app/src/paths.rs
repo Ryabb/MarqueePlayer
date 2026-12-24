@@ -62,6 +62,11 @@ impl Paths {
         self.themes().join("Bundled")
     }
 
+    /// One folder per plugin, named as its ID (`plugins`).
+    pub fn plugins(&self) -> PathBuf {
+        self.config.join("plugins")
+    }
+
     pub fn database(&self) -> PathBuf {
         self.data.join("library.db")
     }
