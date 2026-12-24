@@ -58,3 +58,33 @@ It may import these from module `marquee`, and nothing else:
 Each call may use a fixed amount of work, about a second and a half on a fast machine; an
 ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with an error,
 is not called again. Its memory is capped at 64 MiB.
+
+## Events and actions
+
+Each plugin has a thread of its own. The app sends it one event at a time, each a JSON object
+with a `type`, and the plugin answers each with a list of actions:
+
+```json
+{"type": "timer", "id": "poll"}
+```
+```json
+{"actions": [{"type": "notify", "text": "Something new"}, {"type": "set_timer", "id": "poll", "after": 60000}]}
+```
+
+Nothing waits: a timer comes back later as a `timer` event, so a plugin never holds up the
+app. A plugin with no timer set uses no time at all until it is sent something.
+
+| Event | When |
+| --- | --- |
+| `started` | First, once the module is loaded, with the `api` the app speaks |
+| `timer` | A timer it set fired |
+| `stopping` | Last, before the app quits or the plugin is turned off |
+
+| Action | What |
+| --- | --- |
+| `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
+| `notify` | A short message at the bottom of the window |
+
+An action the app does not know, or one it refuses, is left out and logged, and the reply's
+other actions still run. IDs (of timers, and later of requests and nodes) are 1 to 64 of
+`a-z 0-9 - _ . :`.

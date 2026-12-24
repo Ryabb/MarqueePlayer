@@ -1,0 +1,97 @@
+//! The messages (docs/features/plugins.md, "Events and actions"). The app sends one [`Event`]
+//! at a time and the plugin answers each with a [`Reply`]: JSON objects tagged by `type`.
+//! Nothing is waited for: a timer comes back later as [`Event::Timer`].
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// What the app tells a plugin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// The first event, once the module is loaded.
+    Started { api: u32 },
+    /// The last, before the app quits or the plugin is turned off.
+    Stopping,
+    Timer { id: String },
+}
+
+/// What a plugin asks of the app.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Action {
+    /// Fires once after `after` milliseconds, then every `every` if given; the same ID replaces
+    /// the timer.
+    SetTimer { id: String, after: u64, #[serde(default, skip_serializing_if = "Option::is_none")] every: Option<u64> },
+    CancelTimer { id: String },
+    /// A short message at the bottom of the window.
+    Notify { text: String },
+}
+
+/// A plugin's answer to an event, read action by action ([`Reply::parse`]).
+#[derive(Debug, Default, PartialEq)]
+pub struct Reply {
+    pub actions: Vec<Action>,
+    /// The actions that could not be read: their `type` (`?` without one) and why. The others
+    /// still run.
+    pub refused: Vec<(String, String)>,
+}
+
+pub const MAX_ACTIONS: usize = 256;
+
+impl Reply {
+    /// An empty answer is an empty reply.
+    pub fn parse(bytes: &[u8]) -> Result<Reply, String> {
+        if bytes.iter().all(u8::is_ascii_whitespace) {
+            return Ok(Reply::default());
+        }
+        #[derive(Deserialize)]
+        struct Loose {
+            #[serde(default)]
+            actions: Vec<Value>,
+        }
+        let loose: Loose = serde_json::from_slice(bytes).map_err(|e| format!("a reply that is not JSON: {e}"))?;
+        if loose.actions.len() > MAX_ACTIONS {
+            return Err(format!("more than {MAX_ACTIONS} actions in one reply"));
+        }
+        let mut reply = Reply::default();
+        for a in loose.actions {
+            let kind = a.get("type").and_then(Value::as_str).map_or_else(|| "?".into(), |s| crate::label(s, 32));
+            match serde_json::from_value(a) {
+                Ok(action) => reply.actions.push(action),
+                Err(e) => reply.refused.push((kind, crate::label(&e.to_string(), 200))),
+            }
+        }
+        Ok(reply)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_are_tagged_by_type() {
+        assert_eq!(serde_json::to_string(&Event::Started { api: 1 }).unwrap(), r#"{"type":"started","api":1}"#);
+        assert_eq!(serde_json::to_string(&Event::Stopping).unwrap(), r#"{"type":"stopping"}"#);
+    }
+
+    #[test]
+    fn a_reply_runs_the_actions_it_can_read() {
+        let r = Reply::parse(br#"{"actions": [
+            {"type": "notify", "text": "Hello"},
+            {"type": "teleport", "where": "moon"},
+            {"type": "set_timer", "id": "poll", "after": 3000, "every": 3000},
+            {"type": "cancel_timer"}
+        ]}"#).unwrap();
+        assert_eq!(r.actions, [Action::Notify { text: "Hello".into() }, Action::SetTimer { id: "poll".into(), after: 3000, every: Some(3000) }]);
+        assert_eq!(r.refused.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["teleport", "cancel_timer"]);
+    }
+
+    #[test]
+    fn an_empty_reply_is_nothing_to_do_and_garbage_is_an_error() {
+        assert_eq!(Reply::parse(b"").unwrap(), Reply::default());
+        assert_eq!(Reply::parse(b"{}").unwrap(), Reply::default());
+        assert!(Reply::parse(b"{\"actions\": ").is_err());
+    }
+}
