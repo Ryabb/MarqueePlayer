@@ -701,6 +701,7 @@ pub fn tick(st: &Rc<State>) {
                 let track = st.queue.borrow().current().map(|i| i.track.clone());
                 if let Some(t) = &track {
                     crate::server::write::now_playing(st, t);
+                    crate::plugins::track_started(t);
                 }
                 let scrobble = track.as_ref().and_then(|t| crate::connections::scrobble::track_started(t, crate::connections::scrobble::allowed(&st.settings.borrow(), t, &st.db), Some(&st.db)));
                 // The track before is done: its play keeps the time it was heard in all.
@@ -815,6 +816,7 @@ pub fn tick(st: &Rc<State>) {
     let p = app.global::<Player>();
     // A server track not started yet shows as playing (pause pauses it) unless paused.
     p.set_playing(s.state == PlayState::Playing || (STARTING.with(Cell::get).is_some() && !st.player.is_paused()));
+    crate::plugins::playing(s.state == PlayState::Playing);
     let mut position = s.position;
     if let Some(starting) = STARTING.with(Cell::get)
         && s.token != Some(starting)
@@ -940,7 +942,11 @@ fn count_listening(st: &Rc<State>, token: u64, position: f64, duration: f64, pla
     }
     if count {
         let uid = st.tokens.borrow().get(&token).copied();
-        let track = uid.and_then(|uid| st.queue.borrow().items().iter().find(|i| i.uid == uid).map(|i| (i.track.id, i.track.remote_id.clone())));
+        let track = uid.and_then(|uid| st.queue.borrow().items().iter().find(|i| i.uid == uid).map(|i| i.track.clone()));
+        if let Some(t) = &track {
+            crate::plugins::play_counted(t);
+        }
+        let track = track.map(|t| (t.id, t.remote_id));
         // A file played from outside the library (negative id) records nothing.
         if let Some((id, remote_id)) = track.filter(|(id, _)| *id > 0) {
             // Skip queueing `/:/scrobble` when Plex already counted this token online via `/:/timeline`.

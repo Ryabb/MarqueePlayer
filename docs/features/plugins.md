@@ -26,7 +26,7 @@ it, that is `plugins` in `settings.json`, by ID, with the `network` entries of i
 you allow:
 
 ```json
-"plugins": {"now-playing-file": {"network": ["api.example.com", "$server"]}}
+"plugins": {"now-playing-file": {"network": ["api.example.com", "$server"], "listening": true}}
 ```
 
 A plugin whose manifest asks for more than you allowed (after an update, say) is not started,
@@ -49,6 +49,7 @@ entry = "plugin.wasm"        # the module, beside plugin.toml (this is the defau
 
 [permissions]
 network = ["api.example.com", "music.example:4600", "$server"]
+listening = true             # told what plays (below)
 ```
 
 - `network` lists host names, with a port when it is not the scheme's own. `$server` means
@@ -107,6 +108,9 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `started` | First, once the module is loaded, with the `api` the app speaks |
 | `timer` | A timer it set fired |
 | `server_changed` | You signed in to a music server, to another, or out (`null`); also after `started` when signed in. `kind` is `subsonic` or `plex`; `url` is given only to a plugin allowed `$server` |
+| `track_started` | A track started (never a radio station): its `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` and, for a server's track, `remote_id`. Only with `listening` |
+| `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by. Only with `listening` |
+| `paused`, `resumed` | Only with `listening` |
 | `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed` |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 

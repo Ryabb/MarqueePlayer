@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn requests_go_only_to_granted_hosts() {
-        let g = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer] };
+        let g = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
         let server = Some("music.example:4600");
         assert_eq!(check(req("https://api.example.com/x", &[]), &g, None).unwrap().timeout, Some(DEFAULT_TIMEOUT_S));
         check(req("http://music.example:4600/api", &[]), &g, server).unwrap();
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn headers_that_would_change_where_or_how_much_are_refused() {
-        let g = Permissions { network: vec![Network::Host("api.example.com".into())] };
+        let g = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
         let with = |k, v| check(req("https://api.example.com/", &[(k, v)]), &g, None);
         with("Accept", "application/json").unwrap();
         with("Cookie", "session=x").unwrap();

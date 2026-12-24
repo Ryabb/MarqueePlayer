@@ -17,6 +17,7 @@ fn a_manifest_reads_as_written() {
 
         [permissions]
         network = ["$server", "Covers.Example.com", "music.example:4600", "api.example:443"]
+        listening = true
     "#).unwrap();
     assert_eq!((m.id.as_str(), m.name.as_str(), m.entry.as_str()), ("now-playing-file", "Now playing to a file", "plugin.wasm"));
     assert_eq!(m.permissions.network, vec![
@@ -25,6 +26,7 @@ fn a_manifest_reads_as_written() {
         Network::Host("music.example:4600".into()),
         Network::SignedInServer,
     ]);
+    assert!(m.permissions.listening);
     assert!(m.unknown.is_empty());
 }
 

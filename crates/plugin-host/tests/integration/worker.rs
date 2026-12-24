@@ -22,7 +22,7 @@ impl Net for FakeNet {
 
 fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
-    let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer] };
+    let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
     let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
@@ -160,7 +160,7 @@ fn no_more_than_eight_requests_are_out_at_once() {
     let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
     let net = Arc::new(Held::default());
     let (tx, rx) = crossbeam_channel::unbounded();
-    let granted = Permissions { network: vec![Network::Host("api.example.com".into())] };
+    let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
     let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone() };
     let _w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
@@ -173,4 +173,23 @@ fn no_more_than_eight_requests_are_out_at_once() {
     until(&rx, logged(r#""id":"r0""#));
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(net.0.lock().unwrap().len(), 8);
+}
+
+#[test]
+fn only_a_plugin_allowed_listening_is_told_what_plays() {
+    let track = plugin_api::TrackInfo { title: "Song".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 200.0, library_id: 4, remote_id: None };
+    for listening in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { listening, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()) };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::TrackStarted { track: track.clone() });
+        w.send(Event::Paused);
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        let told: Vec<_> = logs(&seen).into_iter().filter(|l| l.contains("track_started") || l.contains("paused")).collect();
+        assert_eq!(told.len(), if listening { 2 } else { 0 }, "{told:?}");
+    }
 }

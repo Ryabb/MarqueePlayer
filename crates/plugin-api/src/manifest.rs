@@ -35,6 +35,8 @@ pub struct Manifest {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Permissions {
     pub network: Vec<Network>,
+    /// What is played: each track as it starts and once it counts as a play, pause and resume.
+    pub listening: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -113,11 +115,13 @@ struct RawPlugin {
 struct RawPermissions {
     #[serde(default)]
     network: Vec<String>,
+    #[serde(default)]
+    listening: bool,
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
-    ("permissions", &["network"]),
+    ("permissions", &["network", "listening"]),
 ];
 
 fn unknown_keys(table: &toml::Table) -> Vec<String> {
@@ -204,7 +208,7 @@ impl Manifest {
             author: label(&p.author, 60),
             description: label(&p.description, 500),
             entry,
-            permissions: Permissions { network: network.into_iter().collect() },
+            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening },
             unknown,
         })
     }
