@@ -171,6 +171,7 @@ the plugin shows something, the page says there is nothing to show yet.
 | `section` | A heading (`title`), a line under it (`note`), and its `children` |
 | `text` | A paragraph; `tone` is `plain`, `dim` or `attention` |
 | `button` | A `label`, `primary` for the page's main one; it needs an `id`, which `pressed` reports |
+| `row` | A line of a list: a `title`, a quieter `line` under it (in a `tone`), a `status` pill, and up to 4 `buttons` (`id`, `label`) at its right. Rows one after another stand together |
 
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
 know, or with an ID that is not plain is not shown, and the page keeps what it showed.

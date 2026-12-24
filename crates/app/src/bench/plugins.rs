@@ -39,7 +39,9 @@ const HELLO: &str = "network = [\"api.example.test\"]\nlistening = true\n\n[[pag
 fn module() -> Vec<u8> {
     let started = format!(r#"{{"actions": [{{"type": "notify", "text": "{NOTICE}"}}]}}"#);
     let page = r#"{"actions": [{"type": "show_page", "page": "picks", "children": [{"kind": "section", "title": "This week", "note": "From the bench", "children": [
-        {"kind": "text", "text": "Three albums for you.", "tone": "dim"}, {"id": "refresh", "kind": "button", "label": "Refresh", "primary": true}]}]}]}"#.replace('\n', "");
+        {"kind": "text", "text": "Three albums for you.", "tone": "dim"}, {"id": "refresh", "kind": "button", "label": "Refresh", "primary": true},
+        {"kind": "row", "title": "First Light", "line": "Aardvark Quartet", "status": "New", "buttons": [{"id": "keep:1", "label": "Keep"}, {"id": "skip:1", "label": "Skip"}]},
+        {"kind": "row", "title": "Second Wind", "line": "Not found yet", "tone": "attention", "buttons": [{"id": "keep:2", "label": "Keep"}]}]}]}]}"#.replace('\n', "");
     let pressed = format!(r#"{{"actions": [{{"type": "notify", "text": "{PRESSED}"}}]}}"#);
     let data = |s: &str| s.replace('"', "\\22");
     // The reply at `at`, of `len` bytes, when the type's first three letters are `a b c`.
@@ -169,10 +171,14 @@ pub fn run() {
         let p = app.global::<Plugins>();
         let blocks: Vec<_> = p.get_blocks().iter().map(|b| (b.kind, b.text.to_string())).collect();
         check(r, "its page opened: told so, and drawn as it showed it", app.global::<Nav>().get_page() == Page::Plugin && p.get_title() == "Picks" && kept(st).contains(r#""pag":"#)
-            && blocks == [(0, "This week".into()), (1, "Three albums for you.".into()), (2, "Refresh".into())], format!("{blocks:?}"));
+            && blocks == [(0, "This week".into()), (1, "Three albums for you.".into()), (2, "Refresh".into()), (3, "First Light".into()), (3, "Second Wind".into())], format!("{blocks:?}"));
         check(r, "the pill names it", st.history.borrow().current.title() == "Picks", String::new());
         snapshot(app, "plugins-02-page");
         app.global::<Nav>().set_sidebar_pinned(false);
+        app.global::<Actions>().invoke_plugin_pressed("skip:1".into());
+    });
+    step!(600, |st, app, r| {
+        check(r, "a row's button pressed: told which", kept(st).contains(r#"\"id\":\"skip:1\""#), String::new());
         app.global::<Actions>().invoke_plugin_pressed("refresh".into());
     });
     step!(1000, |st, app, r| {

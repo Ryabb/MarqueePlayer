@@ -7,6 +7,20 @@ import { Nav, Actions, Plugins } from "../stores.slint";
 import { AutoFlickable } from "../autoscroll.slint";
 import { TextButton } from "../widgets.slint";
 
+// A row's status.
+component StatusPill inherits Rectangle {
+    in property <string> text;
+    height: 24px;
+    width: lay.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.accent.with-alpha(0.15);
+    lay := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text { text: root.text; vertical-alignment: center; font-size: Theme.font-small; font-weight: 600; color: Theme.accent; }
+    }
+}
+
 export component PluginPage inherits Rectangle {
     AutoFlickable {
         content-y <=> Nav.page-scroll;
@@ -15,16 +29,14 @@ export component PluginPage inherits Rectangle {
             padding: Theme.page-margin;
             padding-top: Theme.page-top;
             padding-bottom: Theme.bar-height + 32px;
-            spacing: 12px;
             Text { text: Plugins.title; font-size: Theme.font-display; font-weight: 800; color: Theme.text; overflow: elide; }
-            if Plugins.blocks.length == 0: Text {
-                text: @tr("Nothing to show yet.");
-                font-size: Theme.font-body;
-                color: Theme.text-dim;
+            if Plugins.blocks.length == 0: VerticalLayout {
+                padding-top: 12px;
+                Text { text: @tr("Nothing to show yet."); font-size: Theme.font-body; color: Theme.text-dim; }
             }
             for b in Plugins.blocks: VerticalLayout {
-                // A section stands apart from what came before it.
-                padding-top: b.kind == 0 ? 14px : 0px;
+                // A section stands apart from what came before it; a row of a list joins it.
+                padding-top: b.kind == 0 ? 26px : b.joined ? 0px : 12px;
                 spacing: 3px;
                 if b.kind == 0: Text {
                     text: b.text;
@@ -47,6 +59,30 @@ export component PluginPage inherits Rectangle {
                         text: b.text;
                         primary: b.primary;
                         clicked => { Actions.plugin-pressed(b.id); }
+                    }
+                }
+                if b.kind == 3 && b.joined: Rectangle { height: 1px; background: Theme.border; }
+                if b.kind == 3: HorizontalLayout {
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: b.text; font-size: Theme.font-body; font-weight: 600; color: Theme.text; overflow: elide; }
+                        if b.note != "": Text {
+                            text: b.note;
+                            font-size: Theme.font-small;
+                            color: b.tone == 2 ? Theme.warning : Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if b.status != "": StatusPill { y: (parent.height - self.height) / 2; text: b.status; }
+                    for btn in b.buttons: TextButton {
+                        y: (parent.height - self.height) / 2;
+                        text: btn.label;
+                        clicked => { Actions.plugin-pressed(btn.id); }
                     }
                 }
             }

@@ -13,7 +13,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::nav::Route;
 use crate::state::State;
-use crate::{AppWindow, Icons, Page, PluginBlock, Plugins, SidebarEntry};
+use crate::{AppWindow, Icons, Page, PluginBlock, PluginButton, Plugins, SidebarEntry};
 
 thread_local! {
     /// What each page last showed, by plugin and page.
@@ -132,6 +132,11 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
             }
             Body::Text { text, tone } => out.push(PluginBlock { kind: 1, text: text.into(), tone: *tone as i32, ..b }),
             Body::Button { label, primary } => out.push(PluginBlock { kind: 2, text: label.into(), primary: *primary, ..b }),
+            Body::Row { title, line, tone, status, buttons } => {
+                let joined = out.last().is_some_and(|l| l.kind == 3 && l.depth == depth);
+                let buttons: Vec<PluginButton> = buttons.iter().map(|x| PluginButton { id: x.id.as_str().into(), label: x.label.as_str().into() }).collect();
+                out.push(PluginBlock { kind: 3, text: title.into(), note: line.into(), tone: *tone as i32, status: status.into(), buttons: ModelRc::new(VecModel::from(buttons)), joined, ..b });
+            }
         }
     }
 }
@@ -139,6 +144,7 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
 #[cfg(test)]
 mod tests {
     use plugin_api::ui::Tone;
+    use slint::Model;
 
     use super::*;
 
@@ -156,5 +162,19 @@ mod tests {
         let seen: Vec<_> = out.iter().map(|b| (b.kind, b.depth, b.text.as_str(), b.tone, b.id.as_str())).collect();
         assert_eq!(seen, [(0, 0, "A", 0, ""), (1, 1, "t", Tone::Attention as i32, ""), (0, 1, "B", 0, ""), (2, 2, "Go", 0, "go"), (1, 0, "after", 0, "")]);
         assert!(out[3].primary && out[0].note == "n");
+    }
+
+    #[test]
+    fn rows_one_after_another_stand_together() {
+        let tree: Vec<Node> = serde_json::from_str(r#"[
+            {"kind": "row", "title": "1", "status": "New", "buttons": [{"id": "ok:1", "label": "OK"}]},
+            {"kind": "row", "title": "2"},
+            {"kind": "text", "text": "t"},
+            {"kind": "row", "title": "3"}
+        ]"#).unwrap();
+        let mut out = Vec::new();
+        flatten(&tree, 0, &mut out);
+        assert_eq!(out.iter().map(|b| b.joined).collect::<Vec<_>>(), [false, true, false, false]);
+        assert_eq!((out[0].status.as_str(), out[0].buttons.row_data(0).map(|b| b.id)), ("New", Some("ok:1".into())));
     }
 }
