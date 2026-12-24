@@ -30,3 +30,27 @@ network = ["api.example.com", "music.example:4600", "$server"]
   that is not plain is refused, and the reason is given. Keys the app does not know are
   listed in the log and otherwise left alone, so a plugin written for a later version still
   loads where it can.
+
+## How a plugin is built
+
+Any language that compiles to `wasm32-unknown-unknown` works (Rust, C, Zig, TinyGo,
+AssemblyScript); a module built for WASI is refused, with that reason. The module and the app
+exchange JSON through the module's memory:
+
+- it exports `memory`, `mp_alloc(len: i32) -> i32` and `mp_event(ptr: i32, len: i32) -> i64`,
+  and may export `mp_free(ptr: i32, len: i32)`;
+- for each message the app calls `mp_alloc` for room, writes the message there (the module
+  owns it from then on), and calls `mp_event`, which answers where its reply is:
+  `ptr << 32 | len`;
+- the app copies the reply at once, then hands it to `mp_free` when there is one.
+
+It may import these from module `marquee`, and nothing else:
+
+| Function | What |
+| --- | --- |
+| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace); at most 120 a minute |
+| `now() -> i64` | Milliseconds since 1970 |
+
+Each call may use a fixed amount of work, about a second and a half on a fast machine; an
+ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with an error,
+is not called again. Its memory is capped at 64 MiB.

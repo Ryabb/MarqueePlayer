@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/player-core", "crates/i18n", "crates/library", "crates/http", "crates/md5", "crates/subsonic", "crates/lastfm", "crates/listenbrainz", "crates/discord-ipc", "crates/lrclib", "crates/plugin-api", "crates/ui", "crates/app", "crates/bench-runner", "crates/xtask"]
+members = ["crates/player-core", "crates/i18n", "crates/library", "crates/http", "crates/md5", "crates/subsonic", "crates/lastfm", "crates/listenbrainz", "crates/discord-ipc", "crates/lrclib", "crates/plugin-api", "crates/plugin-host", "crates/ui", "crates/app", "crates/bench-runner", "crates/xtask"]
 # Patched copies of dependencies (crates/patches/README.md), not members.
 exclude = ["crates/patches"]
 
@@ -26,6 +26,13 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 walkdir = "2.5.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# Plugins' WebAssembly (crates/plugin-host): an interpreter, no JIT, about 1 MB in the exe.
+# Without the default features Module::new takes only binary modules (no WAT text).
+# `portable-dispatch`: the tail-call dispatch relies on LLVM turning each handler's call into a
+# jump, which it does not with panic = "unwind" (below); a module that never returned then
+# overflowed the thread's stack and aborted the app (plugin-host's test
+# a_module_that_never_answers_is_stopped).
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "validate", "stable", "portable-dispatch"] }
 # Slint master, pinned at 84e288a (2026-11-13), for `backdrop-blur` (live frosted glass; the
 # Skia renderer the app uses draws it, and so does FemtoVG, the software renderer not) and the
 # pixel-buffer window icon fix (#13615). Both came after 1.18.1 and are in the 1.19 pre-release

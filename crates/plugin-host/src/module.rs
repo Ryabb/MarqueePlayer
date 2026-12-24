@@ -1,0 +1,226 @@
+//! One plugin's module, loaded and running.
+//!
+//! The module and the app exchange bytes (JSON) through the module's own memory. It exports
+//! `memory`, `mp_alloc(len) -> ptr` and `mp_event(ptr, len) -> i64`, and may export
+//! `mp_free(ptr, len)`. For each call the host asks `mp_alloc` for room, writes the message
+//! there (the module owns it from then on) and calls `mp_event`, whose answer is where the
+//! reply is, `ptr << 32 | len`; the reply is copied at once and handed to `mp_free` if there
+//! is one. A module may import the [`IMPORTS`] from `marquee` and nothing else: one that
+//! imports more (WASI's `fd_write`, say) is refused with the import's name.
+//!
+//! Each call may spend [`FUEL`]: a module that runs past it is stopped. Its memory is capped at
+//! [`MEMORY`].
+
+use std::sync::Arc;
+
+use wasmi::{AsContext, AsContextMut, Caller, Config, Engine, Error, Extern, ExternType, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TrapCode, TypedFunc, ValType};
+
+/// Larger modules are refused before they are read.
+pub const MAX_MODULE: usize = 32 * 1024 * 1024;
+pub const MEMORY: usize = 64 * 1024 * 1024;
+/// What one call may cost: about a second and a half of a fast machine's time. An ordinary
+/// event costs a ten-thousandth of it.
+pub const FUEL: u64 = 200_000_000;
+/// Larger replies are refused.
+pub const MAX_REPLY: usize = 4 * 1024 * 1024;
+/// A `log` line is cut at this many characters, and a minute's lines stop at [`LOG_LINES`].
+pub const LOG_TEXT: usize = 2000;
+pub const LOG_LINES: u32 = 120;
+
+/// The host functions a module may import from `marquee`, with their parameters and results.
+const IMPORTS: &[(&str, &[ValType], &[ValType])] = &[
+    ("log", &[ValType::I32, ValType::I32, ValType::I32], &[]),
+    ("now", &[], &[ValType::I64]),
+];
+
+type Log = Arc<dyn Fn(log::Level, String) + Send + Sync>;
+
+struct HostState {
+    limits: StoreLimits,
+    log: Log,
+    log_minute: u64,
+    log_lines: u32,
+}
+
+/// Why a module did not load or a call did not finish.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// Not a module this app can run; the reason is for the plugin's author.
+    Load(String),
+    /// Ran past its [`FUEL`].
+    TooSlow,
+    /// Stopped by its own error (a Rust `panic!`, an `unreachable`), a bad pointer or a reply
+    /// too large.
+    Crashed(String),
+}
+
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Fault::Load(why) => write!(f, "could not be loaded: {why}"),
+            Fault::TooSlow => write!(f, "took too long to answer and was stopped"),
+            Fault::Crashed(why) => write!(f, "stopped with an error: {why}"),
+        }
+    }
+}
+
+fn short(e: impl std::fmt::Display) -> String {
+    let s: String = e.to_string().chars().filter(|c| !c.is_control()).take(300).collect();
+    s
+}
+
+fn fault(e: Error) -> Fault {
+    match e.as_trap_code() {
+        Some(TrapCode::OutOfFuel) => Fault::TooSlow,
+        Some(code) => Fault::Crashed(code.to_string()),
+        None => Fault::Crashed(short(e)),
+    }
+}
+
+fn pack(ptr: u32, len: u32) -> i64 {
+    ((u64::from(ptr) << 32) | u64::from(len)) as i64
+}
+
+fn unpack(v: i64) -> (u32, u32) {
+    ((v as u64 >> 32) as u32, v as u32)
+}
+
+fn memory_of<T>(caller: &Caller<'_, T>) -> Result<Memory, Error> {
+    caller.get_export("memory").and_then(Extern::into_memory).ok_or_else(|| Error::new("no memory export"))
+}
+
+fn read(memory: &Memory, ctx: impl AsContext, ptr: i32, len: i32, max: usize) -> Result<Vec<u8>, Error> {
+    let len = len as u32 as usize;
+    if len > max {
+        return Err(Error::new(format!("a {len}-byte buffer, over the {max} allowed")));
+    }
+    let mut buf = vec![0; len];
+    memory.read(ctx, ptr as u32 as usize, &mut buf).map_err(|_| Error::new("a pointer outside its memory"))?;
+    Ok(buf)
+}
+
+/// Puts `bytes` in the module's memory, in room its `mp_alloc` gives.
+fn give(mut ctx: impl AsContextMut, memory: &Memory, alloc: &TypedFunc<i32, i32>, bytes: &[u8]) -> Result<i64, Error> {
+    let len = i32::try_from(bytes.len()).map_err(|_| Error::new("too large"))?;
+    let ptr = alloc.call(&mut ctx, len)?;
+    memory.write(&mut ctx, ptr as u32 as usize, bytes).map_err(|_| Error::new("mp_alloc gave a pointer outside its memory"))?;
+    Ok(pack(ptr as u32, len as u32))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+fn linker(engine: &Engine) -> Linker<HostState> {
+    let mut l = Linker::new(engine);
+    l.func_wrap("marquee", "log", |mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32| -> Result<(), Error> {
+        let bytes = read(&memory_of(&caller)?, &caller, ptr, len, 64 * 1024)?;
+        let text: String = String::from_utf8_lossy(&bytes).chars().filter(|c| !c.is_control()).take(LOG_TEXT).collect();
+        let level = match level {
+            ..=1 => log::Level::Error,
+            2 => log::Level::Warn,
+            3 => log::Level::Info,
+            4 => log::Level::Debug,
+            _ => log::Level::Trace,
+        };
+        let s = caller.data_mut();
+        let minute = now_ms() as u64 / 60_000;
+        if minute != s.log_minute {
+            (s.log_minute, s.log_lines) = (minute, 0);
+        }
+        s.log_lines += 1;
+        if s.log_lines <= LOG_LINES {
+            (s.log)(level, text);
+        } else if s.log_lines == LOG_LINES + 1 {
+            (s.log)(log::Level::Warn, format!("more than {LOG_LINES} lines this minute; the rest are left out"));
+        }
+        Ok(())
+    }).expect("one definition");
+    l.func_wrap("marquee", "now", |_: Caller<'_, HostState>| -> i64 { now_ms() }).expect("one definition");
+    l
+}
+
+/// What is wrong with a module's imports and exports, before it is started.
+fn check_shape(module: &Module) -> Result<(), String> {
+    for import in module.imports() {
+        let name = format!("{}.{}", import.module(), import.name());
+        let known = IMPORTS.iter().find(|(n, _, _)| import.module() == "marquee" && *n == import.name());
+        match (known, import.ty()) {
+            (Some((_, params, results)), ExternType::Func(f)) if f.params() == *params && f.results() == *results => {}
+            (Some(_), _) => return Err(format!("it imports {name} with the wrong type")),
+            (None, _) if import.module().starts_with("wasi") => return Err(format!("it imports {name}: it was built for WASI; build it for wasm32-unknown-unknown")),
+            (None, _) => return Err(format!("it imports {name}, which Marquee Player does not have")),
+        }
+    }
+    let export = |n: &str| module.exports().find(|e| e.name() == n).map(|e| e.ty().clone());
+    let func = |n: &str, params: &[ValType], results: &[ValType]| match export(n) {
+        Some(ExternType::Func(f)) if f.params() == params && f.results() == results => Ok(true),
+        Some(_) => Err(format!("its {n} has the wrong type")),
+        None => Ok(false),
+    };
+    if !matches!(export("memory"), Some(ExternType::Memory(_))) {
+        return Err("it exports no memory".into());
+    }
+    if !func("mp_alloc", &[ValType::I32], &[ValType::I32])? {
+        return Err("it exports no mp_alloc".into());
+    }
+    if !func("mp_event", &[ValType::I32, ValType::I32], &[ValType::I64])? {
+        return Err("it exports no mp_event".into());
+    }
+    func("mp_free", &[ValType::I32, ValType::I32], &[])?;
+    Ok(())
+}
+
+pub struct Instance {
+    store: Store<HostState>,
+    memory: Memory,
+    alloc: TypedFunc<i32, i32>,
+    event: TypedFunc<(i32, i32), i64>,
+    free: Option<TypedFunc<(i32, i32), ()>>,
+}
+
+impl Instance {
+    /// Checks and starts a module; its start function runs on the same budget as a call.
+    /// `log` is given each line the module logs, its control characters removed.
+    pub fn load(wasm: &[u8], log: impl Fn(log::Level, String) + Send + Sync + 'static) -> Result<Instance, Fault> {
+        if wasm.len() > MAX_MODULE {
+            return Err(Fault::Load(format!("larger than {} MiB", MAX_MODULE / (1024 * 1024))));
+        }
+        if !wasm.starts_with(b"\0asm") {
+            return Err(Fault::Load("not a WebAssembly module".into()));
+        }
+        let mut config = Config::default();
+        config.consume_fuel(true);
+        let engine = Engine::new(&config);
+        let module = Module::new(&engine, wasm).map_err(|e| Fault::Load(short(e)))?;
+        check_shape(&module).map_err(Fault::Load)?;
+        let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(4).build();
+        let mut store = Store::new(&engine, HostState { limits, log: Arc::new(log), log_minute: 0, log_lines: 0 });
+        store.limiter(|s| &mut s.limits);
+        store.set_fuel(FUEL).map_err(|e| Fault::Load(short(e)))?;
+        let instance = linker(&engine).instantiate_and_start(&mut store, &module).map_err(|e| match fault(e) {
+            Fault::Crashed(why) => Fault::Load(why),
+            f => f,
+        })?;
+        let load = |e: Error| Fault::Load(short(e));
+        let memory = instance.get_memory(&store, "memory").ok_or_else(|| Fault::Load("it exports no memory".into()))?;
+        let alloc = instance.get_typed_func(&store, "mp_alloc").map_err(load)?;
+        let event = instance.get_typed_func(&store, "mp_event").map_err(load)?;
+        let free = instance.get_typed_func(&store, "mp_free").ok();
+        Ok(Instance { store, memory, alloc, event, free })
+    }
+
+    /// One message in, the reply's bytes out.
+    pub fn call(&mut self, message: &[u8]) -> Result<Vec<u8>, Fault> {
+        self.store.set_fuel(FUEL).map_err(|e| Fault::Crashed(short(e)))?;
+        let (ptr, len) = unpack(give(&mut self.store, &self.memory, &self.alloc, message).map_err(fault)?);
+        let (ptr, len) = unpack(self.event.call(&mut self.store, (ptr as i32, len as i32)).map_err(fault)?);
+        let bytes = read(&self.memory, &self.store, ptr as i32, len as i32, MAX_REPLY).map_err(|e| Fault::Crashed(short(e)))?;
+        if let Some(free) = &self.free
+            && len > 0
+        {
+            free.call(&mut self.store, (ptr as i32, len as i32)).map_err(fault)?;
+        }
+        Ok(bytes)
+    }
+}
