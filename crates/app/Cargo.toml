@@ -23,7 +23,7 @@ path = "src/main.rs"
 # graphics API, which it has only with that feature; without it they saw no frame. It changes
 # nothing else unless the app asks Slint for a wgpu device of its own, which it does not.
 # It also builds in the pseudo-locale (`marquee-i18n/pseudo`, docs/testing.md).
-bench = ["subsonic/mock", "listenbrainz/mock", "slint/unstable-wgpu-30", "marquee-ui/pseudo", "marquee-i18n/pseudo"]
+bench = ["subsonic/mock", "listenbrainz/mock", "slint/unstable-wgpu-30", "marquee-ui/pseudo", "marquee-i18n/pseudo", "dep:wat"]
 # Skia on OpenGL (`SLINT_BACKEND=winit-skia-opengl`), for the frame-timing benches on that
 # renderer instead of the wgpu surface the app uses. Implies `bench`. Not in release builds:
 #   cargo build --release -p marquee-player --features bench-opengl
@@ -43,6 +43,8 @@ discord-ipc = { path = "../discord-ipc" }
 lrclib = { path = "../lrclib" }
 plugin-api = { path = "../plugin-api" }
 plugin-host = { path = "../plugin-host" }
+# The plugins bench's modules, from text (bench/plugins.rs); bench builds only.
+wat = { version = "1.245.1", optional = true }
 subsonic = { path = "../subsonic" }
 # `unstable-fontique-012`: the font collection Slint draws with, for Han text (`cjk_fonts`;
 # fontique 0.12, already in the tree).

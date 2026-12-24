@@ -2999,6 +2999,7 @@ dependencies = [
  "sys-locale",
  "toml",
  "walkdir",
+ "wat",
  "windows-sys 0.61.2",
  "zbus",
 ]

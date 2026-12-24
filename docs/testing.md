@@ -54,6 +54,7 @@ xtask bench -- --list` lists them.
 | `home`, `home-shelves`, `library`, `smart`, `stats` | Home, its shelves, the messy library, smart playlists and search operators, Listening |
 | `eq`, `eq-paste`, `xfade-rates` | The equalizer, its copy and paste, crossfade across sample rates |
 | `server`, `streaming`, `listenbrainz`, `radio` | A Navidrome stand-in, streaming from a mock, ListenBrainz, internet radio (all on 127.0.0.1) |
+| `plugins` | Settings > Connections > Plugins, with plugins it writes itself: allowing, what one is told, one that fails, one that asks for more |
 | `lyrics` | Lyrics timing, Copy, Save, the online offer |
 | `autoscroll`, `tray`, `zoom`, `zoom-check`, `mini`, `mini-check`, `row-hover*` | Middle-click scrolling, the tray icon, interface size, mini player, row hover |
 | `output-default` (Linux), `mac-chrome` (macOS) | The default device following PipeWire; the macOS title bar, status item and menu bar |
