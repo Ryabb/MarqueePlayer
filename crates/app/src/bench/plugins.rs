@@ -9,6 +9,8 @@
 //!   Enter in its field, its switch turned, shown again as a busy notice; told what plays,
 //!   paused and resumed;
 //! - one whose module does not load: allowed, marked as stopped with an error;
+//! - one allowed the library: told the artist page opened, and the page in its sections, with
+//!   the albums it left out in the page's own; turned off, the page as the app arranges it;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
@@ -74,6 +76,24 @@ fn module() -> Vec<u8> {
     (i64.const 0)))"#, data(&started), data(&page), data(&pressed),
         answer(b's', b't', b'a', 1024, started.len()), answer(b'p', b'a', b'g', 2048, page.len()), answer(b'p', b'r', b'e', 3072, pressed.len()));
     wat::parse_str(wat).expect("the bench plugin's WAT")
+}
+
+/// Answers `artist_opened` with `reply`, and anything else with nothing.
+fn arranger(reply: &str) -> Vec<u8> {
+    let wat = format!(r#"(module
+  (memory (export "memory") 2)
+  (data (i32.const 1024) "{}")
+  (func (export "mp_alloc") (param i32) (result i32) (i32.const 8192))
+  (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+    (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 97)) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const 114)))
+      (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
+    (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
+    wat::parse_str(wat).expect("the bench arranger's WAT")
+}
+
+/// The artist page's sections: (title, album IDs).
+fn sections(app: &AppWindow) -> Vec<(String, Vec<i64>)> {
+    app.global::<crate::ArtistPage>().get_sections().iter().map(|s| (s.title.to_string(), s.albums.iter().map(|a| a.id as i64).collect())).collect()
 }
 
 /// The sidebar's entry for a page of bench-hello.
@@ -238,6 +258,43 @@ pub fn run() {
         let broken = row(app, "bench-broken");
         check(r, "allowed, and marked as stopped with an error", broken.as_ref().is_some_and(|b| b.0 && b.1.contains("error")), format!("{broken:?}"));
         snapshot(app, "plugins-03-failed");
+    });
+
+    // ---- an artist page arranged -----------------------------------------------------------
+    // An artist with two albums or more: the plugin puts the second in a section of its own
+    // and names an album that is not theirs.
+    let own: Rc<RefCell<Vec<i64>>> = Rc::default();
+    let o = own.clone();
+    step!(500, move |st, app, r| {
+        let name = library::query::album_artists(&st.db).unwrap_or_default().into_iter().find(|g| g.albums >= 2).map(|g| g.name).unwrap_or_default();
+        let artist = library::query::find_artist(&st.db, &name).ok().flatten();
+        let (albums, _) = library::query::artist_albums(&st.db, artist.as_ref().map_or(-1, |a| a.id)).unwrap_or_default();
+        *o.borrow_mut() = albums.iter().map(|a| a.id).collect();
+        let key = artist.map(|a| a.key).unwrap_or_default();
+        let second = albums.get(1).map_or(-1, |a| a.id);
+        let reply = format!(r#"{{"actions": [{{"type": "arrange_artist", "artist": "{key}", "sections": [{{"title": "Picked", "albums": [{second}, 999999]}}]}}]}}"#);
+        line(r, format!("[arrange] {name}: {:?}", o.borrow()));
+        install(&st.paths.plugins(), "bench-arranger", "library = \"read\"", &arranger(&reply));
+        crate::plugins::install(st);
+        let more = row(app, "bench-arranger").map(|r| r.2).unwrap_or_default();
+        check(r, "what it asks for is shown: the library", more.contains("Reads your library"), more);
+        app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
+        views::open_artist(st, &name);
+    });
+    let o = own.clone();
+    step!(1500, move |st, app, r| {
+        let own = o.borrow().clone();
+        let got = sections(app);
+        line(r, format!("  sections {got:?}"));
+        let want = vec![("Picked".to_owned(), vec![own[1]]), ("Albums".to_owned(), own.iter().copied().filter(|&id| id != own[1]).collect())];
+        check(r, "the page in its sections, the rest in the page's own, nothing brought in", own.len() >= 2 && got.iter().take(2).cloned().eq(want), String::new());
+        check(r, "settings keep that it may read the library", st.settings.borrow().plugins.get("bench-arranger").is_some_and(|g| g.library), String::new());
+        snapshot(app, "plugins-04-artist");
+        app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), false);
+    });
+    step!(800, move |_st, app, r| {
+        let got = sections(app);
+        check(r, "turned off: the page as the app arranges it", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
     });
 
     // ---- updated to ask for more -------------------------------------------------------------------

@@ -39,6 +39,10 @@ pub enum Event {
     Submitted { page: String, id: String, value: String },
     /// A switch of a page was turned, to `on`.
     Toggled { page: String, id: String, on: bool },
+    /// An artist's page was opened, or its albums changed while it was open: the artist's key,
+    /// its name, and its albums as the page shows them, which the plugin may arrange
+    /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
+    ArtistOpened { artist: String, name: String, albums: Vec<AlbumInfo> },
 }
 
 impl Event {
@@ -46,6 +50,57 @@ impl Event {
     pub fn is_listening(&self) -> bool {
         matches!(self, Event::TrackStarted { .. } | Event::PlayCounted { .. } | Event::Paused | Event::Resumed)
     }
+
+    /// What only a plugin allowed `library` is told.
+    pub fn is_library(&self) -> bool {
+        matches!(self, Event::ArtistOpened { .. })
+    }
+}
+
+/// An album of an artist's page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AlbumInfo {
+    /// The library's ID.
+    pub id: i64,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<String>,
+    /// Its MusicBrainz release types, the primary first, joined with "; " ("album; live").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_type: Option<String>,
+    /// An album of another artist, which this one is credited on.
+    #[serde(default)]
+    pub appears: bool,
+}
+
+/// A section of an artist's page: its title and its albums, by ID, in order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AlbumGroup {
+    pub title: String,
+    pub albums: Vec<i64>,
+}
+
+/// An artist page has at most this many sections.
+pub const MAX_GROUPS: usize = 16;
+/// Its sections name at most this many albums, all together.
+pub const MAX_ARRANGED: usize = 2000;
+
+/// Sections as the app may draw them: at most [`MAX_GROUPS`], naming at most [`MAX_ARRANGED`]
+/// albums, each titled; their titles as [`label`](crate::label) has them.
+pub fn prepare_groups(groups: &mut [AlbumGroup]) -> Result<(), String> {
+    if groups.len() > MAX_GROUPS {
+        return Err(format!("more than {MAX_GROUPS} sections"));
+    }
+    if groups.iter().map(|g| g.albums.len()).sum::<usize>() > MAX_ARRANGED {
+        return Err(format!("more than {MAX_ARRANGED} albums"));
+    }
+    for g in groups {
+        g.title = crate::label(&g.title, 60);
+        if g.title.is_empty() {
+            return Err("a section without a title".into());
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -133,6 +188,9 @@ pub enum Action {
     Notify { text: String },
     /// What one of its pages (`[[pages]]`) shows, in place of what it showed.
     ShowPage { page: String, #[serde(default)] children: Vec<crate::ui::Node> },
+    /// The sections of an artist's page, from the albums `artist_opened` gave; those it leaves
+    /// out stay in the page's own. Only with the `library` permission.
+    ArrangeArtist { artist: String, sections: Vec<AlbumGroup> },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).
@@ -202,6 +260,20 @@ mod tests {
         assert_eq!(Reply::parse(b"").unwrap(), Reply::default());
         assert_eq!(Reply::parse(b"{}").unwrap(), Reply::default());
         assert!(Reply::parse(b"{\"actions\": ").is_err());
+    }
+
+    #[test]
+    fn an_artist_page_is_arranged_in_titled_sections() {
+        let r = Reply::parse(br#"{"actions": [{"type": "arrange_artist", "artist": "a:mara lind", "sections": [
+            {"title": " Singles\u0007 ", "albums": [4, 9]}, {"title": "Albums", "albums": [2]}]}]}"#).unwrap();
+        let [Action::ArrangeArtist { artist, sections }] = &r.actions[..] else { panic!("{r:?}") };
+        let mut sections = sections.clone();
+        assert_eq!((artist.as_str(), prepare_groups(&mut sections)), ("a:mara lind", Ok(())));
+        assert_eq!(sections[0], AlbumGroup { title: "Singles".into(), albums: vec![4, 9] });
+        assert!(prepare_groups(&mut [AlbumGroup { title: " ".into(), albums: vec![] }]).is_err());
+        assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![] }; MAX_GROUPS + 1]).is_err());
+        assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2] }; 2]).is_ok());
+        assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2 + 1] }; 2]).is_err());
     }
 
     #[test]

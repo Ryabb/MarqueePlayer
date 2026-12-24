@@ -65,6 +65,15 @@ fn the_signed_in_server_is_reachable_only_while_signed_in() {
 }
 
 #[test]
+fn the_library_is_read_only_when_asked_for() {
+    let library = |s: &str| with("id = \"ok-id\"", s).map(|m| m.permissions.library);
+    assert_eq!(library(""), Ok(false));
+    assert_eq!(library("[permissions]\nlibrary = \"none\""), Ok(false));
+    assert_eq!(library("[permissions]\nlibrary = \"read\""), Ok(true));
+    assert!(library("[permissions]\nlibrary = \"write\"").is_err());
+}
+
+#[test]
 fn unknown_keys_are_listed_not_refused() {
     let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
     assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);

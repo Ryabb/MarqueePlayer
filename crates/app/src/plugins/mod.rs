@@ -2,6 +2,7 @@
 //! by `plugin-host` on a thread of its own, and Settings > Connections > Plugins, where each is
 //! allowed or not.
 //!
+//! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
@@ -10,6 +11,7 @@
 //! A plugin runs only once the user allowed it, with what it asks for (settings.json,
 //! `plugins`); one that asks for more than was allowed waits until that is allowed too.
 
+pub mod artist;
 mod catalog;
 mod net;
 pub mod pages;
@@ -36,16 +38,18 @@ pub struct Grant {
     pub network: Vec<String>,
     /// It may be told what plays.
     pub listening: bool,
+    /// It may read the library.
+    pub library: bool,
 }
 
 impl Grant {
     /// All that a manifest asks for.
     fn of(p: &Permissions) -> Grant {
-        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening }
+        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library }
     }
 
     fn covers(&self, p: &Permissions) -> bool {
-        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening)
+        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library)
     }
 }
 
@@ -115,6 +119,11 @@ fn each_page<T>(mut f: impl FnMut(&str, &str, &str) -> Option<T>) -> Option<T> {
     found
 }
 
+/// Its place in the plugins list.
+fn order(id: &str) -> usize {
+    PLUGINS.with(|p| p.borrow().iter().position(|e| e.found.manifest.id == id).unwrap_or(usize::MAX))
+}
+
 /// Sent to the plugin `id`, if it runs.
 fn send(id: &str, event: Event) {
     PLUGINS.with(|p| p.borrow().iter().filter(|e| e.found.manifest.id == id).filter_map(|e| e.worker.as_ref()).for_each(|w| w.send(event.clone())));
@@ -169,6 +178,7 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
     });
     if !on {
         pages::forget(st, id);
+        artist::forget(st, id);
     }
     st.save_settings_soon();
     show(st);
@@ -194,6 +204,9 @@ fn asks(p: &Permissions) -> String {
     }
     if p.listening {
         parts.push(tr!("Is told what you play."));
+    }
+    if p.library {
+        parts.push(tr!("Reads your library."));
     }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));
@@ -292,6 +305,7 @@ fn output(id: &str, o: Output) {
                     match a {
                         Action::Notify { text } => crate::views::flash(st, &text),
                         Action::ShowPage { page, children } => pages::shown(st, &id, page, children),
+                        Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
                         _ => {}
                     }
                 }
@@ -333,11 +347,12 @@ mod tests {
     #[test]
     fn a_plugin_runs_only_with_all_it_asks_for_allowed() {
         let m = manifest("network = [\"api.example\", \"$server\"]");
-        let some = Grant { network: vec!["api.example".into()], listening: true };
+        let some = Grant { network: vec!["api.example".into()], listening: true, library: true };
         assert!(!some.covers(&m.permissions));
-        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false };
+        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false, library: false };
         assert!(all.covers(&m.permissions));
         assert!(!all.covers(&manifest("listening = true").permissions));
+        assert!(!all.covers(&manifest("library = \"read\"").permissions) && some.covers(&manifest("library = \"read\"").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
     }

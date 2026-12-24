@@ -23,11 +23,11 @@ plugin copied there shows after Marquee Player starts again.
 
 A plugin runs only once you allowed it. Settings > Connections > Plugins lists each one with
 its version, its author and what it asks for (the hosts it reaches, whether it is told what
-you play), and its switch allows all of that and starts it, or stops it. `settings.json` keeps
+you play or reads your library), and its switch allows all of that and starts it, or stops it. `settings.json` keeps
 what each was allowed, by ID:
 
 ```json
-"plugins": {"now-playing-file": {"network": ["api.example.com", "$server"], "listening": true}}
+"plugins": {"now-playing-file": {"network": ["api.example.com", "$server"], "listening": true, "library": false}}
 ```
 
 A plugin whose manifest asks for more than you allowed (after an update, say) is not started,
@@ -52,6 +52,7 @@ entry = "plugin.wasm"        # the module, beside plugin.toml (this is the defau
 [permissions]
 network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
+library = "read"             # none (the default) or read: sees the library (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
 id = "picks"
@@ -122,6 +123,7 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `pressed` | A button on one of its pages was pressed: the `page` and the button's `id` |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 1000 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
+| `artist_opened` | An artist's page was opened, or its albums changed while it was open: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 
@@ -131,6 +133,7 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
 | `notify` | A short message at the bottom of the window |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
+| `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 
 An action the app does not know, or one it refuses, is left out and logged, and the reply's
 other actions still run. IDs (of timers, requests, pages and nodes) are 1 to 64 of
@@ -186,3 +189,23 @@ until the plugin shows the page again.
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
 know, with an ID that is not plain, or with a button, field or switch without one is not
 shown, and the page keeps what it showed.
+
+## Artist pages
+
+A plugin allowed `library` is told each artist page you open (`artist_opened`), with its
+albums, and may arrange them in sections of its own: up to 16, each with a `title` and the
+`id`s of its albums, in order.
+
+```json
+{"type": "arrange_artist", "artist": "n:atomic tides", "sections": [
+  {"title": "Albums", "albums": [12, 9]},
+  {"title": "Singles and EPs", "albums": [31]}
+]}
+```
+
+An album is shown once, in the first section that names it. The albums no section names stay
+in the page's own two, **Albums** and **Appears on**, after the plugin's; an ID that is not one
+of the page's albums is left out, so a plugin can neither hide an album nor add one. A section
+without albums is not shown. The page is shown at once, then again as the plugin arranges it;
+opened again, it is shown at once as last arranged. When two plugins arrange one artist, the
+one first in Settings > Connections > Plugins has it.

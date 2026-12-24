@@ -115,6 +115,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
         };
         ok = match msg {
             Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
+            Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
@@ -168,6 +169,11 @@ impl Run {
                 Action::ShowPage { page, mut children } => match plugin_api::ui::prepare(&mut children) {
                     Ok(()) => for_app.push(Action::ShowPage { page, children }),
                     Err(why) => (self.out)(Output::Refused { action: "show_page".into(), why }),
+                },
+                Action::ArrangeArtist { .. } if !self.granted.library => (self.out)(Output::Refused { action: "arrange_artist".into(), why: "not allowed the library".into() }),
+                Action::ArrangeArtist { artist, mut sections } => match plugin_api::message::prepare_groups(&mut sections) {
+                    Ok(()) => for_app.push(Action::ArrangeArtist { artist, sections }),
+                    Err(why) => (self.out)(Output::Refused { action: "arrange_artist".into(), why }),
                 },
             }
         }
