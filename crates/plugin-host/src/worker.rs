@@ -3,26 +3,43 @@
 //! one at a time. It never polls: with no timer set it sleeps until it is sent something.
 //!
 //! Timers are the worker's own, [`MIN_TIMER_MS`] apart at the least so a plugin cannot keep an
-//! idle app awake. Every other action is checked and handed to the app through
+//! idle app awake, and so are requests: checked ([`policy::check`]), at most [`MAX_IN_FLIGHT`]
+//! at once with the rest waiting their turn, sent by the app's [`Net`], and answered as events.
+//! Every other action is checked and handed to the app through
 //! [`Output::Actions`]. A module that faults is not called again; the app hears
 //! [`Output::Failed`] once.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
-use plugin_api::{API, Action, Event, Reply, label, valid_key};
+use plugin_api::{API, Action, Event, HttpRequest, HttpResult, Permissions, Reply, label, valid_key};
 
-use crate::{Instance, Output, Storage};
+use crate::{Instance, Net, Output, Storage, policy};
 
 pub const MIN_TIMER_MS: u64 = 250;
 pub const MAX_TIMERS: usize = 32;
+pub const MAX_IN_FLIGHT: usize = 8;
+/// Requests waiting their turn, at most; more are refused.
+pub const MAX_QUEUED: usize = 256;
 
 enum Msg {
     Event(Event),
+    Server(Option<String>),
+    HttpDone(String, HttpResult),
     Stop,
+}
+
+/// What a worker starts with.
+pub struct Setup {
+    pub id: String,
+    pub wasm: Vec<u8>,
+    pub storage: Box<dyn Storage>,
+    /// What the user allowed, which may be less than the manifest asks.
+    pub granted: Permissions,
+    pub net: Arc<dyn Net>,
 }
 
 pub struct Worker {
@@ -40,21 +57,31 @@ type Out = Arc<dyn Fn(Output) + Send + Sync>;
 struct Run {
     instance: Instance,
     timers: BTreeMap<String, Timer>,
+    granted: Permissions,
+    server: Option<String>,
+    net: Arc<dyn Net>,
+    in_flight: usize,
+    queued: VecDeque<HttpRequest>,
+    tx: Sender<Msg>,
     out: Out,
 }
 
 impl Worker {
-    /// Starts the thread for plugin `id`. `out` is called on it, for everything the app is to
-    /// do or know.
-    pub fn start(id: &str, wasm: Vec<u8>, storage: Box<dyn Storage>, out: impl Fn(Output) + Send + Sync + 'static) -> std::io::Result<Worker> {
+    /// Starts the thread. `out` is called on it, for everything the app is to do or know.
+    pub fn start(setup: Setup, out: impl Fn(Output) + Send + Sync + 'static) -> std::io::Result<Worker> {
         let (tx, rx) = crossbeam_channel::unbounded();
-        let out: Out = Arc::new(out);
-        let thread = std::thread::Builder::new().name(format!("mp-plugin-{id}")).spawn(move || run(&wasm, storage, rx, out))?;
+        let (out, own): (Out, _) = (Arc::new(out), tx.clone());
+        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out))?;
         Ok(Worker { tx, thread: Some(thread) })
     }
 
     pub fn send(&self, event: Event) {
         let _ = self.tx.send(Msg::Event(event));
+    }
+
+    /// The signed-in server's address (`None`: signed out), for `$server`.
+    pub fn set_server(&self, url: Option<&str>) {
+        let _ = self.tx.send(Msg::Server(url.and_then(|u| policy::authority(u).ok())));
     }
 }
 
@@ -69,13 +96,13 @@ impl Drop for Worker {
     }
 }
 
-fn run(wasm: &[u8], storage: Box<dyn Storage>, rx: Receiver<Msg>, out: Out) {
+fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
     let log = out.clone();
-    let instance = match Instance::load(wasm, storage, move |level, text| log(Output::Log { level, text })) {
+    let instance = match Instance::load(&setup.wasm, setup.storage, move |level, text| log(Output::Log { level, text })) {
         Ok(i) => i,
         Err(f) => return out(Output::Failed(f)),
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), out };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), tx, out };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let msg = match run.timers.values().map(|t| t.next).min() {
@@ -84,6 +111,15 @@ fn run(wasm: &[u8], storage: Box<dyn Storage>, rx: Receiver<Msg>, out: Out) {
         };
         ok = match msg {
             Ok(Msg::Event(e)) => run.event(&e),
+            Ok(Msg::Server(s)) => {
+                run.server = s;
+                true
+            }
+            Ok(Msg::HttpDone(id, result)) => {
+                run.in_flight -= 1;
+                run.send_queued();
+                run.event(&Event::HttpDone { id, result })
+            }
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => run.fire_timers(),
         };
@@ -116,6 +152,7 @@ impl Run {
         let mut for_app = Vec::new();
         for action in actions {
             match action {
+                Action::Http(req) => self.http(req),
                 Action::SetTimer { id, after, every } => self.set_timer(id, after, every),
                 Action::CancelTimer { id } => {
                     self.timers.remove(&id);
@@ -126,6 +163,36 @@ impl Run {
         }
         if !for_app.is_empty() {
             (self.out)(Output::Actions(for_app));
+        }
+    }
+
+    fn http(&mut self, req: HttpRequest) {
+        let id = req.id.clone();
+        let refused = match policy::check(req, &self.granted, self.server.as_deref()) {
+            Ok(req) if self.in_flight < MAX_IN_FLIGHT => return self.send(req),
+            Ok(req) if self.queued.len() < MAX_QUEUED => return self.queued.push_back(req),
+            Ok(_) => format!("more than {MAX_QUEUED} requests waiting"),
+            Err(why) => why,
+        };
+        (self.out)(Output::Refused { action: "http".into(), why: refused.clone() });
+        // Answered too, so the plugin is not left waiting.
+        self.in_flight += 1;
+        let _ = self.tx.send(Msg::HttpDone(id, HttpResult::Refused { why: refused }));
+    }
+
+    fn send(&mut self, req: HttpRequest) {
+        self.in_flight += 1;
+        let (tx, id) = (self.tx.clone(), req.id.clone());
+        self.net.request(req, Box::new(move |result| {
+            let _ = tx.send(Msg::HttpDone(id, result));
+        }));
+    }
+
+    fn send_queued(&mut self) {
+        while self.in_flight < MAX_IN_FLIGHT
+            && let Some(req) = self.queued.pop_front()
+        {
+            self.send(req);
         }
     }
 

@@ -1,0 +1,108 @@
+//! Where a plugin's requests may go (docs/features/plugins.md, "Network").
+
+use plugin_api::{HttpRequest, Permissions, valid_key};
+
+pub const MAX_TIMEOUT_S: u32 = 300;
+pub const DEFAULT_TIMEOUT_S: u32 = 30;
+pub const MAX_BODY: usize = 8 * 1024 * 1024;
+
+/// `host` or `host:port` of an `http://` or `https://` URL, lower case, the scheme's own port
+/// left out: the form a manifest's `network` is compared with. No user name or password in the
+/// URL, and no IPv6 literal (api 1).
+pub fn authority(url: &str) -> Result<String, String> {
+    let (rest, default_port) = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
+        (Some(r), _) => (r, 443),
+        (_, Some(r)) => (r, 80),
+        _ => return Err("only http:// and https:// addresses".into()),
+    };
+    let auth = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    if auth.contains('@') {
+        return Err("a user name or password in the address".into());
+    }
+    let (host, port) = match auth.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p.parse::<u16>().map_err(|_| "a port that is not a number")?)),
+        None => (auth, None),
+    };
+    if host.is_empty() || !host.split('.').all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')) {
+        return Err("no host name (an IPv6 address is not yet supported)".into());
+    }
+    let host = host.to_ascii_lowercase();
+    Ok(match port {
+        Some(p) if p != default_port => format!("{host}:{p}"),
+        _ => host,
+    })
+}
+
+/// The request as it may be sent, or why not: only to a granted host (`server` is the signed-in
+/// server's [`authority`], for `$server`), headers that do not change where it goes or how much
+/// is sent, a body of at most [`MAX_BODY`], a timeout clamped to 1 to [`MAX_TIMEOUT_S`].
+pub fn check(mut req: HttpRequest, granted: &Permissions, server: Option<&str>) -> Result<HttpRequest, String> {
+    if !valid_key(&req.id) {
+        return Err("a request ID that is not a key".into());
+    }
+    if req.url.len() > 8192 || req.headers.len() > 32 {
+        return Err("an address or headers too long".into());
+    }
+    let host = authority(&req.url)?;
+    if !granted.may_reach(&host, server) {
+        return Err(format!("{host} is not one of the hosts it was allowed"));
+    }
+    for (k, v) in &req.headers {
+        let plain = !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        if !plain || v.bytes().any(|b| b == b'\r' || b == b'\n') || k.eq_ignore_ascii_case("host") || k.eq_ignore_ascii_case("content-length") {
+            return Err(format!("header {:?} is not allowed", plugin_api::label(k, 40)));
+        }
+    }
+    if req.body.as_ref().is_some_and(|b| b.len() > MAX_BODY) {
+        return Err(format!("a body larger than {} MiB", MAX_BODY / (1024 * 1024)));
+    }
+    req.timeout = Some(req.timeout.unwrap_or(DEFAULT_TIMEOUT_S).clamp(1, MAX_TIMEOUT_S));
+    Ok(req)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plugin_api::Network;
+
+    #[test]
+    fn authorities_are_host_and_port_without_the_schemes_own() {
+        assert_eq!(authority("https://Api.Example.com/v1?q=1").unwrap(), "api.example.com");
+        assert_eq!(authority("https://api.example.com:443/").unwrap(), "api.example.com");
+        assert_eq!(authority("http://music.example:4600/rest").unwrap(), "music.example:4600");
+        assert_eq!(authority("http://192.0.2.20:4533").unwrap(), "192.0.2.20:4533");
+        for bad in ["ftp://a.example", "https://user:pw@example.com/", "https://[::1]/", "https:///x", "https://a.example:x/", "https://a..b/", "a.example"] {
+            assert!(authority(bad).is_err(), "{bad}");
+        }
+    }
+
+    fn req(url: &str, headers: &[(&str, &str)]) -> HttpRequest {
+        let headers = headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        HttpRequest { id: "r".into(), method: plugin_api::HttpMethod::Get, url: url.into(), headers, body: None, timeout: None }
+    }
+
+    #[test]
+    fn requests_go_only_to_granted_hosts() {
+        let g = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer] };
+        let server = Some("music.example:4600");
+        assert_eq!(check(req("https://api.example.com/x", &[]), &g, None).unwrap().timeout, Some(DEFAULT_TIMEOUT_S));
+        check(req("http://music.example:4600/api", &[]), &g, server).unwrap();
+        assert!(check(req("http://music.example/api", &[]), &g, server).is_err(), "another port is another host");
+        assert!(check(req("http://music.example:4600/api", &[]), &g, None).is_err(), "signed out");
+        assert!(check(req("https://elsewhere.example/", &[]), &g, server).is_err());
+    }
+
+    #[test]
+    fn headers_that_would_change_where_or_how_much_are_refused() {
+        let g = Permissions { network: vec![Network::Host("api.example.com".into())] };
+        let with = |k, v| check(req("https://api.example.com/", &[(k, v)]), &g, None);
+        with("Accept", "application/json").unwrap();
+        with("Cookie", "session=x").unwrap();
+        assert!(with("Host", "elsewhere.example").is_err());
+        assert!(with("X-A", "b\r\nHost: elsewhere").is_err());
+        assert!(with("Bad Name", "x").is_err());
+        let mut long = req("https://api.example.com/", &[]);
+        long.timeout = Some(9999);
+        assert_eq!(check(long, &g, None).unwrap().timeout, Some(MAX_TIMEOUT_S));
+    }
+}

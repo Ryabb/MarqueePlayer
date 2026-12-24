@@ -71,20 +71,32 @@ with a `type`, and the plugin answers each with a list of actions:
 {"actions": [{"type": "notify", "text": "Something new"}, {"type": "set_timer", "id": "poll", "after": 60000}]}
 ```
 
-Nothing waits: a timer comes back later as a `timer` event, so a plugin never holds up the
+Nothing waits: a timer comes back later as a `timer` event and a request's answer as an
+`http_done` with the request's `id`, so a plugin never holds up the
 app. A plugin with no timer set uses no time at all until it is sent something.
 
 | Event | When |
 | --- | --- |
 | `started` | First, once the module is loaded, with the `api` the app speaks |
 | `timer` | A timer it set fired |
+| `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed` |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 
 | Action | What |
 | --- | --- |
+| `http` | A request: an `id`, `method`, `url`, `headers`, a text `body` and a `timeout` in seconds (see [Network](#network)) |
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
 | `notify` | A short message at the bottom of the window |
 
 An action the app does not know, or one it refuses, is left out and logged, and the reply's
 other actions still run. IDs (of timers, and later of requests and nodes) are 1 to 64 of
 `a-z 0-9 - _ . :`.
+
+## Network
+
+A plugin reaches only the hosts its manifest's `network` lists and you allowed, over
+`http://` or `https://`; `$server` follows the server you are signed in to and reaches nothing
+while you are signed out. A request with a user name or password in its address, a `Host` or
+`Content-Length` header, a body over 8 MiB, or to any other host is not sent; it is logged and
+answered `refused`. The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are
+out at once, and the rest wait their turn.
