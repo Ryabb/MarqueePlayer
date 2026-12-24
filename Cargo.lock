@@ -2986,6 +2986,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "player-core",
+ "plugin-api",
  "raw-window-handle",
  "rfd",
  "rusqlite",

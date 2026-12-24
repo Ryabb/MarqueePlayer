@@ -38,6 +38,7 @@ mod placement;
 mod platform;
 mod playback;
 mod playlists;
+mod plugins;
 mod queue;
 mod radio;
 mod rows;
@@ -308,6 +309,7 @@ fn run() {
     about::install(&st);
     updates::install(&st);
     eq::install(&st);
+    plugins::install(&st);
     // The installed edition: setup and uninstall can find it and ask it to quit.
     platform::integration::installed_running(edition::get(), || {
         let _ = slint::quit_event_loop();

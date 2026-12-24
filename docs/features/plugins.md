@@ -3,8 +3,23 @@
 A plugin adds to Marquee Player without changing it. It is a WebAssembly module with a
 `plugin.toml` beside it, and one copy works on Windows, Linux and macOS.
 
-> Work in progress: this describes the plugin API as it is being built. The app does not yet
-> load plugins.
+> Work in progress: this describes the plugin API as it is being built. The app finds the
+> plugins you install but does not run them yet.
+
+## Installing a plugin
+
+A plugin is a folder named as its ID, holding its `plugin.toml` and its module, in the
+`plugins` folder beside `settings.json`:
+
+| System | Folder |
+| --- | --- |
+| Windows | `%APPDATA%\MarqueePlayer\plugins` |
+| Linux | `~/.config/marquee-player/plugins` |
+| macOS | `~/Library/Application Support/MarqueePlayer/plugins` |
+
+The portable edition keeps it in its `Data` folder. A folder that is a link, or whose
+`plugin.toml` does not read, names another ID or a module that is not there, is left out, and
+the log says why.
 
 ## The manifest
 
