@@ -42,6 +42,7 @@ listenbrainz = { path = "../listenbrainz" }
 discord-ipc = { path = "../discord-ipc" }
 lrclib = { path = "../lrclib" }
 plugin-api = { path = "../plugin-api" }
+plugin-host = { path = "../plugin-host" }
 subsonic = { path = "../subsonic" }
 # `unstable-fontique-012`: the font collection Slint draws with, for Han text (`cjk_fonts`;
 # fontique 0.12, already in the tree).

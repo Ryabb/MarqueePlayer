@@ -466,6 +466,10 @@ pub struct Settings {
     /// The newest version the automatic check announced in the pill: each is announced once.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub update_announced: String,
+    /// The plugins the user allowed, by ID, with what each was allowed (`plugins/mod.rs`). A
+    /// plugin not here does not run.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugins: BTreeMap<String, crate::plugins::Grant>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -562,6 +566,7 @@ impl Default for Settings {
             theme: String::new(),
             follow_art: None,
             sidebar_hidden: Vec::new(),
+            plugins: BTreeMap::new(),
         }
     }
 }
