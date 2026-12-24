@@ -15,6 +15,7 @@ Features:
 - [Scrobbling](features/scrobbling.md): Last.fm, ListenBrainz, Discord.
 - [Settings](features/settings.md) covers interface size, appearance, glass and About.
 - [Themes](features/theming.md) explains how to install, create and share colour palettes.
+- [Plugins](features/plugins.md): what a plugin may do, and how to write one.
 
 Platforms: [Linux](linux.md), [macOS](macos.md). When something goes wrong:
 [troubleshooting.md](troubleshooting.md).

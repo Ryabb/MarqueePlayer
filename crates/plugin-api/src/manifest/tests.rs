@@ -1,0 +1,59 @@
+use super::*;
+
+fn with(plugin: &str, rest: &str) -> Result<Manifest, ManifestError> {
+    Manifest::parse(&format!("[plugin]\nname = \"N\"\nversion = \"1\"\napi = 1\n{plugin}\n{rest}"))
+}
+
+#[test]
+fn a_manifest_reads_as_written() {
+    let m = Manifest::parse(r#"
+        [plugin]
+        id = "now-playing-file"
+        name = "Now playing to a file"
+        version = "1.0.0"
+        api = 1
+        author = "Someone"
+        description = "Writes the playing track to a text file."
+
+        [permissions]
+        network = ["$server", "Covers.Example.com", "music.example:4600", "api.example:443"]
+    "#).unwrap();
+    assert_eq!((m.id.as_str(), m.name.as_str(), m.entry.as_str()), ("now-playing-file", "Now playing to a file", "plugin.wasm"));
+    assert_eq!(m.permissions.network, vec![
+        Network::Host("api.example".into()),
+        Network::Host("covers.example.com".into()),
+        Network::Host("music.example:4600".into()),
+        Network::SignedInServer,
+    ]);
+    assert!(m.unknown.is_empty());
+}
+
+#[test]
+fn unknown_keys_are_listed_not_refused() {
+    let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
+    assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);
+}
+
+#[test]
+fn what_is_missing_or_too_new_is_named() {
+    assert_eq!(Manifest::parse(""), Err(ManifestError::Missing("[plugin]")));
+    assert_eq!(with("", ""), Err(ManifestError::Missing("plugin.id")));
+    assert_eq!(Manifest::parse("[plugin]\nid = \"tiny\"\nversion = \"1\"\napi = 1"), Err(ManifestError::Missing("plugin.name")));
+    assert_eq!(Manifest::parse("[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 2"), Err(ManifestError::NewerApi(2)));
+    assert!(matches!(Manifest::parse("[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 0"), Err(ManifestError::Invalid { .. })));
+    assert!(matches!(Manifest::parse("[plugin"), Err(ManifestError::Syntax(_))));
+    assert_eq!(Manifest::parse(&format!("# {}", "x".repeat(MAX_BYTES))), Err(ManifestError::TooLarge));
+}
+
+#[test]
+fn ids_entries_and_hosts_that_could_reach_elsewhere_are_refused() {
+    for id in ["../x", "Up", "ab", "-ab", "ab-", "a b", "été"] {
+        assert!(with(&format!("id = {id:?}"), "").is_err(), "{id}");
+    }
+    for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm"] {
+        assert!(with(&format!("id = \"ok-id\"\nentry = {entry:?}"), "").is_err(), "{entry}");
+    }
+    for host in ["https://a.example", "a.example/path", "user@example.com", "a..example", "-a.example", "a.example:0", "a.example:99999", ""] {
+        assert!(with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{host:?}]")).is_err(), "{host}");
+    }
+}

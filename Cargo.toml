@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/player-core", "crates/i18n", "crates/library", "crates/http", "crates/md5", "crates/subsonic", "crates/lastfm", "crates/listenbrainz", "crates/discord-ipc", "crates/lrclib", "crates/ui", "crates/app", "crates/bench-runner", "crates/xtask"]
+members = ["crates/player-core", "crates/i18n", "crates/library", "crates/http", "crates/md5", "crates/subsonic", "crates/lastfm", "crates/listenbrainz", "crates/discord-ipc", "crates/lrclib", "crates/plugin-api", "crates/ui", "crates/app", "crates/bench-runner", "crates/xtask"]
 # Patched copies of dependencies (crates/patches/README.md), not members.
 exclude = ["crates/patches"]
 
