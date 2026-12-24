@@ -1696,13 +1696,31 @@ fn fill_artist(st: &Rc<State>, key: &str) {
     let favs = favourite_set(st, top.iter().map(|t| t.id));
     st.lists.artist.set(top, favs, false);
     st.lists.artist.set_playing(playing_track_id(st));
-    st.models.artist_albums.set(own);
-    st.models.artist_appears.set(appears);
+    show_artist_sections(st, vec![(tr!("Albums"), own), (tr!("Appears on"), appears)]);
     let p = app.global::<ArtistPage>();
     p.set_name(artist.map_or_else(|| tr!("Not in the library"), |a| a.name).into());
-    p.set_albums(ModelRc::from(st.models.artist_albums.clone()));
-    p.set_appears(ModelRc::from(st.models.artist_appears.clone()));
     p.set_top(ModelRc::from(st.lists.artist.clone()));
+}
+
+/// The artist page's grids, in order; a section without albums is left out.
+pub fn show_artist_sections(st: &Rc<State>, sections: Vec<(String, Vec<Album>)>) {
+    let Some(app) = st.app.upgrade() else { return };
+    let sections: Vec<_> = sections.into_iter().filter(|(_, albums)| !albums.is_empty()).collect();
+    let mut models = st.models.artist.borrow_mut();
+    while models.len() < sections.len() {
+        models.push(AlbumModel::new(Vec::new()));
+    }
+    let mut shown = Vec::new();
+    for (i, m) in models.iter().enumerate() {
+        match sections.get(i) {
+            Some((title, albums)) => {
+                m.set(albums.clone());
+                shown.push(crate::AlbumSection { title: title.as_str().into(), albums: ModelRc::from(m.clone()) });
+            }
+            None => m.set(Vec::new()),
+        }
+    }
+    app.global::<ArtistPage>().set_sections(ModelRc::new(VecModel::from(shown)));
 }
 
 // ---- search ---------------------------------------------------------------------

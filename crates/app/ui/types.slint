@@ -13,6 +13,12 @@ export struct AlbumCard {
     remote: bool,
 }
 
+// A titled grid of albums (the artist page's sections).
+export struct AlbumSection {
+    title: string,
+    albums: [AlbumCard],
+}
+
 export struct TrackRow {
     id: int,
     album-id: int,
