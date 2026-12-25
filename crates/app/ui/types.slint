@@ -306,6 +306,8 @@ export struct PluginBlock {
     // A field's text, and whether a switch is on.
     value: string,
     on: bool,
+    // A field that hides what is typed (a password).
+    secret: bool,
     // A notice of work under way.
     busy: bool,
     tiles: [PluginTile],

@@ -14,7 +14,7 @@
 //!   the albums it left out in the page's own; turned off, the page as the app arranges it;
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
-//!   placeholder for the one that is not there;
+//!   placeholder for the one that is not there; a secret field, its text hidden;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
@@ -351,7 +351,8 @@ pub fn run() {
         *a.borrow_mut() = Some(paths);
         let reply = format!(r#"{{"actions": [{{"type": "show_page", "page": "discover", "children": [{{"kind": "section", "title": "Picked for you", "children": [{{"kind": "tiles", "tiles": [
             {{"id": "album:1", "title": "First Light", "line": "Aardvark Quartet", "image": "{root}/cover.png"}}, {{"id": "album:2", "title": "Second Wind", "line": "The Example Ensemble", "image": "{root}/missing.png"}},
-            {{"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true, "image": "https://img.example.test/a.png"}}]}}]}}]}}]}}"#).replace('\n', "");
+            {{"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true, "image": "https://img.example.test/a.png"}}]}}]}},
+            {{"kind": "section", "title": "Sign in", "children": [{{"id": "password", "kind": "field", "label": "Password", "value": "hunter2", "secret": true}}]}}]}}]}}"#).replace('\n', "");
         let host = root.trim_start_matches("http://");
         install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
         crate::plugins::install(st);
@@ -361,8 +362,10 @@ pub fn run() {
     step!(2000, move |_st, app, r| {
         let blocks = app.global::<Plugins>().get_blocks();
         let tiles: Vec<_> = blocks.row_data(1).map(|b| b.tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.round, t.has_image)).collect()).unwrap_or_default();
-        check(r, "its tiles drawn as one block, the artist's round, a picture where it could be had and a placeholder where not", blocks.row_count() == 2 && blocks.row_data(1).is_some_and(|b| b.kind == 7)
+        check(r, "its tiles drawn as one block, the artist's round, a picture where it could be had and a placeholder where not", blocks.row_count() == 4 && blocks.row_data(1).is_some_and(|b| b.kind == 7)
             && tiles == [("album:1".into(), "First Light".into(), false, true), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false)], format!("{tiles:?}"));
+        let secret = blocks.row_data(3).map(|b| (b.kind, b.id.to_string(), b.secret));
+        check(r, "a secret field hides what it holds", secret == Some((4, "password".into(), true)), format!("{secret:?}"));
         let mut paths = asked.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
         paths.sort();
         check(r, "pictures asked only of the host it was allowed, once each", paths == ["/cover.png", "/missing.png"], format!("{paths:?}"));

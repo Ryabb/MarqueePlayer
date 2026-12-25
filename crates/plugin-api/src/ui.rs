@@ -67,7 +67,8 @@ pub enum Body {
     },
     /// A one-line text box, its `label` over it and a `placeholder` in it while it is empty.
     /// Enter reports what it holds ([`Event::Submitted`](crate::Event)), by its `id`. It shows
-    /// `value` each time the page is drawn, in place of what was typed.
+    /// `value` each time the page is drawn, in place of what was typed; `secret` hides what is
+    /// typed, as a password's box does.
     Field {
         #[serde(default)]
         label: String,
@@ -75,6 +76,8 @@ pub enum Body {
         value: String,
         #[serde(default)]
         placeholder: String,
+        #[serde(default)]
+        secret: bool,
     },
     /// A setting: its `label`, a quieter `hint` under it, and a switch at its right. A turn
     /// reports where it is now ([`Event::Toggled`](crate::Event)), by its `id`. Switches one
@@ -215,7 +218,7 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize, chars: &mut usize) 
                 *status = label(status, 30);
                 buttons.iter_mut().try_for_each(row_button)?;
             }
-            Body::Field { label: l, value, placeholder } => {
+            Body::Field { label: l, value, placeholder, .. } => {
                 if node.id.is_none() {
                     return Err("a field without an id".into());
                 }
@@ -331,9 +334,11 @@ mod tests {
         let mut tree = nodes(&format!(r#"[{{"id": "find", "kind": "field", "label": "Look for", "value": " {}\u0007", "placeholder": "An artist"}},
             {{"id": "new-only", "kind": "switch", "label": "Only new", "hint": "Leave out what you have", "on": true}}]"#, "x".repeat(MAX_VALUE)));
         prepare(&mut tree).unwrap();
-        let Body::Field { label, value, placeholder } = &tree[0].body else { panic!() };
-        assert_eq!((label.as_str(), value.chars().count(), value.starts_with(" x"), placeholder.as_str()), ("Look for", MAX_VALUE, true, "An artist"));
+        let Body::Field { label, value, placeholder, secret } = &tree[0].body else { panic!() };
+        assert_eq!((label.as_str(), value.chars().count(), value.starts_with(" x"), placeholder.as_str(), *secret), ("Look for", MAX_VALUE, true, "An artist", false));
         assert_eq!(tree[1].body, Body::Switch { label: "Only new".into(), hint: "Leave out what you have".into(), on: true });
+        let password = nodes(r#"[{"id": "password", "kind": "field", "label": "Password", "secret": true}]"#);
+        assert!(matches!(password[0].body, Body::Field { secret: true, .. }));
         assert!(prepare(&mut nodes(r#"[{"kind": "field"}]"#)).unwrap_err().contains("field"));
         let mut turned = nodes(r#"[{"id": "f", "kind": "field", "label": "L", "value": "a\u202eb\u200bc"}]"#);
         prepare(&mut turned).unwrap();
