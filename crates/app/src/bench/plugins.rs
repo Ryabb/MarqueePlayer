@@ -11,6 +11,7 @@
 //! - one whose module does not load: allowed, marked as stopped with an error;
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
 //!   the albums it left out in the page's own; turned off, the page as the app arranges it;
+//! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
@@ -78,17 +79,18 @@ fn module() -> Vec<u8> {
     wat::parse_str(wat).expect("the bench plugin's WAT")
 }
 
-/// Answers `artist_opened` with `reply`, and anything else with nothing.
-fn arranger(reply: &str) -> Vec<u8> {
+/// Answers an event whose type starts with `a b` (`ar` for artist_opened, `pa` for
+/// page_opened) with `reply`, and anything else with nothing.
+fn answering(a: u8, b: u8, reply: &str) -> Vec<u8> {
     let wat = format!(r#"(module
   (memory (export "memory") 2)
   (data (i32.const 1024) "{}")
   (func (export "mp_alloc") (param i32) (result i32) (i32.const 8192))
   (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
-    (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 97)) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const 114)))
+    (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
       (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
     (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
-    wat::parse_str(wat).expect("the bench arranger's WAT")
+    wat::parse_str(wat).expect("the bench plugin's WAT")
 }
 
 /// The artist page's sections: (title, album IDs).
@@ -275,7 +277,7 @@ pub fn run() {
         let second = albums.get(1).map_or(-1, |a| a.id);
         let reply = format!(r#"{{"actions": [{{"type": "arrange_artist", "artist": "{key}", "sections": [{{"title": "Picked", "albums": [{second}, 999999]}}]}}]}}"#);
         line(r, format!("[arrange] {name}: {:?}", o.borrow()));
-        install(&st.paths.plugins(), "bench-arranger", "library = \"read\"", &arranger(&reply));
+        install(&st.paths.plugins(), "bench-arranger", "library = \"read\"", &answering(b'a', b'r', &reply));
         crate::plugins::install(st);
         let more = row(app, "bench-arranger").map(|r| r.2).unwrap_or_default();
         check(r, "what it asks for is shown: the library", more.contains("Reads your library"), more);
@@ -296,6 +298,24 @@ pub fn run() {
     step!(800, move |_st, app, r| {
         let got = sections(app);
         check(r, "turned off: the page as the app arranges it", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
+    });
+
+    // ---- a page of tiles -------------------------------------------------------------------
+    step!(500, |st, app, _r| {
+        let reply = r#"{"actions": [{"type": "show_page", "page": "discover", "children": [{"kind": "section", "title": "Picked for you", "children": [{"kind": "tiles", "tiles": [
+            {"id": "album:1", "title": "First Light", "line": "Aardvark Quartet"}, {"id": "album:2", "title": "Second Wind", "line": "The Example Ensemble"},
+            {"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true}]}]}]}]}"#.replace('\n', "");
+        install(&st.paths.plugins(), "bench-tiles", "\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\"", &answering(b'p', b'a', &reply));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-tiles".into(), true);
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-tiles/discover".into());
+    });
+    step!(1200, |_st, app, r| {
+        let blocks = app.global::<Plugins>().get_blocks();
+        let tiles: Vec<_> = blocks.row_data(1).map(|b| b.tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.round, t.has_image)).collect()).unwrap_or_default();
+        check(r, "its tiles drawn as one block, the artist's round, each with its placeholder", blocks.row_count() == 2 && blocks.row_data(1).is_some_and(|b| b.kind == 7)
+            && tiles == [("album:1".into(), "First Light".into(), false, false), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false)], format!("{tiles:?}"));
+        snapshot(app, "plugins-05-tiles");
     });
 
     // ---- updated to ask for more -------------------------------------------------------------------

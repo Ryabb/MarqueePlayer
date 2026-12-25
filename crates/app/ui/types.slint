@@ -267,12 +267,25 @@ export struct PluginButton {
     label: string,
 }
 
+// One of a plugin page's tiles: shown as an album's tile, its line where the artist goes.
+export struct PluginTile {
+    // Which a press reports; none, and it is only shown.
+    id: string,
+    title: string,
+    line: string,
+    image: image,
+    has-image: bool,
+    // The placeholder's colour, from the title, as an album's without a cover.
+    tint: color,
+    round: bool,
+}
+
 // A line of a plugin's page (plugins/pages.rs): the plugin's tree, flattened.
 export struct PluginBlock {
     // 0 a section's heading (`text`, `note`), 1 text, 2 a button, 3 a row of a list (its title
     // in `text`, its line in `note`, in `tone`), 4 a field (its label in `text`, its placeholder
     // in `note`), 5 a switch (its label in `text`, its hint in `note`), 6 a notice (its title in
-    // `text`, its line in `note`, in `tone`, its button in `buttons`).
+    // `text`, its line in `note`, in `tone`, its button in `buttons`), 7 tiles (in `tiles`).
     kind: int,
     // How many sections it is inside.
     depth: int,
@@ -294,7 +307,9 @@ export struct PluginBlock {
     on: bool,
     // A notice of work under way.
     busy: bool,
+    tiles: [PluginTile],
 }
+
 
 // Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
 export struct PluginRow {

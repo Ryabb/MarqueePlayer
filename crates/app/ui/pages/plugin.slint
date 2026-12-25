@@ -5,7 +5,8 @@
 import { Theme } from "../theme.slint";
 import { Nav, Actions, Plugins } from "../stores.slint";
 import { AutoFlickable } from "../autoscroll.slint";
-import { TextButton, LineField, SwitchRow, Icon, Icons } from "../widgets.slint";
+import { TextButton, LineField, SwitchRow, Icon, Icons, AlbumTile } from "../widgets.slint";
+import { PluginTile } from "../types.slint";
 
 // A row's status.
 component StatusPill inherits Rectangle {
@@ -18,6 +19,31 @@ component StatusPill inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         Text { text: root.text; vertical-alignment: center; font-size: Theme.font-small; font-weight: 600; color: Theme.accent; }
+    }
+}
+
+// A page's tiles, as the app's album grids lay out covers (CoverGrid): left to right, wrapping.
+component TileGrid inherits Rectangle {
+    in property <[PluginTile]> tiles;
+    private property <length> size: Theme.cover-size;
+    private property <length> gap: 24px;
+    private property <int> cols: max(1, floor((self.width + gap) / (size + gap)));
+    private property <length> step: (self.width + gap) / cols;
+    private property <length> row-h: size + 50px + gap;
+    height: max(0px, ceil(tiles.length / cols) * row-h - gap);
+    accessible-role: list;
+    for t[i] in root.tiles: AlbumTile {
+        x: mod(i, root.cols) * root.step;
+        y: floor(i / root.cols) * root.row-h;
+        size: root.size;
+        index: i;
+        // A plain second line, and no play button or album menu.
+        group: true;
+        round: t.round;
+        album: { title: t.title, artist: t.line, cover: t.image, has-cover: t.has-image, tint: t.tint };
+        open => {
+            if t.id != "" { Actions.plugin-pressed(t.id); }
+        }
     }
 }
 
@@ -150,6 +176,10 @@ export component PluginPage inherits Rectangle {
                             clicked => { Actions.plugin-pressed(btn.id); }
                         }
                     }
+                }
+                if b.kind == 7: VerticalLayout {
+                    padding-top: 6px;
+                    TileGrid { tiles: b.tiles; }
                 }
             }
         }

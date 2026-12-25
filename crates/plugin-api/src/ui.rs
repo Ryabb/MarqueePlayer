@@ -100,6 +100,24 @@ pub enum Body {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         button: Option<RowButton>,
     },
+    /// Tiles side by side, wrapping, as the app's album grids: albums, artists, playlists. Each
+    /// tile counts as a node.
+    Tiles { tiles: Vec<Tile> },
+}
+
+/// One of [`Body::Tiles`]: a picture, with a `title` and a quieter `line` under it. Until it
+/// has one, a placeholder in a colour of its title's stands in, as for an album without a cover.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tile {
+    /// A press reports it, as a button's does; a tile without one is only shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub title: String,
+    #[serde(default)]
+    pub line: String,
+    /// Round, for a person, as the app's artist tiles.
+    #[serde(default)]
+    pub round: bool,
 }
 
 /// The most a field holds, in characters: its `value`, and what `submitted` reports.
@@ -189,6 +207,21 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
                 *text = label(text, 500);
                 button.iter_mut().try_for_each(row_button)?;
             }
+            Body::Tiles { tiles } => {
+                *count += tiles.len();
+                if *count > MAX_NODES {
+                    return Err(format!("more than {MAX_NODES} nodes"));
+                }
+                for t in tiles {
+                    if let Some(id) = &t.id
+                        && !valid_key(id)
+                    {
+                        return Err(format!("tile ID {:?} is not 1 to 64 of a-z 0-9 - _ . :", label(id, 64)));
+                    }
+                    t.title = label(&t.title, 200);
+                    t.line = label(&t.line, 200);
+                }
+            }
         }
     }
     Ok(())
@@ -271,6 +304,19 @@ mod tests {
         assert_eq!((*tone, *busy, button.as_ref().map(|b| (b.id.as_str(), b.label.as_str()))), (Tone::Attention, false, Some(("retry", "Try again"))));
         assert!(matches!(&tree[1].body, Body::Notice { busy: true, button: None, .. }));
         assert!(prepare(&mut nodes(r#"[{"kind": "notice", "title": "x", "button": {"id": "Try Again", "label": "Go"}}]"#)).unwrap_err().contains("button ID"));
+    }
+
+    #[test]
+    fn tiles_read_and_count_as_nodes() {
+        let mut tree = nodes(r#"[{"kind": "tiles", "tiles": [{"id": "album:1", "title": " First Light ", "line": "Aardvark Quartet"},
+            {"title": "Aardvark Quartet", "round": true}]}]"#);
+        prepare(&mut tree).unwrap();
+        let Body::Tiles { tiles } = &tree[0].body else { panic!() };
+        assert_eq!((tiles[0].id.as_deref(), tiles[0].title.as_str(), tiles[1].id.is_none(), tiles[1].round), (Some("album:1"), "First Light", true, true));
+        assert!(prepare(&mut nodes(r#"[{"kind": "tiles", "tiles": [{"id": "Album 1", "title": "x"}]}]"#)).unwrap_err().contains("tile ID"));
+        let tile = r#"{"title": "x"}"#;
+        let mut big = nodes(&format!(r#"[{{"kind": "tiles", "tiles": [{}]}}]"#, vec![tile; MAX_NODES].join(",")));
+        assert!(prepare(&mut big).unwrap_err().contains("nodes"), "the node holding them counts too");
     }
 
     #[test]
