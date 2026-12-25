@@ -3573,7 +3573,7 @@ msgstr "gebruikersprofiel (AppData)"
 msgid "Start with Windows"
 msgstr "Starten met Windows"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 

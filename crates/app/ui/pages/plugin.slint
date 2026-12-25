@@ -137,9 +137,13 @@ export component PluginBlocks inherits VerticalLayout {
                 }
             }
             if b.status != "": StatusPill { y: (parent.height - self.height) / 2; text: b.status; }
+            // Named with their row for a screen reader, as several rows' Remove would sound alike;
+            // and shrinking with the row, which its title already does, in a narrow window.
             for btn in b.buttons: TextButton {
                 y: (parent.height - self.height) / 2;
                 text: btn.label;
+                label: @tr("{}: {}", btn.label, b.text);
+                elide: true;
                 clicked => { root.pressed(btn.id); }
             }
         }
@@ -207,6 +211,7 @@ export component PluginBlocks inherits VerticalLayout {
                 padding-top: 10px;
                 TextButton {
                     text: btn.label;
+                    label: @tr("{}: {}", btn.label, b.text);
                     clicked => { root.pressed(btn.id); }
                 }
             }
