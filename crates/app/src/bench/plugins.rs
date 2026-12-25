@@ -18,7 +18,8 @@
 //!   and an answer that comes after it was turned off left out;
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
-//!   placeholder for the one that is not there; a secret field, its text hidden;
+//!   placeholder for the one that is not there; Tab, Right and Enter press the second; a
+//!   secret field, its text hidden;
 //! - one allowed `search`: told what is searched once typing stops, its section under the
 //!   library's results; told again when typed on and back; an answer for another query left
 //!   out; gone for a search with operators, and once turned off; one not allowed it, never
@@ -94,13 +95,16 @@ fn module() -> Vec<u8> {
 }
 
 /// Answers an event whose type starts with `a b` (`ar` for artist_opened, `pa` for
-/// page_opened) with `reply`, and anything else with nothing.
+/// page_opened) with `reply`, and anything else with nothing. Keeps each event as `module`
+/// does.
 fn answering(a: u8, b: u8, reply: &str) -> Vec<u8> {
     let wat = format!(r#"(module
+  (import "marquee" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 2)
   (data (i32.const 1024) "{}")
   (func (export "mp_alloc") (param i32) (result i32) (i32.const 8192))
   (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+    (drop (call $set (i32.add (local.get $ptr) (i32.const 9)) (i32.const 3) (local.get $ptr) (local.get $len)))
     (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
       (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
     (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
@@ -435,6 +439,18 @@ pub fn run() {
         paths.sort();
         check(r, "pictures asked only of the host it was allowed, once each", paths == ["/cover.png", "/missing.png"], format!("{paths:?}"));
         snapshot(app, "plugins-05-tiles");
+        // The keyboard: Tab to the tiles (the page's first stop), Right to the second.
+        app.invoke_focus_shortcuts();
+        crate::bench::tabs(app, 1);
+        crate::bench::press(app, slint::platform::Key::RightArrow, &[]);
+    });
+    step!(500, |_st, app, _r| {
+        snapshot(app, "plugins-05-tiles-keys");
+        crate::bench::press(app, slint::platform::Key::Return, &[]);
+    });
+    step!(600, |st, _app, r| {
+        let k = std::fs::read_to_string(st.paths.plugin_data().join("bench-tiles.json")).unwrap_or_default();
+        check(r, "the keyboard: Tab to its tiles, Right, Enter presses the second", k.contains(r#"\"id\":\"album:2\""#), k);
     });
 
     // ---- a section of Search ------------------------------------------------------------------
@@ -454,7 +470,7 @@ pub fn run() {
         let hint = row(app, "bench-search").map(|r| r.1).unwrap_or_default();
         check(r, "what it asks for is shown: what you search for", hint.contains("what you search for"), hint);
         let sections: Vec<_> = app.global::<crate::Search>().get_plugins().iter().map(|s| (s.plugin.to_string(), s.blocks.iter().map(|b| (b.kind, b.text.to_string(), b.tiles.row_count())).collect::<Vec<_>>())).collect();
-        check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, String::new(), 2)])], format!("{sections:?}"));
+        check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, "Beyond your library".to_owned(), 2)])], format!("{sections:?}"));
         check(r, "a plugin not allowed search is not told what is searched", !kept(st).contains(r#""sea":"#), String::new());
         snapshot(app, "plugins-06-search");
         // Typed on, and back, before typing stopped: told again.

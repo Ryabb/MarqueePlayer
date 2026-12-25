@@ -212,7 +212,11 @@ fn flatten(plugin: &str, nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>)
             Body::Notice { title, text, tone, busy, button } => {
                 out.push(PluginBlock { kind: 6, text: title.into(), note: text.into(), tone: *tone as i32, busy: *busy, buttons: plugin_buttons(button), ..b });
             }
-            Body::Tiles { tiles } => out.push(PluginBlock { kind: 7, tiles: plugin_tiles(plugin, tiles), ..b }),
+            Body::Tiles { tiles } => {
+                // Called by the section it is in, for a screen reader.
+                let section = out.iter().rev().find(|h| h.kind == 0 && h.depth < depth).map(|h| h.text.clone()).unwrap_or_default();
+                out.push(PluginBlock { kind: 7, text: section, tiles: plugin_tiles(plugin, tiles), ..b });
+            }
         }
     }
 }
@@ -327,5 +331,9 @@ mod tests {
         assert_eq!((out.len(), out[0].kind), (1, 7));
         assert_eq!(tiles, [("album:1".into(), "First Light".into(), "Aardvark Quartet".into(), false, false), (String::new(), "Aardvark Quartet".into(), String::new(), true, false)]);
         assert_eq!(out[0].tiles.row_data(0).map(|t| t.tint), Some(crate::covers::tint_for("First Light")));
+        let tree: Vec<Node> = serde_json::from_str(r#"[{"kind": "section", "title": "Picks", "children": [{"kind": "section", "title": "Inner", "children": []}, {"kind": "tiles", "tiles": [{"title": "T"}]}]}]"#).unwrap();
+        let mut out = Vec::new();
+        flatten("p", &tree, 0, &mut out);
+        assert_eq!((out[2].kind, out[2].text.as_str()), (7, "Picks"), "called by the section it is in");
     }
 }
