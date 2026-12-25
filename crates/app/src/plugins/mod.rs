@@ -109,7 +109,9 @@ pub fn install(st: &Rc<State>) {
     for (folder, why) in skipped {
         log::warn!("plugins: {} left out: {why}", plugin_api::label(&folder, 64));
     }
-    SERVER.with(|s| *s.borrow_mut() = current_server());
+    let server = current_server();
+    net::set_server(server.as_ref().and_then(|s| s.url.as_deref()));
+    SERVER.with(|s| *s.borrow_mut() = server);
     let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None, run: 0, pending: None }).collect();
     // Read again (the bench): the workers already running stop first.
     let mut old = PLUGINS.with(|p| std::mem::take(&mut *p.borrow_mut()));
@@ -395,6 +397,7 @@ pub fn language_changed() {
 pub fn server_changed() {
     let server = current_server();
     if SERVER.with(|s| s.replace(server.clone())) != server {
+        net::set_server(server.as_ref().and_then(|s| s.url.as_deref()));
         workers(|w| w.server_changed(server.clone()));
     }
 }

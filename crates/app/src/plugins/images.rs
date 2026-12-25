@@ -1,6 +1,6 @@
 //! The pictures of a plugin's tiles (pages.rs): each fetched from where the tile says, only
-//! from a host the plugin may reach (its `network`, as its own requests; a redirect is followed
-//! only to the same host), on a few threads of their own (`mp-plugin-images`, `WORKERS`).
+//! from a host the plugin may reach (its `network`, as its own requests, `net::inside` too; a
+//! redirect is followed only to the same host), on a few threads of their own (`mp-plugin-images`, `WORKERS`).
 //! What comes is decoded as a station logo is (`radio::logos`: at most its `MAX_BYTES`), with
 //! a tile's limits (`MAX_SIDE`, `MAX_ALLOC`), scaled to `KEEP_PX` at most, and kept for the
 //! session, in memory only, the last `MAX_KEPT` of them. One that cannot be had is not asked
@@ -86,7 +86,7 @@ fn spawn_workers() -> Sender<Key> {
         let _ = std::thread::Builder::new().name("mp-plugin-images".into()).spawn(move || {
             // Ends when the app's side is gone.
             while let Ok(key) = rx.recv() {
-                let pixels = crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b));
+                let pixels = if super::net::inside(&key.1).is_some() { None } else { crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b)) };
                 crate::state::post(move |st| settled(st, key, pixels));
             }
         });

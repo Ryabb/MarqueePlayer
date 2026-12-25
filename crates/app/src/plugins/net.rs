@@ -2,10 +2,13 @@
 //! `plugin_host::MAX_IN_FLIGHT` per plugin are out at once). Redirects are followed only to the
 //! same scheme, host and port, so a request never ends up at a host the plugin was not allowed.
 //! An answer is read as it comes, and one over `MAX_ANSWER` is let go there and answered
-//! `failed`.
+//! `failed`. A host name that leads to this computer or the local network is not reached
+//! (`inside`), unless the user can see it is local.
 
 use std::collections::BTreeMap;
+use std::net::{IpAddr, ToSocketAddrs};
 use std::ops::ControlFlow;
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use plugin_api::{HttpRequest, HttpResult};
@@ -52,6 +55,9 @@ impl plugin_host::Net for HttpNet {
 }
 
 fn send(req: &HttpRequest) -> HttpResult {
+    if let Some(why) = inside(&req.url) {
+        return HttpResult::Refused { why };
+    }
     let headers: Vec<String> = req.headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
     let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
     let mut answer = Answer { body: Vec::new(), too_big: false, deadline: Instant::now() + http_client::MAX_TIME, late: false };
@@ -71,6 +77,70 @@ fn send(req: &HttpRequest) -> HttpResult {
             Err(_) => HttpResult::Failed { why: "a body that is not text".into() },
         },
         Err(e) => HttpResult::Failed { why: e.to_string() },
+    }
+}
+
+/// The signed-in server's authority (`policy::authority`): `$server` reaches it wherever it is.
+static SERVER: Mutex<Option<String>> = Mutex::new(None);
+
+/// Signed in to the server at `url`, or out (`plugins::server_changed`).
+pub(super) fn set_server(url: Option<&str>) {
+    *SERVER.lock().unwrap_or_else(PoisonError::into_inner) = url.and_then(|u| plugin_host::policy::authority(u).ok());
+}
+
+/// Why `url` is not reached though its host was allowed (docs/writing-plugins.md, "Network"):
+/// a host name (`looked_up`) that leads to this computer or the local network (`local`). Not for
+/// the signed-in server's. The connection looks the name up again, so a name pointed elsewhere
+/// in between is not caught.
+pub(super) fn inside(url: &str) -> Option<String> {
+    let host = plugin_host::policy::authority(url).ok()?;
+    if SERVER.lock().unwrap_or_else(PoisonError::into_inner).as_deref() == Some(host.as_str()) {
+        return None;
+    }
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, port.parse().ok()?),
+        None => (host.as_str(), if url.starts_with("https://") { 443 } else { 80 }),
+    };
+    if !looked_up(name) {
+        return None;
+    }
+    // A name that cannot be looked up now is not reached either, rather than let through unchecked.
+    let Ok(mut found) = (name, port).to_socket_addrs() else { return Some(format!("{name} could not be looked up")) };
+    found.any(|a| local(a.ip())).then(|| format!("{name} leads to this computer or the local network"))
+}
+
+/// Whether a host is a name looked up before it is reached: not an address, `localhost`, or a
+/// name the user can see is local (one without a dot, or ending .local, .lan, .home.arpa or
+/// .internal).
+fn looked_up(host: &str) -> bool {
+    host.parse::<IpAddr>().is_err() && host.contains('.') && ![".local", ".lan", ".home.arpa", ".internal"].iter().any(|s| host.ends_with(s))
+}
+
+/// An address of this computer or the local network: loopback, private (RFC 1918, fc00::/7),
+/// link-local, shared (100.64.0.0/10), site-local (fec0::/10), unspecified, broadcast,
+/// multicast or reserved (240.0.0.0/4); and an IPv6 one that stands for an IPv4 one of those
+/// (mapped, compatible, NAT64's 64:ff9b::/96, 6to4's 2002::/16).
+fn local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => {
+            let [first, second, ..] = a.octets();
+            a.is_loopback() || a.is_private() || a.is_link_local() || first == 0 || first >= 224 || (first == 100 && (64..128).contains(&second))
+        }
+        IpAddr::V6(a) => {
+            let s = a.segments();
+            let v4 = |hi: u16, lo: u16| std::net::Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo));
+            let inner = if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                Some(v4(s[6], s[7]))
+            } else if s[0] == 0x2002 {
+                Some(v4(s[1], s[2]))
+            } else {
+                a.to_ipv4()
+            };
+            match inner {
+                Some(inner) => local(IpAddr::V4(inner)),
+                None => s[0] & 0xfe00 == 0xfc00 || s[0] & 0xffc0 == 0xfe80 || s[0] & 0xffc0 == 0xfec0 || s[0] & 0xff00 == 0xff00,
+            }
+        }
     }
 }
 
@@ -107,6 +177,38 @@ mod tests {
             assert!(a.chunk(&chunk).is_continue());
         }
         assert!(a.chunk(b"x").is_break() && a.too_big && a.body.len() == MAX_ANSWER, "one byte more");
+    }
+
+    #[test]
+    fn a_name_is_looked_up_unless_the_user_can_see_it_is_local() {
+        for name in ["api.example.com", "music.example", "img.example.test"] {
+            assert!(looked_up(name), "{name}");
+        }
+        for plain in ["localhost", "nas", "nas.local", "music.lan", "box.home.arpa", "svc.internal", "192.0.2.10", "127.0.0.1"] {
+            assert!(!looked_up(plain), "{plain}");
+        }
+        assert_eq!((inside("http://127.0.0.1:4533/rest"), inside("http://localhost:4533/")), (None, None), "never looked up");
+        set_server(Some("https://music.example.com/"));
+        assert_eq!(inside("https://music.example.com/rest"), None, "the signed-in server's");
+        set_server(None);
+    }
+
+    #[test]
+    fn addresses_of_this_computer_and_the_local_network_are_told_apart() {
+        use std::net::{Ipv4Addr, Ipv6Addr};
+        let v4 = |a, b, c, d| IpAddr::V4(Ipv4Addr::new(a, b, c, d));
+        let v6 = |s: &str| IpAddr::V6(s.parse::<Ipv6Addr>().unwrap());
+        let mapped = IpAddr::V6(Ipv4Addr::new(10, 0, 0, 1).to_ipv6_mapped());
+        for ip in [v4(127, 0, 0, 1), v4(10, 1, 2, 3), v4(172, 16, 0, 1), v4(192, 168, 1, 1), v4(169, 254, 1, 1), v4(100, 64, 0, 1), v4(100, 127, 255, 1), v4(0, 0, 0, 0), v6("::1"), v6("::"), v6("fd00::1"), v6("fe80::1"), mapped] {
+            assert!(local(ip), "{ip}");
+        }
+        // Broadcast, multicast and reserved; site-local; and IPv6 for a local IPv4 address.
+        for ip in [v4(255, 255, 255, 255), v4(224, 0, 0, 251), v4(240, 0, 0, 1), v6("ff02::1"), v6("fec0::1"), v6("64:ff9b::a00:1"), v6("2002:c0a8:101::1"), v6("::a00:1")] {
+            assert!(local(ip), "{ip}");
+        }
+        for ip in [v4(192, 0, 2, 1), v4(198, 51, 100, 7), v4(100, 128, 0, 1), v4(172, 32, 0, 1), v6("2001:db8::1"), v6("64:ff9b::c000:201"), v6("2002:c000:201::1")] {
+            assert!(!local(ip), "{ip}");
+        }
     }
 
     #[test]
