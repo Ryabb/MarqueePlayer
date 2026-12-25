@@ -198,7 +198,7 @@ A request's `result` holds one of the three, by name:
 | --- | --- |
 | `http` | A request: an `id`, `method`, `url`, `headers`, a text `body` and a `timeout` in seconds (see [Network](#network)) |
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
-| `notify` | A short message at the bottom of the window |
+| `notify` | A short message at the bottom of the window, after the plugin's name ("Picks: Something new"), cut at 200 characters |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |

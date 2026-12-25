@@ -316,6 +316,8 @@ export struct PluginBlock {
 // A plugin's section of Search (plugins/search.rs): what it showed for the query, and whose.
 export struct PluginSection {
     plugin: string,
+    // Its name, over the section, so it is not taken for the app's own results.
+    name: string,
     blocks: [PluginBlock],
 }
 
