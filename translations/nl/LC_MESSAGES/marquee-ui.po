@@ -141,6 +141,10 @@ msgid "Settings and theme files"
 msgstr "Instellingen- en themabestanden"
 
 #: crates/app/src/about.rs
+msgid "Running plugins"
+msgstr "Plugins uitvoeren"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "En zo'n 300 kleinere Rust-crates, elk met een eigen licentie. THIRD-PARTY-NOTICES.txt in de download noemt ze allemaal."
 
