@@ -4,14 +4,18 @@
 //! another's pictures come from a stand-in on a loopback port.
 //! `bench-plugins.txt` and `plugins-*.png`:
 //!
-//! - the list: each plugin with what it asks for, none allowed, nothing running; Find a setting;
-//! - one allowed: settings.json keeps what it was allowed; it starts, shows its notice, keeps a
-//!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed,
-//!   Enter in its field, its switch turned, shown again as a busy notice; told what plays,
-//!   paused and resumed;
-//! - one whose module does not load: allowed, marked as stopped with an error;
+//! - the list: each plugin with what it asks for in view and what it says of itself under
+//!   More, none allowed, nothing running, one allowed whose folder is gone forgotten; Find a
+//!   setting;
+//! - one allowed: settings.json keeps what it was allowed; its row changed in place; it starts,
+//!   shows its notice, keeps a value in `plugin-data`; its page in the sidebar, opened, drawn,
+//!   a button on it pressed, Enter in its field, its switch turned, shown again as a busy
+//!   notice; told what plays, paused and resumed;
+//! - one whose module does not load: allowed, marked as stopped with an error; one that stops
+//!   with an error on its page: marked, its page gone from the sidebar and the screen;
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
-//!   the albums it left out in the page's own; turned off, the page as the app arranges it;
+//!   the albums it left out in the page's own; turned off, the page as the app arranges it,
+//!   and an answer that comes after it was turned off left out;
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
 //!   placeholder for the one that is not there; a secret field, its text hidden;
@@ -20,6 +24,7 @@
 //!   out; gone for a search with operators, and once turned off; one not allowed it, never
 //!   told;
 //! - one updated to ask for more: not started, marked, until allowed again;
+//! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
 use std::cell::{Cell, RefCell};
@@ -37,6 +42,8 @@ type Report = Rc<RefCell<String>>;
 thread_local! {
     static FAILS: Cell<u32> = const { Cell::new(0) };
     static KEPT: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The plugins list before a switch is turned.
+    static LIST: RefCell<Option<slint::ModelRc<crate::PluginRow>>> = const { RefCell::new(None) };
 }
 
 const NOTICE: &str = "Hello from a bench plugin";
@@ -97,6 +104,19 @@ fn answering(a: u8, b: u8, reply: &str) -> Vec<u8> {
     (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
       (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
     (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
+    wat::parse_str(wat).expect("the bench plugin's WAT")
+}
+
+/// Stops with an error (`unreachable`) at an event whose type starts with `a b` (`pa` for
+/// page_opened), and answers anything else with nothing.
+fn faulting(a: u8, b: u8) -> Vec<u8> {
+    let wat = format!(r#"(module
+  (memory (export "memory") 2)
+  (func (export "mp_alloc") (param i32) (result i32) (i32.const 8192))
+  (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+    (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
+      (then unreachable))
+    (i64.const 0)))"#);
     wat::parse_str(wat).expect("the bench plugin's WAT")
 }
 
@@ -208,12 +228,15 @@ pub fn run() {
         install(&dir, "bench-hello", HELLO, &module());
         install(&dir, "bench-broken", "", b"\0asm not a module");
         st.settings.borrow_mut().plugins.clear();
+        // Allowed once, its folder since deleted.
+        st.settings.borrow_mut().plugins.insert("bench-gone".into(), crate::plugins::Grant { listening: true, ..Default::default() });
         crate::plugins::install(st);
         let list = rows(app);
         line(r, format!("[start] {list:?}"));
+        check(r, "one allowed whose folder is gone is no longer allowed", !st.settings.borrow().plugins.contains_key("bench-gone"), String::new());
         check(r, "both listed, by ID, none allowed", list.iter().map(|r| (r.0.as_str(), r.1)).eq([("bench-broken", false), ("bench-hello", false)]), String::new());
-        let more = row(app, "bench-hello").map(|r| r.2).unwrap_or_default();
-        check(r, "what it asks for is shown: the host and listening", more.contains("api.example.test") && more.contains("what you play"), more);
+        let (_, hint, more) = row(app, "bench-hello").unwrap_or_default();
+        check(r, "what it asks for is in view: the host and listening; what it says of itself under More", hint.contains("api.example.test") && hint.contains("what you play") && more.contains("Written by MP_BENCH=plugins.") && !more.contains("api.example.test"), format!("{hint} | {more}"));
         check(r, "nothing running, nothing kept", kept(st).is_empty(), String::new());
         let hits = settings::nav::find("plugins");
         check(r, "Find a setting: \"plugins\" finds the list", hits.first().is_some_and(|h| h.label == "Installed plugins" && h.section == settings::nav::CONNECTIONS), format!("{hits:?}"));
@@ -229,6 +252,7 @@ pub fn run() {
     });
     step!(600, |_st, app, _r| {
         snapshot(app, "plugins-01-list");
+        LIST.with(|l| *l.borrow_mut() = Some(app.global::<Plugins>().get_list()));
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), true);
     });
 
@@ -236,7 +260,8 @@ pub fn run() {
     step!(1500, |st, app, r| {
         let grant = st.settings.borrow().plugins.get("bench-hello").cloned();
         check(r, "settings keep what it was allowed", grant.as_ref().is_some_and(|g| g.network == ["api.example.test"] && g.listening), format!("{grant:?}"));
-        check(r, "its switch is on", row(app, "bench-hello").is_some_and(|r| r.0), String::new());
+        let same = LIST.with(|l| l.borrow_mut().take()).is_some_and(|l| l == app.global::<Plugins>().get_list());
+        check(r, "its switch is on, the row changed in place (the switch keeps the focus)", row(app, "bench-hello").is_some_and(|r| r.0) && same, String::new());
         let flash = app.global::<Nav>().get_flash().to_string();
         check(r, "it started and its notice is shown", flash == NOTICE, flash);
         let k = kept(st);
@@ -313,14 +338,31 @@ pub fn run() {
         check(r, "allowed, and marked as stopped with an error", broken.as_ref().is_some_and(|b| b.0 && b.1.contains("error")), format!("{broken:?}"));
         snapshot(app, "plugins-03-failed");
     });
+    // ---- one that stops with an error once it runs: its page opened ---------------------
+    step!(500, |st, app, _r| {
+        install(&st.paths.plugins(), "bench-faulty", "[[pages]]\nid = \"oops\"\ntitle = \"Oops\"", &faulting(b'p', b'a'));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-faulty".into(), true);
+    });
+    step!(1200, |_st, app, r| {
+        check(r, "running, its page has an entry in the sidebar", sidebar_has(app, "plugin:bench-faulty/oops"), String::new());
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-faulty/oops".into());
+    });
+    step!(1200, |_st, app, r| {
+        let faulty = row(app, "bench-faulty");
+        check(r, "stopped with an error on its page: marked, its page gone from the sidebar and the screen", faulty.as_ref().is_some_and(|f| f.0 && f.1.contains("error"))
+            && !sidebar_has(app, "plugin:bench-faulty/oops") && app.global::<Nav>().get_page() == Page::Home, format!("{faulty:?}, {:?}", app.global::<Nav>().get_page()));
+    });
 
     // ---- an artist page arranged -----------------------------------------------------------
     // An artist with two albums or more: the plugin puts the second in a section of its own
     // and names an album that is not theirs.
     let own: Rc<RefCell<Vec<i64>>> = Rc::default();
-    let o = own.clone();
+    let artist: Rc<RefCell<String>> = Rc::default();
+    let (o, n) = (own.clone(), artist.clone());
     step!(500, move |st, app, r| {
         let name = library::query::album_artists(&st.db).unwrap_or_default().into_iter().find(|g| g.albums >= 2).map(|g| g.name).unwrap_or_default();
+        *n.borrow_mut() = name.clone();
         let artist = library::query::find_artist(&st.db, &name).ok().flatten();
         let (albums, _) = library::query::artist_albums(&st.db, artist.as_ref().map_or(-1, |a| a.id)).unwrap_or_default();
         *o.borrow_mut() = albums.iter().map(|a| a.id).collect();
@@ -330,11 +372,13 @@ pub fn run() {
         line(r, format!("[arrange] {name}: {:?}", o.borrow()));
         install(&st.paths.plugins(), "bench-arranger", "library = \"read\"", &answering(b'a', b'r', &reply));
         crate::plugins::install(st);
-        let more = row(app, "bench-arranger").map(|r| r.2).unwrap_or_default();
-        check(r, "what it asks for is shown: the library", more.contains("Reads your library"), more);
+        let hint = row(app, "bench-arranger").map(|r| r.1).unwrap_or_default();
+        check(r, "what it asks for is shown: the library", hint.contains("Reads your library"), hint);
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
-        views::open_artist(st, &name);
     });
+    // Once it has started (its module is read off the UI thread).
+    let n = artist.clone();
+    step!(500, move |st, _app, _r| views::open_artist(st, &n.borrow()));
     let o = own.clone();
     step!(1500, move |st, app, r| {
         let own = o.borrow().clone();
@@ -346,9 +390,20 @@ pub fn run() {
         snapshot(app, "plugins-04-artist");
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), false);
     });
+    let o = own.clone();
     step!(800, move |_st, app, r| {
         let got = sections(app);
-        check(r, "turned off: the page as the app arranges it", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
+        check(r, "turned off: the page as the app arranges it", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *o.borrow()), format!("{got:?}"));
+        app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
+    });
+    // Turned off as soon as the page opens: its answer, which comes after, is left out.
+    step!(800, move |st, app, _r| {
+        views::open_artist(st, &artist.borrow());
+        app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), false);
+    });
+    step!(1000, move |_st, app, r| {
+        let got = sections(app);
+        check(r, "turned off before it answered: its answer left out", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
     });
 
     // ---- a page of tiles -------------------------------------------------------------------
@@ -367,8 +422,8 @@ pub fn run() {
         install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-tiles".into(), true);
-        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-tiles/discover".into());
     });
+    step!(500, |_st, app, _r| app.global::<Actions>().invoke_plugin_page_open("plugin:bench-tiles/discover".into()));
     step!(2000, move |_st, app, r| {
         let blocks = app.global::<Plugins>().get_blocks();
         let tiles: Vec<_> = blocks.row_data(1).map(|b| b.tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.round, t.has_image)).collect()).unwrap_or_default();
@@ -396,8 +451,8 @@ pub fn run() {
         app.global::<Actions>().invoke_search("aardvark".into());
     });
     step!(2000, |st, app, r| {
-        let more = row(app, "bench-search").map(|r| r.2).unwrap_or_default();
-        check(r, "what it asks for is shown: what you search for", more.contains("what you search for"), more);
+        let hint = row(app, "bench-search").map(|r| r.1).unwrap_or_default();
+        check(r, "what it asks for is shown: what you search for", hint.contains("what you search for"), hint);
         let sections: Vec<_> = app.global::<crate::Search>().get_plugins().iter().map(|s| (s.plugin.to_string(), s.blocks.iter().map(|b| (b.kind, b.text.to_string(), b.tiles.row_count())).collect::<Vec<_>>())).collect();
         check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, String::new(), 2)])], format!("{sections:?}"));
         check(r, "a plugin not allowed search is not told what is searched", !kept(st).contains(r#""sea":"#), String::new());
@@ -441,6 +496,14 @@ pub fn run() {
         let grant = st.settings.borrow().plugins.get("bench-hello").cloned();
         check(r, "allowed again, with the server too", grant.as_ref().is_some_and(|g| g.network.iter().any(|n| n == "$server")), format!("{grant:?}"));
         check(r, "started again", app.global::<Nav>().get_flash() == NOTICE, String::new());
+        // Off and on again at once: the new worker starts once the last has stopped.
+        app.global::<Nav>().set_flash("".into());
+        app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);
+        app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), true);
+    });
+    step!(1500, |st, app, r| {
+        let k = kept(st);
+        check(r, "turned off and on at once: started again, with what it kept", app.global::<Nav>().get_flash() == NOTICE && row(app, "bench-hello").is_some_and(|h| h.0) && k.contains(r#""pag":"#) && k.contains(r#""sto":"#), k);
         // Turned off with its page on screen: Home in its place.
         app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);

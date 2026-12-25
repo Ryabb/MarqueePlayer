@@ -25,6 +25,7 @@ use std::cell::{Cell, RefCell};
 use std::io::Read;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
 use plugin_host::{Output, Setup, Worker};
@@ -72,6 +73,13 @@ struct Entry {
     found: catalog::Found,
     worker: Option<Worker>,
     problem: Option<Problem>,
+    /// Its worker's run (`start`), 0 while none runs. What a worker hands over is carried out
+    /// only while its run is this one: a plugin turned off is not heard from again, even when
+    /// its worker answers before it has stopped.
+    run: u64,
+    /// The thread last started for it, to start or stop a worker: the next waits for it, so
+    /// that two of its workers never run on its storage at once.
+    pending: Option<JoinHandle<()>>,
 }
 
 thread_local! {
@@ -80,16 +88,37 @@ thread_local! {
     static SERVER: RefCell<Option<ServerInfo>> = const { RefCell::new(None) };
     /// Whether the plugins were last told the player is playing.
     static PLAYING: Cell<bool> = const { Cell::new(false) };
+    /// The last run started, of any plugin.
+    static RUNS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// At start: the plugins folder read, and the plugins the user allowed started.
 pub fn install(st: &Rc<State>) {
-    let (found, skipped) = catalog::scan(&st.paths.plugins());
+    let dir = st.paths.plugins();
+    let (found, skipped) = catalog::scan(&dir);
+    // A folder gone takes what it was allowed with it: another plugin put there later under its
+    // ID is not allowed for it. Not when the folder cannot be read at all.
+    if std::fs::read_dir(&dir).map_or_else(|e| e.kind() == std::io::ErrorKind::NotFound, |_| true) {
+        let gone: Vec<String> = st.settings.borrow().plugins.keys().filter(|id| !found.iter().any(|f| f.manifest.id == **id) && !skipped.iter().any(|(n, _)| n == *id)).cloned().collect();
+        if !gone.is_empty() {
+            log::info!("plugins: no longer in the plugins folder, so no longer allowed: {}", gone.join(", "));
+            st.settings.borrow_mut().plugins.retain(|id, _| !gone.contains(id));
+            st.save_settings_soon();
+        }
+    }
     for (folder, why) in skipped {
         log::warn!("plugins: {} left out: {why}", plugin_api::label(&folder, 64));
     }
     SERVER.with(|s| *s.borrow_mut() = current_server());
-    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None }).collect();
+    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None, run: 0, pending: None }).collect();
+    // Read again (the bench): the workers already running stop first.
+    let mut old = PLUGINS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    for o in &mut old {
+        stop_worker(o);
+        if let Some(e) = entries.iter_mut().find(|e| e.found.manifest.id == o.found.manifest.id) {
+            e.pending = o.pending.take();
+        }
+    }
     for e in &mut entries {
         let m = &e.found.manifest;
         if !m.unknown.is_empty() {
@@ -135,33 +164,77 @@ fn send(id: &str, event: Event) {
     PLUGINS.with(|p| p.borrow().iter().filter(|e| e.found.manifest.id == id).filter_map(|e| e.worker.as_ref()).for_each(|w| w.send(event.clone())));
 }
 
+/// Off the UI thread (`mp-plugin-start`), once its last worker has stopped: its module read,
+/// and its storage; then its worker started (`started`).
 fn start(st: &Rc<State>, e: &mut Entry) {
+    let run = RUNS.with(|r| {
+        r.set(r.get() + 1);
+        r.get()
+    });
     let m = &e.found.manifest;
-    let mut wasm = Vec::new();
-    let read = std::fs::File::open(e.found.dir.join(&m.entry)).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm));
-    if let Err(err) = read {
-        log::warn!("plugin {}: {}: {err}", m.id, m.entry);
-        e.problem = Some(Problem::Failed);
-        return;
-    }
-    let storage = Box::new(storage::FileStorage::open(st.paths.plugin_data().join(format!("{}.json", m.id))));
-    let id = m.id.clone();
-    let pages = m.pages.iter().map(|p| p.id.clone()).collect();
-    let setup = Setup { id: id.clone(), wasm, storage, granted: m.permissions.clone(), net: Arc::new(net::HttpNet), pages };
-    match Worker::start(setup, move |o| output(&id, o)) {
-        Ok(w) => {
-            log::info!("plugin {} {} started", m.id, m.version);
-            if let Some(server) = SERVER.with(|s| s.borrow().clone()) {
-                w.server_changed(Some(server));
-            }
-            w.send(language());
-            e.worker = Some(w);
-            e.problem = None;
+    let (id, module, data) = (m.id.clone(), e.found.dir.join(&m.entry), st.paths.plugin_data().join(format!("{}.json", m.id)));
+    let last = e.pending.take();
+    let thread = std::thread::Builder::new().name("mp-plugin-start".into()).spawn(move || {
+        if let Some(t) = last {
+            let _ = t.join();
+        }
+        let mut wasm = Vec::new();
+        let read = std::fs::File::open(module).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm)).map(|_| wasm);
+        let storage = storage::FileStorage::open(data);
+        state::post(move |st| started(st, &id, run, read, storage));
+    });
+    match thread {
+        Ok(t) => {
+            e.run = run;
+            e.pending = Some(t);
         }
         Err(err) => {
             log::warn!("plugin {}: no thread ({err})", m.id);
             e.problem = Some(Problem::Failed);
         }
+    }
+}
+
+/// On the UI thread: the module of `id`'s `run` read, or not. Its worker starts, unless the
+/// plugin was turned off (or off and on again) meanwhile.
+fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, storage: storage::FileStorage) {
+    let this = PLUGINS.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(e) = p.iter_mut().find(|e| e.found.manifest.id == id && e.run == run) else { return false };
+        let m = &e.found.manifest;
+        let wasm = match wasm {
+            Ok(wasm) => wasm,
+            Err(err) => {
+                log::warn!("plugin {}: {}: {err}", m.id, m.entry);
+                e.problem = Some(Problem::Failed);
+                e.run = 0;
+                return true;
+            }
+        };
+        let pages = m.pages.iter().map(|p| p.id.clone()).collect();
+        let setup = Setup { id: id.into(), wasm, storage: Box::new(storage), granted: m.permissions.clone(), net: Arc::new(net::HttpNet), pages };
+        let of = id.to_string();
+        match Worker::start(setup, move |o| output(&of, run, o)) {
+            Ok(w) => {
+                log::info!("plugin {} {} started", m.id, m.version);
+                if let Some(server) = SERVER.with(|s| s.borrow().clone()) {
+                    w.server_changed(Some(server));
+                }
+                w.send(language());
+                e.worker = Some(w);
+                e.problem = None;
+            }
+            Err(err) => {
+                log::warn!("plugin {}: no thread ({err})", m.id);
+                e.problem = Some(Problem::Failed);
+                e.run = 0;
+            }
+        }
+        true
+    });
+    if this {
+        show(st);
+        crate::sidebar::refresh(st);
     }
 }
 
@@ -172,25 +245,58 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
         let Some(e) = p.iter_mut().find(|e| e.found.manifest.id == id) else { return };
         if on {
             st.settings.borrow_mut().plugins.insert(id.into(), Grant::of(&e.found.manifest.permissions));
-            if e.worker.is_none() {
+            if e.run == 0 {
                 start(st, e);
             }
         } else {
             st.settings.borrow_mut().plugins.remove(id);
             e.problem = None;
-            // Off the UI thread: a call under way may take up to its fuel to end.
-            if let Some(w) = e.worker.take() {
-                let _ = std::thread::Builder::new().name("mp-plugin-stop".into()).spawn(move || drop(w));
-            }
+            stop_worker(e);
         }
     });
     if !on {
-        pages::forget(st, id);
-        artist::forget(st, id);
-        images::forget(id);
-        search::forget(st, id);
+        forget(st, id);
     }
     st.save_settings_soon();
+    show(st);
+    crate::sidebar::refresh(st);
+}
+
+/// Its worker stopped, off the UI thread (`mp-plugin-stop`): a call under way may take up to
+/// its fuel to end. The next to start waits for it.
+fn stop_worker(e: &mut Entry) {
+    e.run = 0;
+    if let Some(w) = e.worker.take() {
+        w.stop();
+        let last = e.pending.take();
+        let stop = move || {
+            if let Some(t) = last {
+                let _ = t.join();
+            }
+            drop(w);
+        };
+        e.pending = std::thread::Builder::new().name("mp-plugin-stop".into()).spawn(stop).ok();
+    }
+}
+
+/// What the plugin `id` showed and arranged, and its pictures, let go.
+fn forget(st: &Rc<State>, id: &str) {
+    pages::forget(st, id);
+    artist::forget(st, id);
+    images::forget(id);
+    search::forget(st, id);
+}
+
+/// The plugin `id` stopped with an error: its worker let go, what it showed forgotten (its
+/// pages leave the sidebar), and its row says so.
+fn failed(st: &Rc<State>, id: &str) {
+    PLUGINS.with(|p| {
+        if let Some(e) = p.borrow_mut().iter_mut().find(|e| e.found.manifest.id == id) {
+            e.problem = Some(Problem::Failed);
+            stop_worker(e);
+        }
+    });
+    forget(st, id);
     show(st);
     crate::sidebar::refresh(st);
 }
@@ -325,12 +431,21 @@ pub fn playing(now: bool) {
     }
 }
 
-/// What a plugin's worker hands over, on its thread.
-fn output(id: &str, o: Output) {
+/// Whether `run` is the plugin `id`'s, and it is running.
+fn current(id: &str, run: u64) -> bool {
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.run == run && e.worker.is_some()))
+}
+
+/// What the worker of `id`'s `run` hands over, on its thread; on the UI thread, left out unless
+/// that run is still the plugin's (`current`).
+fn output(id: &str, run: u64, o: Output) {
     match o {
         Output::Actions(actions) => {
             let id = id.to_string();
             state::post(move |st| {
+                if !current(&id, run) {
+                    return log::debug!("plugin {id}: what it did after it was stopped is left out");
+                }
                 for a in actions {
                     match a {
                         Action::Notify { text } => crate::views::flash(st, &text),
@@ -343,26 +458,42 @@ fn output(id: &str, o: Output) {
             })
         }
         Output::Log { level, text } => log::log!(level, "plugin {id}: {text}"),
-        Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {why}"),
+        Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {}", logged(&action, &why)),
         Output::Failed(fault) => {
             log::warn!("plugin {id} {fault}");
             let id = id.to_string();
             state::post(move |st| {
-                PLUGINS.with(|p| {
-                    if let Some(e) = p.borrow_mut().iter_mut().find(|e| e.found.manifest.id == id) {
-                        e.problem = Some(Problem::Failed);
-                    }
-                });
-                show(st);
+                if current(&id, run) {
+                    failed(st, &id);
+                }
             });
         }
         Output::Stopped => log::info!("plugin {id} stopped"),
     }
 }
 
-/// At exit: each plugin told it is stopping, and waited for.
+/// A refusal's reason as the log has it: a request's without the host it was for, which may be
+/// a server's address the plugin was given (the log goes into Copy diagnostics).
+fn logged(action: &str, why: &str) -> String {
+    match why.split_once(' ') {
+        Some((_, rest)) if action == "http" && rest.starts_with("is not one of the hosts") => format!("its host {rest}"),
+        _ => why.into(),
+    }
+}
+
+/// At exit: each plugin told it is stopping, and waited for, with any stopping already.
 pub fn stop() {
-    PLUGINS.with(|p| p.borrow_mut().clear());
+    let all = PLUGINS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    // All told first, so they wind down together and quitting waits for the slowest only.
+    for w in all.iter().filter_map(|e| e.worker.as_ref()) {
+        w.stop();
+    }
+    for mut e in all {
+        drop(e.worker.take());
+        if let Some(t) = e.pending.take() {
+            let _ = t.join();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -387,5 +518,14 @@ mod tests {
         assert!(!some.covers(&manifest("search = true").permissions) && Grant { search: true, ..Grant::default() }.covers(&manifest("search = true").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
+    }
+
+    #[test]
+    fn a_refused_request_is_logged_without_its_host() {
+        let req = plugin_api::HttpRequest { id: "r".into(), method: plugin_api::HttpMethod::Get, url: "https://music.example.net/rest".into(), headers: Default::default(), body: None, timeout: None };
+        let why = plugin_host::policy::check(req, &manifest("network = [\"api.example\"]").permissions, None).unwrap_err();
+        let line = logged("http", &why);
+        assert!(why.contains("music.example.net") && !line.contains("music.example") && line.contains("not one of the hosts"), "{line}");
+        assert_eq!(logged("show_page", "its manifest has no page \"x\""), "its manifest has no page \"x\"");
     }
 }

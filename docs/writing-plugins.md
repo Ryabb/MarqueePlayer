@@ -254,8 +254,8 @@ Each page in a running plugin's manifest has an entry in the sidebar, after the 
 before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, `clock`,
 `cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
 `sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
-plugin hears `page_opened` each time it is opened. Turned off, its entries go, and a page of
-it on screen gives way to Home.
+plugin hears `page_opened` each time it is opened. Turned off, or stopped with an error, its
+entries go, and a page of it on screen gives way to Home.
 
 A plugin's page holds what its last `show_page` for it said: a list of nodes, each with a
 `kind`, that the app draws with its own widgets, so the page follows the theme and works with
@@ -341,7 +341,8 @@ and the plugin is told an empty `query` when the search becomes one of those or 
 ```
 
 The `query` must be the one it was told: an answer that comes after something else is searched
-is dropped, and each new search takes the plugins' sections away until they answer it. The
+is dropped, and each new search takes the plugins' sections away until they answer it: it is
+told again even when it is the one told last (typed on, then back before typing stopped). The
 sections follow the library's results, in the order of Settings > Connections > Plugins; a
 plugin's answer replaces its last, and one with no `children` takes its section away. A press,
 Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page` `$search`.
