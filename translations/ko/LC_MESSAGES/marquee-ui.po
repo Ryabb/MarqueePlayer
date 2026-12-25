@@ -1736,7 +1736,7 @@ msgstr "앨범으로 이동"
 msgid "Remove from queue"
 msgstr "대기열에서 제거"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "열기"
 
@@ -4145,6 +4145,10 @@ msgstr "허용한 것보다 더 많은 것을 요구합니다. 그것도 허용�
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "오류로 멈췄습니다. 이유는 로그에 있습니다. 다시 시작하려면 껐다가 켜세요."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "{}의 페이지입니다."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8174,6 +8178,14 @@ msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee P
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "하루에 한 번, 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "사이드바에 두지 않는 {}의 페이지입니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "{} 열기"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

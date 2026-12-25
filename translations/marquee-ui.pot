@@ -1743,7 +1743,7 @@ msgstr ""
 msgid "Remove from queue"
 msgstr ""
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr ""
 
@@ -4173,6 +4173,10 @@ msgstr ""
 
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr ""
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
 msgstr ""
 
 #: crates/app/src/plugins/update.rs
@@ -8235,6 +8239,14 @@ msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
 msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint

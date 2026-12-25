@@ -1745,7 +1745,7 @@ msgstr "Go to album"
 msgid "Remove from queue"
 msgstr "Remove from queue"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Open"
 
@@ -4176,6 +4176,10 @@ msgstr "It asks for more than you allowed. Turn it on to allow that too."
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "It stopped with an error; the log says why. Turn it off and on to start it again."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "A page of {}."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8238,6 +8242,14 @@ msgstr "Copy a plugin's folder into the plugins folder, then start Marquee Playe
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "A page of {} kept out of the sidebar."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Open {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

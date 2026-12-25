@@ -1745,7 +1745,7 @@ msgstr "Naar album"
 msgid "Remove from queue"
 msgstr "Uit wachtrij verwijderen"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Openen"
 
@@ -4176,6 +4176,10 @@ msgstr "Hij vraagt meer dan je hebt toegestaan. Zet hem aan om ook dat toe te st
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Hij is gestopt met een fout; het logboek zegt waarom. Zet hem uit en weer aan om hem opnieuw te starten."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "Een pagina van {}."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8238,6 +8242,14 @@ msgstr "Kopieer de map van een plugin naar de pluginmap en start Marquee Player 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Eén keer per dag wordt GitHub gevraagd of een plugin die aangeeft waar zijn updates verschijnen een nieuwere versie heeft. Er wordt niets geïnstalleerd tot je op Bijwerken klikt."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "Een pagina van {} die niet in de zijbalk staat."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "{} openen"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

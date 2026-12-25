@@ -1745,7 +1745,7 @@ msgstr "Ir al álbum"
 msgid "Remove from queue"
 msgstr "Quitar de la cola"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Abrir"
 
@@ -4176,6 +4176,10 @@ msgstr "Pide más de lo que permitiste. Actívalo para permitirlo también."
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Se detuvo con un error; el registro dice por qué. Desactívalo y actívalo para iniciarlo de nuevo."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "Una página de {}."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8238,6 +8242,14 @@ msgstr "Copia la carpeta de un complemento en la carpeta de complementos y vuelv
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Una vez al día se pregunta a GitHub si un complemento que indica dónde publica sus actualizaciones tiene una versión más reciente. No se instala nada hasta que hagas clic en Actualizar."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "Una página de {} que no aparece en la barra lateral."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Abrir {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

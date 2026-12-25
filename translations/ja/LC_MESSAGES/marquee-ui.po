@@ -1736,7 +1736,7 @@ msgstr "アルバムへ移動"
 msgid "Remove from queue"
 msgstr "キューから削除"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "開く"
 
@@ -4145,6 +4145,10 @@ msgstr "許可した以上のものを求めています。それも許可する
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "エラーで停止しました。理由はログにあります。もう一度起動するにはオフにしてからオンにしてください。"
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "{} のページです。"
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8174,6 +8178,14 @@ msgstr "プラグインのフォルダをプラグインフォルダにコピー
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "1日に1回、アップデートの公開先を示しているプラグインに新しいバージョンがあるかを GitHub に問い合わせます。「アップデート」をクリックするまで何もインストールされません。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "サイドバーに出さない {} のページです。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "{} を開く"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"
