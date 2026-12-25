@@ -9,12 +9,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use plugin_api::Event;
-use plugin_api::ui::{Body, MAX_VALUE, Node, RowButton};
+use plugin_api::ui::{Body, MAX_VALUE, Node, RowButton, Tile};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::nav::Route;
 use crate::state::State;
-use crate::{AppWindow, Icons, Page, PluginBlock, PluginButton, Plugins, SidebarEntry};
+use crate::{AppWindow, Icons, Page, PluginBlock, PluginButton, PluginTile, Plugins, SidebarEntry};
 
 thread_local! {
     /// What each page last showed, by plugin and page.
@@ -185,6 +185,7 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
             Body::Notice { title, text, tone, busy, button } => {
                 out.push(PluginBlock { kind: 6, text: title.into(), note: text.into(), tone: *tone as i32, busy: *busy, buttons: plugin_buttons(button), ..b });
             }
+            Body::Tiles { tiles } => out.push(PluginBlock { kind: 7, tiles: plugin_tiles(tiles), ..b }),
         }
     }
 }
@@ -192,6 +193,18 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
 fn plugin_buttons<'a>(buttons: impl IntoIterator<Item = &'a RowButton>) -> ModelRc<PluginButton> {
     let buttons: Vec<PluginButton> = buttons.into_iter().map(|x| PluginButton { id: x.id.as_str().into(), label: x.label.as_str().into() }).collect();
     ModelRc::new(VecModel::from(buttons))
+}
+
+fn plugin_tiles(tiles: &[Tile]) -> ModelRc<PluginTile> {
+    let tiles: Vec<PluginTile> = tiles.iter().map(|t| PluginTile {
+        id: t.id.as_deref().unwrap_or("").into(),
+        title: t.title.as_str().into(),
+        line: t.line.as_str().into(),
+        tint: crate::covers::tint_for(&t.title),
+        round: t.round,
+        ..Default::default()
+    }).collect();
+    ModelRc::new(VecModel::from(tiles))
 }
 
 #[cfg(test)]
@@ -262,5 +275,16 @@ mod tests {
         let seen: Vec<_> = out.iter().map(|b| (b.kind, b.text.as_str(), b.note.as_str(), b.tone, b.busy, b.buttons.row_count())).collect();
         assert_eq!(seen, [(6, "Looking", "A moment.", 0, true, 1), (6, "Nothing here", "", Tone::Dim as i32, false, 0)]);
         assert_eq!(out[0].buttons.row_data(0).map(|b| b.id), Some("cancel".into()));
+    }
+
+    #[test]
+    fn tiles_come_as_one_block_each_with_its_placeholder() {
+        let tree: Vec<Node> = serde_json::from_str(r#"[{"kind": "tiles", "tiles": [{"id": "album:1", "title": "First Light", "line": "Aardvark Quartet"}, {"title": "Aardvark Quartet", "round": true}]}]"#).unwrap();
+        let mut out = Vec::new();
+        flatten(&tree, 0, &mut out);
+        let tiles: Vec<_> = out[0].tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.line.to_string(), t.round, t.has_image)).collect();
+        assert_eq!((out.len(), out[0].kind), (1, 7));
+        assert_eq!(tiles, [("album:1".into(), "First Light".into(), "Aardvark Quartet".into(), false, false), (String::new(), "Aardvark Quartet".into(), String::new(), true, false)]);
+        assert_eq!(out[0].tiles.row_data(0).map(|t| t.tint), Some(crate::covers::tint_for("First Light")));
     }
 }
