@@ -286,7 +286,8 @@ export struct PluginBlock {
     // 0 a section's heading (`text`, `note`), 1 text, 2 a button, 3 a row of a list (its title
     // in `text`, its line in `note`, in `tone`), 4 a field (its label in `text`, its placeholder
     // in `note`), 5 a switch (its label in `text`, its hint in `note`), 6 a notice (its title in
-    // `text`, its line in `note`, in `tone`, its button in `buttons`), 7 tiles (in `tiles`).
+    // `text`, its line in `note`, in `tone`, its button in `buttons`), 7 tiles (in `tiles`, the
+    // title of the section they are in in `text`).
     kind: int,
     // How many sections it is inside.
     depth: int,

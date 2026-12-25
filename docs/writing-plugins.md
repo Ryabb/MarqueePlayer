@@ -293,7 +293,7 @@ there is nothing to show yet.
 | `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; `secret` hides what is typed, for a password. It needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
 | `switch` | A setting's row: a `label`, a quieter `hint` under it and a switch, `on` or not; it needs an `id`, which `toggled` reports. Switches one after another stand together, as in Settings |
 | `notice` | Where the page stands, on its own and centred, for a page that is loading, failed or empty: a `title`, a quieter `text` under it, a `tone`, `busy` for the app's own mark of work under way, and an optional `button` (`id`, `label`) under it, which `pressed` reports |
-| `tiles` | Tiles side by side, wrapping, drawn as the app's album tiles: each with a `title`, a quieter `line` under it, an `image` address, `round` for a person, and an `id`, which `pressed` reports, for one that can be pressed. Until its picture has come, or when it cannot be had, a tile shows a placeholder in a colour of its title's. Each tile counts as a node |
+| `tiles` | Tiles side by side, wrapping, drawn as the app's album tiles: each with a `title`, a quieter `line` under it, an `image` address, `round` for a person, and an `id`, which `pressed` reports, for one that can be pressed. Until its picture has come, or when it cannot be had, a tile shows a placeholder in a colour of its title's. The arrow keys move over them, and Enter presses the one there. Each tile counts as a node |
 
 A field shows its `value` each time the page is drawn: when the plugin shows the page again,
 or it is opened again, what was typed gives way to it, so a plugin that wants to keep what was

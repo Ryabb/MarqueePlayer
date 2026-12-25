@@ -3540,7 +3540,7 @@ msgstr "使用者設定檔（AppData）"
 msgid "Start with Windows"
 msgstr "隨 Windows 啟動"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}：{}"
 

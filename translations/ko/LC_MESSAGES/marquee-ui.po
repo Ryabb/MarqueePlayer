@@ -3540,7 +3540,7 @@ msgstr "사용자 프로필(AppData)"
 msgid "Start with Windows"
 msgstr "Windows와 함께 시작"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 

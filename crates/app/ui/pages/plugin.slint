@@ -3,7 +3,8 @@
 // tree comes flattened: a section is its heading, and what it holds follows, one level deeper.
 
 import { Theme } from "../theme.slint";
-import { Nav, Actions, Plugins } from "../stores.slint";
+import { Nav, Actions, Plugins, Focus } from "../stores.slint";
+import { ListKeys } from "../lists.slint";
 import { AutoFlickable } from "../autoscroll.slint";
 import { TextButton, LineField, SwitchRow, Icon, Icons, AlbumTile } from "../widgets.slint";
 import { PluginBlock, PluginTile } from "../types.slint";
@@ -15,29 +16,63 @@ component StatusPill inherits Rectangle {
     width: lay.preferred-width;
     border-radius: self.height / 2;
     background: Theme.accent.with-alpha(0.15);
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
     lay := HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
-        Text { text: root.text; vertical-alignment: center; font-size: Theme.font-small; font-weight: 600; color: Theme.accent; }
+        Text { text: root.text; vertical-alignment: center; font-size: Theme.font-small; font-weight: 600; color: Theme.accent; accessible-role: none; }
     }
 }
 
 // A page's tiles, as the app's album grids lay out covers (CoverGrid): left to right, wrapping.
+// Arrow keys move over them when the grid has the focus, and Enter presses the one there.
 component TileGrid inherits Rectangle {
     in property <[PluginTile]> tiles;
+    // What a screen reader calls the list.
+    in property <string> label;
     callback pressed(string);
     private property <length> size: Theme.cover-size;
     private property <length> gap: 24px;
     private property <int> cols: max(1, floor((self.width + gap) / (size + gap)));
     private property <length> step: (self.width + gap) / cols;
     private property <length> row-h: size + 50px + gap;
+    private property <int> cursor;
+    private property <int> at: min(root.cursor, root.tiles.length - 1);
     height: max(0px, ceil(tiles.length / cols) * row-h - gap);
     accessible-role: list;
+    accessible-label: root.label;
+    accessible-delegate-focus: root.at;
+    accessible-item-count: root.tiles.length;
+    function reveal() {
+        Actions.reveal(self.absolute-position.y + floor(root.at / root.cols) * root.row-h - 4px, root.size + 50px);
+    }
+    fs := FocusScope {
+        enabled: root.tiles.length > 0;
+        focus-on-click: false;
+        key-pressed(ev) => {
+            if root.tiles.length == 0 { return reject; }
+            if ListKeys.enter(ev) {
+                if root.tiles[root.at].id != "" { root.pressed(root.tiles[root.at].id); }
+                return accept;
+            }
+            if ev.modifiers.control || ev.modifiers.alt { return reject; }
+            let n = Actions.list-key(ev.text, root.at, root.tiles.length, 2, root.cols, 2);
+            if n >= 0 { root.cursor = n; root.reveal(); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            Focus.zone = "";
+            root.cursor = root.at;
+            if reason == FocusReason.tab-navigation { root.reveal(); }
+        }
+    }
     for t[i] in root.tiles: AlbumTile {
         x: mod(i, root.cols) * root.step;
         y: floor(i / root.cols) * root.row-h;
         size: root.size;
         index: i;
+        focused: fs.has-focus && i == root.at;
         // A plain second line, and no play button or album menu.
         group: true;
         round: t.round;
@@ -102,9 +137,13 @@ export component PluginBlocks inherits VerticalLayout {
                 }
             }
             if b.status != "": StatusPill { y: (parent.height - self.height) / 2; text: b.status; }
+            // Named with their row for a screen reader, as several rows' Remove would sound alike;
+            // and shrinking with the row, which its title already does, in a narrow window.
             for btn in b.buttons: TextButton {
                 y: (parent.height - self.height) / 2;
                 text: btn.label;
+                label: @tr("{}: {}", btn.label, b.text);
+                elide: true;
                 clicked => { root.pressed(btn.id); }
             }
         }
@@ -149,6 +188,8 @@ export component PluginBlocks inherits VerticalLayout {
                 padding-bottom: 6px;
                 Icon {
                     private property <duration> tick: Theme.reduced-motion ? 0ms : animation-tick();
+                    accessible-role: progress-indicator;
+                    accessible-label: b.text + (b.note != "" ? ": " + b.note : "");
                     glyph: Icons.refresh;
                     width: 28px;
                     height: 28px;
@@ -170,13 +211,14 @@ export component PluginBlocks inherits VerticalLayout {
                 padding-top: 10px;
                 TextButton {
                     text: btn.label;
+                    label: @tr("{}: {}", btn.label, b.text);
                     clicked => { root.pressed(btn.id); }
                 }
             }
         }
         if b.kind == 7: VerticalLayout {
             padding-top: 6px;
-            TileGrid { tiles: b.tiles; pressed(id) => { root.pressed(id); } }
+            TileGrid { tiles: b.tiles; label: b.text; pressed(id) => { root.pressed(id); } }
         }
     }
 }
