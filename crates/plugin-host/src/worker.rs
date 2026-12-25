@@ -119,7 +119,10 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &Atomic
     let log = out.clone();
     let instance = match Instance::load(&setup.wasm, setup.storage, move |level, text| log(Output::Log { level, text })) {
         Ok(i) => i,
-        Err(f) => return out(Output::Failed(f)),
+        Err(f) => {
+            out(Output::Failed(f));
+            return out(Output::Stopped);
+        }
     };
     let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), tx, out, pages: setup.pages, refusals: Vec::new() };
     let mut ok = run.event(&Event::Started { api: API });

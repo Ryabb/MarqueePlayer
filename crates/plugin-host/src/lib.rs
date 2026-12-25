@@ -36,7 +36,7 @@ pub enum Output {
     Log { level: log::Level, text: String },
     /// The module did not load, or stopped; it is not called again.
     Failed(Fault),
-    /// The worker has finished.
+    /// The worker has finished, after [`Output::Failed`] too.
     Stopped,
 }
 

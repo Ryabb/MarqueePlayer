@@ -118,6 +118,13 @@ fn a_module_that_faults_is_not_called_again() {
 }
 
 #[test]
+fn a_module_that_does_not_load_is_failed_and_stopped() {
+    let (_w, rx) = start(b"\0asm garbage".to_vec());
+    let seen = until(&rx, |o| matches!(o, Output::Stopped));
+    assert!(matches!(&seen[..], [Output::Failed(Fault::Load(_)), Output::Stopped]), "{seen:?}");
+}
+
+#[test]
 fn timers_fire_on_the_worker_and_repeat() {
     // Every reply sets the timer again: 10 ms is taken as 250.
     let (_w, rx) = start(echo(r#"{"actions": [{"type": "set_timer", "id": "poll", "after": 10}]}"#));
