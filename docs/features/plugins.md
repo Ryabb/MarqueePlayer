@@ -245,3 +245,7 @@ marquee_plugin::export!(Hello);
 - Built for anything but `wasm32`, the app's functions are stand-ins (standard error, the
   clock, storage in memory for each thread), so a plugin's logic can be tested with
   `cargo test`.
+
+[`examples/plugins/hello`](../../examples/plugins/hello) is a whole plugin built this way: a
+page with a button that counts its presses, the count kept in storage. Its README says how to
+build and install it.
