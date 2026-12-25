@@ -143,6 +143,10 @@ msgid "Running plugins"
 msgstr "运行插件"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "检查插件更新"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "另有约 300 个较小的 Rust crate，各有其许可证。下载包中的 THIRD-PARTY-NOTICES.txt 列出了全部。"
 
@@ -4142,6 +4146,14 @@ msgstr "它要求的超出了你允许的范围。打开它即可一并允许。
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "它因出错而停止；原因见日志。关闭再打开即可重新启动。"
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} 已更新到 {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} 未更新；原因见日志"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "电台拒绝了连接"
@@ -5419,6 +5431,10 @@ msgstr "应用程序 ID"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "已安装的插件"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "检查插件更新"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8154,6 +8170,30 @@ msgstr "他人编写的功能。每个插件只有在你允许后才会运行。
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "将插件的文件夹复制到插件文件夹，然后重新启动 Marquee Player。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "每天询问 GitHub 一次，看注明了更新发布位置的插件是否有新版本。在你点击“更新”之前不会安装任何内容。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "版本 {} 已发布"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "仅在作者的密钥签名时安装。更新后会重新启动，除非它要求更多权限。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "正在更新…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "更新"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "更新 {}"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

@@ -147,6 +147,10 @@ msgid "Running plugins"
 msgstr "Запуск плагинов"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "Проверка обновлений плагинов"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "И около 300 небольших библиотек Rust, каждая под своей лицензией. Все они перечислены в THIRD-PARTY-NOTICES.txt в загруженном архиве."
 
@@ -4204,6 +4208,14 @@ msgstr "Он просит больше, чем вы разрешили. Вклю
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Он остановился с ошибкой; причина в журнале. Выключите и снова включите его, чтобы запустить заново."
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "Плагин {} обновлён до {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "Плагин {} не обновлён; причина в журнале"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "станция отклонила подключение"
@@ -5509,6 +5521,10 @@ msgstr "ID приложения"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "Установленные плагины"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "Проверять обновления плагинов"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8282,6 +8298,30 @@ msgstr "Функции, написанные другими. Каждая раб
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "Скопируйте папку плагина в папку плагинов и перезапустите Marquee Player."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "Раз в день у GitHub спрашивается, есть ли более новая версия у плагина, который указывает, где публикуются его обновления. Ничего не устанавливается, пока вы не нажмёте «Обновить»."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "Вышла версия {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "Устанавливается, только если её подписал ключ автора. После обновления плагин запускается снова, если не просит больше."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "Обновление…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "Обновить"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "Обновить {}"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

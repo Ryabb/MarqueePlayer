@@ -143,6 +143,10 @@ msgid "Running plugins"
 msgstr ""
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr ""
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr ""
 
@@ -4171,6 +4175,14 @@ msgstr ""
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr ""
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr ""
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr ""
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr ""
@@ -5461,6 +5473,10 @@ msgstr ""
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
+msgstr ""
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
 msgstr ""
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
@@ -8215,6 +8231,30 @@ msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
 msgstr ""
 
 #: crates/app/ui/pages/settings/interface.slint
