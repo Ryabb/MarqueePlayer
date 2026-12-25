@@ -142,7 +142,7 @@ pub struct RowButton {
 /// A row has room for a few.
 pub const MAX_ROW_BUTTONS: usize = 4;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
     #[default]
@@ -151,6 +151,17 @@ pub enum Tone {
     Dim,
     /// Something gone wrong, or waiting for the user.
     Attention,
+}
+
+/// A tone a later app may add reads as plain, so a page that uses one still draws here.
+impl<'de> Deserialize<'de> for Tone {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(d)?.as_str() {
+            "dim" => Tone::Dim,
+            "attention" => Tone::Attention,
+            _ => Tone::Plain,
+        })
+    }
 }
 
 /// A tree as the app may draw it: at most [`MAX_NODES`] nodes and [`MAX_DEPTH`] deep, IDs that
@@ -285,6 +296,13 @@ mod tests {
         assert!(prepare(&mut nodes(r#"[{"kind": "row", "title": "x", "buttons": [{"id": "A B", "label": "Go"}]}]"#)).is_err());
         let five = [r#"{"id": "b", "label": "B"}"#; MAX_ROW_BUTTONS + 1].join(",");
         assert!(prepare(&mut nodes(&format!(r#"[{{"kind": "row", "title": "x", "buttons": [{five}]}}]"#))).unwrap_err().contains("buttons"));
+    }
+
+    #[test]
+    fn a_tone_this_app_does_not_know_is_drawn_plain() {
+        let mut tree = nodes(r#"[{"kind": "text", "text": "Done", "tone": "success"}]"#);
+        prepare(&mut tree).unwrap();
+        assert_eq!(tree[0].body, Body::Text { text: "Done".into(), tone: Tone::Plain });
     }
 
     #[test]

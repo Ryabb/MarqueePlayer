@@ -325,7 +325,7 @@ there is nothing to show yet.
 | Kind | What |
 | --- | --- |
 | `section` | A heading (`title`), a line under it (`note`), and its `children` |
-| `text` | A paragraph; `tone` is `plain`, `dim` or `attention` |
+| `text` | A paragraph; `tone` is `plain`, `dim` or `attention` (one a later app adds is drawn plain) |
 | `button` | A `label`, `primary` for the page's main one; it needs an `id`, which `pressed` reports |
 | `row` | A line of a list: a `title`, a quieter `line` under it (in a `tone`), a `status` pill, and up to 4 `buttons` (`id`, `label`) at its right. Rows one after another stand together |
 | `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; `secret` hides what is typed, for a password. It needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
