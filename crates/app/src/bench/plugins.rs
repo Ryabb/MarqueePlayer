@@ -4,12 +4,13 @@
 //! another's pictures come from a stand-in on a loopback port.
 //! `bench-plugins.txt` and `plugins-*.png`:
 //!
-//! - the list: each plugin with what it asks for, none allowed, nothing running, one allowed
-//!   whose folder is gone forgotten; Find a setting;
-//! - one allowed: settings.json keeps what it was allowed; it starts, shows its notice, keeps a
-//!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed,
-//!   Enter in its field, its switch turned, shown again as a busy notice; told what plays,
-//!   paused and resumed;
+//! - the list: each plugin with what it asks for in view and what it says of itself under
+//!   More, none allowed, nothing running, one allowed whose folder is gone forgotten; Find a
+//!   setting;
+//! - one allowed: settings.json keeps what it was allowed; its row changed in place; it starts,
+//!   shows its notice, keeps a value in `plugin-data`; its page in the sidebar, opened, drawn,
+//!   a button on it pressed, Enter in its field, its switch turned, shown again as a busy
+//!   notice; told what plays, paused and resumed;
 //! - one whose module does not load: allowed, marked as stopped with an error; one that stops
 //!   with an error on its page: marked, its page gone from the sidebar and the screen;
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
@@ -39,6 +40,8 @@ type Report = Rc<RefCell<String>>;
 thread_local! {
     static FAILS: Cell<u32> = const { Cell::new(0) };
     static KEPT: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The plugins list before a switch is turned.
+    static LIST: RefCell<Option<slint::ModelRc<crate::PluginRow>>> = const { RefCell::new(None) };
 }
 
 const NOTICE: &str = "Hello from a bench plugin";
@@ -224,8 +227,8 @@ pub fn run() {
         line(r, format!("[start] {list:?}"));
         check(r, "one allowed whose folder is gone is no longer allowed", !st.settings.borrow().plugins.contains_key("bench-gone"), String::new());
         check(r, "both listed, by ID, none allowed", list.iter().map(|r| (r.0.as_str(), r.1)).eq([("bench-broken", false), ("bench-hello", false)]), String::new());
-        let more = row(app, "bench-hello").map(|r| r.2).unwrap_or_default();
-        check(r, "what it asks for is shown: the host and listening", more.contains("api.example.test") && more.contains("what you play"), more);
+        let (_, hint, more) = row(app, "bench-hello").unwrap_or_default();
+        check(r, "what it asks for is in view: the host and listening; what it says of itself under More", hint.contains("api.example.test") && hint.contains("what you play") && more.contains("Written by MP_BENCH=plugins.") && !more.contains("api.example.test"), format!("{hint} | {more}"));
         check(r, "nothing running, nothing kept", kept(st).is_empty(), String::new());
         let hits = settings::nav::find("plugins");
         check(r, "Find a setting: \"plugins\" finds the list", hits.first().is_some_and(|h| h.label == "Installed plugins" && h.section == settings::nav::CONNECTIONS), format!("{hits:?}"));
@@ -241,6 +244,7 @@ pub fn run() {
     });
     step!(600, |_st, app, _r| {
         snapshot(app, "plugins-01-list");
+        LIST.with(|l| *l.borrow_mut() = Some(app.global::<Plugins>().get_list()));
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), true);
     });
 
@@ -248,7 +252,8 @@ pub fn run() {
     step!(1500, |st, app, r| {
         let grant = st.settings.borrow().plugins.get("bench-hello").cloned();
         check(r, "settings keep what it was allowed", grant.as_ref().is_some_and(|g| g.network == ["api.example.test"] && g.listening), format!("{grant:?}"));
-        check(r, "its switch is on", row(app, "bench-hello").is_some_and(|r| r.0), String::new());
+        let same = LIST.with(|l| l.borrow_mut().take()).is_some_and(|l| l == app.global::<Plugins>().get_list());
+        check(r, "its switch is on, the row changed in place (the switch keeps the focus)", row(app, "bench-hello").is_some_and(|r| r.0) && same, String::new());
         let flash = app.global::<Nav>().get_flash().to_string();
         check(r, "it started and its notice is shown", flash == NOTICE, flash);
         let k = kept(st);
@@ -359,8 +364,8 @@ pub fn run() {
         line(r, format!("[arrange] {name}: {:?}", o.borrow()));
         install(&st.paths.plugins(), "bench-arranger", "library = \"read\"", &answering(b'a', b'r', &reply));
         crate::plugins::install(st);
-        let more = row(app, "bench-arranger").map(|r| r.2).unwrap_or_default();
-        check(r, "what it asks for is shown: the library", more.contains("Reads your library"), more);
+        let hint = row(app, "bench-arranger").map(|r| r.1).unwrap_or_default();
+        check(r, "what it asks for is shown: the library", hint.contains("Reads your library"), hint);
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
     });
     // Once it has started (its module is read off the UI thread).
@@ -438,8 +443,8 @@ pub fn run() {
         app.global::<Actions>().invoke_search("aardvark".into());
     });
     step!(2000, |st, app, r| {
-        let more = row(app, "bench-search").map(|r| r.2).unwrap_or_default();
-        check(r, "what it asks for is shown: what you search for", more.contains("what you search for"), more);
+        let hint = row(app, "bench-search").map(|r| r.1).unwrap_or_default();
+        check(r, "what it asks for is shown: what you search for", hint.contains("what you search for"), hint);
         let sections: Vec<_> = app.global::<crate::Search>().get_plugins().iter().map(|s| (s.plugin.to_string(), s.blocks.iter().map(|b| (b.kind, b.text.to_string(), b.tiles.row_count())).collect::<Vec<_>>())).collect();
         check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, String::new(), 2)])], format!("{sections:?}"));
         check(r, "a plugin not allowed search is not told what is searched", !kept(st).contains(r#""sea":"#), String::new());

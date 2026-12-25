@@ -5,7 +5,8 @@ work through, another way of arranging an artist's albums. Someone else writes i
 choose whether it runs. One copy works on Windows, Linux and macOS.
 
 Open **Settings > Connections > Plugins**. **Installed plugins** lists each plugin in the
-plugins folder with its version, its author and what it asks for. Nothing runs until you turn
+plugins folder with what it asks for; **More** shows its version, its author and what it says
+it does. Nothing runs until you turn
 its switch on, and turning it off stops it at once. You can also search Settings for
 `plugins`.
 

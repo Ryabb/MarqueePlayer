@@ -30,7 +30,7 @@ use std::thread::JoinHandle;
 use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
 use plugin_host::{Output, Setup, Worker};
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::state::{self, State};
 use crate::{PluginRow, Plugins};
@@ -332,28 +332,37 @@ fn asks(p: &Permissions) -> String {
     parts.join(" ")
 }
 
+/// Its row: what it asks for always in view (after what keeps it from running), and what it
+/// says of itself behind More, so that its own words cannot pass for what it asks.
 fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     let m = &e.found.manifest;
+    let asks = asks(&m.permissions);
     let hint = match e.problem {
-        Some(Problem::AsksMore) => tr!("It asks for more than you allowed. Turn it on to allow that too."),
-        Some(Problem::Failed) => tr!("It stopped with an error; the log says why. Turn it off and on to start it again."),
-        None => m.description.clone(),
+        Some(Problem::AsksMore) => format!("{} {asks}", tr!("It asks for more than you allowed. Turn it on to allow that too.")),
+        Some(Problem::Failed) => format!("{} {asks}", tr!("It stopped with an error; the log says why. Turn it off and on to start it again.")),
+        None => asks,
     };
     let by = if m.author.is_empty() { m.version.clone() } else { format!("{} \u{b7} {}", m.version, m.author) };
-    PluginRow {
-        id: m.id.as_str().into(),
-        name: m.name.as_str().into(),
-        hint: hint.into(),
-        more: format!("{by} \u{b7} {}", asks(&m.permissions)).into(),
-        allowed: grant.is_some_and(|g| g.covers(&m.permissions)),
-    }
+    let more = if m.description.is_empty() { by } else { format!("{by} \u{b7} {}", m.description) };
+    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)) }
 }
 
+/// The list in Settings: each row changed in place when the plugins are the same, so the
+/// switch just turned keeps the keyboard focus.
 fn show(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
     let settings = st.settings.borrow();
     let rows: Vec<PluginRow> = PLUGINS.with(|p| p.borrow().iter().map(|e| row(e, settings.plugins.get(&e.found.manifest.id))).collect());
-    app.global::<Plugins>().set_list(ModelRc::new(VecModel::from(rows)));
+    let list = app.global::<Plugins>().get_list();
+    if list.row_count() == rows.len() && list.iter().zip(&rows).all(|(a, b)| a.id == b.id) {
+        for (i, r) in rows.into_iter().enumerate() {
+            if list.row_data(i).as_ref() != Some(&r) {
+                list.set_row_data(i, r);
+            }
+        }
+    } else {
+        app.global::<Plugins>().set_list(ModelRc::new(VecModel::from(rows)));
+    }
 }
 
 /// Whether the running plugin `id` may reach `url`'s host, as its requests may

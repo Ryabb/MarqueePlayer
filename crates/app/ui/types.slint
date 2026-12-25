@@ -323,9 +323,9 @@ export struct PluginSection {
 export struct PluginRow {
     id: string,
     name: string,
-    // What it does, or what keeps it from running.
+    // What it asks to be allowed, after what keeps it from running.
     hint: string,
-    // Its version and author, and what it asks to be allowed.
+    // Its version and author, and what it says it does.
     more: string,
     allowed: bool,
 }
