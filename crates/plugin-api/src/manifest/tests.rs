@@ -132,9 +132,10 @@ fn what_is_missing_or_too_new_is_named() {
 
 #[test]
 fn ids_entries_and_hosts_that_could_reach_elsewhere_are_refused() {
-    for id in ["../x", "Up", "ab", "-ab", "ab-", "a b", "été"] {
+    for id in ["../x", "Up", "ab", "-ab", "ab-", "a b", "été", "con", "nul", "com1", "lpt9"] {
         assert!(with(&format!("id = {id:?}"), "").is_err(), "{id}");
     }
+    assert!(with("id = \"comet\"", "").is_ok() && with("id = \"com\"", "").is_ok());
     for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm"] {
         assert!(with(&format!("id = \"ok-id\"\nentry = {entry:?}"), "").is_err(), "{entry}");
     }

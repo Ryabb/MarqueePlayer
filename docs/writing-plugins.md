@@ -34,6 +34,7 @@ starting `plugins:`.
 ```toml
 [plugin]
 id = "now-playing-file"      # a-z, 0-9 and - (not first or last), 3 to 48; its folder's name
+                             # (not one Windows keeps for a device: con, nul, com1 ...)
 name = "Now playing to a file"
 version = "1.0.0"
 api = 1                      # the plugin API it was written for

@@ -208,7 +208,12 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
 }
 
 fn valid_id(id: &str) -> bool {
-    (3..=48).contains(&id.len()) && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) && !id.starts_with('-') && !id.ends_with('-')
+    (3..=48).contains(&id.len()) && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) && !id.starts_with('-') && !id.ends_with('-') && !windows_device(id)
+}
+
+/// A name Windows keeps for a device, which no folder or file there may have.
+fn windows_device(id: &str) -> bool {
+    matches!(id, "con" | "prn" | "aux" | "nul") || (id.len() == 4 && (id.starts_with("com") || id.starts_with("lpt")) && id.as_bytes()[3].is_ascii_digit())
 }
 
 /// `owner/name`, as GitHub allows them: an owner of 1 to 39 letters, digits and `-`, not starting
