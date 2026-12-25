@@ -71,6 +71,8 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   their own (their server, say) and allows it, up to 4. Those hosts are the user's: they are
   kept in the app's settings, not in `plugin.toml`, so an update keeps them. The plugin is told
   them with `hosts_changed`; see [Network](#network).
+- Text is cut at these lengths, in characters: `name` 60, `version` 32, `author` 60,
+  `description` 500, a page's `title` 40 and `icon` 32, `user_network` 60.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
@@ -225,8 +227,11 @@ other actions still run. Of a reply's `show_page`s for one page, `arrange_artist
 artist, `show_search`s, `open_page`s and `notify`s, only the last is carried out. The other way
 round, a plugin should leave alone an event `type` and fields it does not know: a later app may
 send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
-Text the app shows is trimmed and loses control characters and the unseen ones that change
-how text reads (direction overrides and isolates, zero-width spaces).
+Text the app shows loses the unseen characters that change how text reads (direction
+overrides and isolates, zero-width spaces, fillers drawn as nothing), each run of line breaks,
+other control characters and spaces in it becomes one space, and it is trimmed. A field's
+`value` loses control and unseen characters but keeps its spaces. Each kind of text is cut at
+a length of its own, given with the manifest's keys and the page's nodes below.
 
 ## Network
 
@@ -340,6 +345,10 @@ secret field is best shown with an empty `value`, and the app writes what is typ
 nowhere. The plugin should not log it, nor a token: its log lines go into `marquee-player.log`,
 and so into what the user pastes from Copy diagnostics.
 
+Text is cut at these lengths, in characters: a section's `title` 120 and `note` 500, a `text`
+2000, a button's `label` 60, a row's `title` 200, `line` 500 and `status` 30 and its buttons'
+labels 40, a field's and a switch's `label` 120, a field's `placeholder` 120 and `value` 8192,
+a switch's `hint` 500, a notice's `title` 120 and `text` 500, a tile's `title` and `line` 200.
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
 know, with an ID that is not plain, or with a button, field or switch without one is not
 shown, the plugin is told with `refused`, and the page keeps what it showed.

@@ -201,7 +201,7 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
                     return Err("a field without an id".into());
                 }
                 *l = label(l, 120);
-                *value = value.chars().filter(|c| !c.is_control()).take(MAX_VALUE).collect();
+                *value = value.chars().filter(|&c| !c.is_control() && !crate::unseen(c)).take(MAX_VALUE).collect();
                 *placeholder = label(placeholder, 120);
             }
             Body::Switch { label: l, hint, .. } => {
@@ -307,6 +307,9 @@ mod tests {
         let password = nodes(r#"[{"id": "password", "kind": "field", "label": "Password", "secret": true}]"#);
         assert!(matches!(password[0].body, Body::Field { secret: true, .. }));
         assert!(prepare(&mut nodes(r#"[{"kind": "field"}]"#)).unwrap_err().contains("field"));
+        let mut turned = nodes(r#"[{"id": "f", "kind": "field", "label": "L", "value": "a\u202eb\u200bc"}]"#);
+        prepare(&mut turned).unwrap();
+        assert!(matches!(&turned[0].body, Body::Field { value, .. } if value == "abc"), "no direction overrides nor zero-width spaces");
         assert!(prepare(&mut nodes(r#"[{"kind": "switch", "label": "x"}]"#)).unwrap_err().contains("switch"));
     }
 
