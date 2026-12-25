@@ -39,7 +39,7 @@ const TIMEOUT_MS: u32 = 15_000;
 /// A check that was clicked shows as checking (the pill's icon spinning) at least this long, so
 /// a quick answer does not just flicker.
 const MIN_SPIN: Duration = Duration::from_millis(700);
-const API: &str = "https://api.github.com";
+pub(crate) const API: &str = "https://api.github.com";
 
 /// A version as numbers: year, month, day, that day's count.
 pub type Version = [u32; 4];
@@ -191,7 +191,7 @@ pub fn due(on: bool, last: u64, now: u64) -> bool {
 }
 
 /// Where the request goes: GitHub, or a stand-in (`MP_UPDATES_API`, or one the bench sets).
-fn api_root() -> String {
+pub(crate) fn api_root() -> String {
     #[cfg(feature = "bench")]
     if let Some(root) = BENCH_API.lock().ok().and_then(|g| g.clone()) {
         return root;
@@ -210,7 +210,7 @@ pub fn set_bench_api(root: Option<String>) {
     }
 }
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -231,6 +231,7 @@ pub fn install(st: &Rc<State>) {
 }
 
 fn check_if_due(st: &Rc<State>) {
+    crate::plugins::update::check_if_due(st);
     let (on, last) = {
         let s = st.settings.borrow();
         (s.update_check, s.update_checked_at)

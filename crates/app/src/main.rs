@@ -1272,6 +1272,12 @@ fn wire(app: &AppWindow) {
     a.on_plugin_allow(|id, on| {
         state::with(|st| plugins::allow(st, &id, on));
     });
+    a.on_plugins_check_updates(|on| {
+        state::with(|st| plugins::update::set_checking(st, on));
+    });
+    a.on_plugin_update(|id| {
+        state::with(|st| plugins::update::update(st, &id));
+    });
     a.on_plugins_open_folder(|| {
         state::with(plugins::open_folder);
     });

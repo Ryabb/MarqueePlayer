@@ -196,12 +196,30 @@ export component ConnectionsSection inherits VerticalLayout {
                 clicked => { Actions.plugins-open-folder(); }
             }
         }
-        for p in Plugins.list: SwitchRow {
-            label: p.name;
-            hint: p.hint;
-            more: p.more;
-            checked: p.allowed;
-            toggled => { Actions.plugin-allow(p.id, !p.allowed); }
+        SwitchRow {
+            label: @tr("Check for plugin updates");
+            hint: @tr("Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update.");
+            checked: Plugins.check-updates;
+            toggled => { Actions.plugins-check-updates(!Plugins.check-updates); }
+        }
+        for p in Plugins.list: VerticalLayout {
+            SwitchRow {
+                label: p.name;
+                hint: p.hint;
+                more: p.more;
+                checked: p.allowed;
+                toggled => { Actions.plugin-allow(p.id, !p.allowed); }
+            }
+            if p.update != "": SettingRow {
+                divider: false;
+                label: @tr("Version {} is out", p.update);
+                hint: @tr("Installed only if its author's key signed it. It starts again once updated, unless it asks for more.");
+                TextButton {
+                    text: p.updating ? @tr("Updating…") : @tr("Update");
+                    label: @tr("Update {}", p.name);
+                    clicked => { Actions.plugin-update(p.id); }
+                }
+            }
         }
     }
 }

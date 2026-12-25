@@ -18,7 +18,9 @@ its switch on, and turning it off stops it at once. You can also search Settings
 3. Start Marquee Player again. The plugin is listed, turned off.
 4. Read what it asks for, then turn its switch on.
 
-To update a plugin, replace the files in its folder and start the app again. To uninstall it,
+To update a plugin by hand, replace the files in its folder and start the app again; one that
+says where its updates are published can also be updated from Settings
+([below](#updates)). To uninstall it,
 turn it off and delete its folder; a plugin whose folder is gone is no longer allowed once the
 app starts again, so one put there later under its ID starts turned off. What it stored stays in `plugin-data/<id>.json` in the data
 folder ([where](../architecture.md#files)) until you delete that too.
@@ -80,12 +82,32 @@ arrange what is there: an album it leaves out stays in the page's own sections, 
 add one. When two plugins arrange the same artist, the first in the list has it. Turn the
 plugin off and the page is as the app arranges it again.
 
+## Updates
+
+A plugin's author can publish its updates on GitHub, signed with a key of theirs that the
+plugin's `plugin.toml` names. Turn on **Check for plugin updates** (off unless you turn it on)
+and Marquee Player asks GitHub once a day whether such a plugin has a newer version; it asks at
+once when you turn it on, and at the next start after a day.
+
+1. A newer version shows under the plugin: **Version 1.2.0 is out**.
+2. Choose **Update**. The app downloads it and installs it only if every file is signed with the
+   key the installed plugin names, for that plugin and that version. Otherwise nothing changes,
+   and the log says why.
+3. The plugin starts again as the new version. If the new version asks for more than you
+   allowed, it stays off until you turn it on to allow that too.
+
+Nothing is installed without your click. The plugin's folder is replaced as a whole by what the
+release holds; what the plugin stored, in `plugin-data`, is kept.
+
 ## What is sent where
 
 - A plugin's requests and its tiles' pictures go only to the hosts you allowed it. Requests
   carry what the plugin puts in them; the app adds only its name (`MarqueePlayer/<version>`).
 - A plugin that is told what you play, reads your library or is told what you search for may
   send that to the hosts you allowed it. Allow those only to a plugin you trust with them.
+- With **Check for plugin updates** on, GitHub (api.github.com) is asked once a day for the
+  latest release of each plugin that names where its updates are published, with the app's
+  name and version and nothing else. **Update** downloads that release from github.com.
 - `settings.json` keeps what you allowed each plugin, by its ID. What a plugin stores is in
   `plugin-data/<id>.json` in the data folder; a tile's pictures are kept in memory only.
 
@@ -96,6 +118,7 @@ plugin off and the page is as the app arranges it again.
 | A plugin copied into the folder is not listed | Its folder must be named as its ID and hold a `plugin.toml` that reads, and the module it names. The log (`marquee-player.log`) says why one was left out, on a line starting `plugins:` |
 | **It asks for more than you allowed** | It was updated to ask for more. Read what it asks for now, and turn it on to allow that too |
 | **It stopped with an error** | The log says why, on lines starting `plugin <id>`. Turn it off and on to start it again; if it stops again, tell its author |
+| **Update** does nothing but say the plugin was not updated | The log says why, on lines starting `plugin <id>`: most often a file of the release that is not signed with the key the installed plugin names, or a release that is not there. Tell its author |
 | What it stored does not read | It is kept as `plugin-data/<id>.json.bad`, and the plugin starts with nothing stored |
 | A plugin does something you did not expect with what you allowed it | Turn it off, and tell its author |
 | A plugin reaches past what you allowed it | That is a security problem in Marquee Player: please report it as [SECURITY.md](../../SECURITY.md) says |

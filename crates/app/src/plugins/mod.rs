@@ -9,6 +9,7 @@
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
 //! - `search.rs`: a plugin's section of Search.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
+//! - `update.rs`: a plugin's updates, from where its manifest says they are published.
 //!
 //! A plugin runs only once the user allowed it, with what it asks for (settings.json,
 //! `plugins`); one that asks for more than was allowed waits until that is allowed too.
@@ -20,6 +21,7 @@ mod net;
 pub mod pages;
 pub mod search;
 mod storage;
+pub mod update;
 
 use std::cell::{Cell, RefCell};
 use std::io::Read;
@@ -138,6 +140,11 @@ pub fn install(st: &Rc<State>) {
     PLUGINS.with(|p| *p.borrow_mut() = entries);
     show(st);
     crate::sidebar::refresh(st);
+}
+
+/// Each plugin found, running or not, in order.
+fn found() -> Vec<catalog::Found> {
+    PLUGINS.with(|p| p.borrow().iter().map(|e| e.found.clone()).collect())
 }
 
 /// `f` with each running plugin's manifest, in order.
@@ -289,6 +296,37 @@ fn forget(st: &Rc<State>, id: &str) {
     search::forget(st, id);
 }
 
+/// The plugin `id`, changed in its folder (updated): read again, what it showed forgotten, and
+/// started again when what was allowed covers what it now asks.
+fn reload(st: &Rc<State>, id: &str) {
+    let read = catalog::read(&st.paths.plugins().join(id), id);
+    forget(st, id);
+    PLUGINS.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(e) = p.iter_mut().find(|e| e.found.manifest.id == id) else { return };
+        stop_worker(e);
+        e.problem = None;
+        match read {
+            Ok(manifest) => e.found.manifest = manifest,
+            Err(why) => {
+                log::warn!("plugin {id}: {why}");
+                e.problem = Some(Problem::Failed);
+                return;
+            }
+        }
+        match st.settings.borrow().plugins.get(id) {
+            None => {}
+            Some(g) if !g.covers(&e.found.manifest.permissions) => {
+                log::info!("plugin {id} {} not started: it asks for more than was allowed", e.found.manifest.version);
+                e.problem = Some(Problem::AsksMore);
+            }
+            Some(_) => start(st, e),
+        }
+    });
+    show(st);
+    crate::sidebar::refresh(st);
+}
+
 /// The plugin `id` stopped with an error: its worker let go, what it showed forgotten (its
 /// pages leave the sidebar), and its row says so.
 fn failed(st: &Rc<State>, id: &str) {
@@ -347,7 +385,8 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     };
     let by = if m.author.is_empty() { m.version.clone() } else { format!("{} \u{b7} {}", m.version, m.author) };
     let more = if m.description.is_empty() { by } else { format!("{by} \u{b7} {}", m.description) };
-    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)) }
+    let (update, updating) = update::offered(&m.id);
+    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)), update: update.into(), updating }
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
@@ -355,6 +394,7 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
 fn show(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
     let settings = st.settings.borrow();
+    app.global::<Plugins>().set_check_updates(settings.plugin_update_check);
     let rows: Vec<PluginRow> = PLUGINS.with(|p| p.borrow().iter().map(|e| row(e, settings.plugins.get(&e.found.manifest.id))).collect());
     let list = app.global::<Plugins>().get_list();
     if list.row_count() == rows.len() && list.iter().zip(&rows).all(|(a, b)| a.id == b.id) {

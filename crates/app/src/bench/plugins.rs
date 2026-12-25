@@ -24,6 +24,10 @@
 //!   library's results; told again when typed on and back; an answer for another query left
 //!   out; gone for a search with operators, and once turned off; one not allowed it, never
 //!   told;
+//! - one that names where its updates are published, against a stand-in for GitHub on
+//!   127.0.0.1: not asked about with Check for plugin updates off; asked once turned on, the
+//!   newer release offered on its row; one whose module is not signed with its key refused, the
+//!   plugin left as it was; the signed one put in its place, off and marked for asking more;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -135,16 +139,48 @@ type Asked = Rc<RefCell<Option<std::sync::Arc<std::sync::Mutex<Vec<String>>>>>>;
 /// A stand-in for a plugin's picture host, on a loopback port: `/cover.png` is a picture, any
 /// other path a 404. Its root, and the paths it is asked for.
 fn pictures() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-    let root = format!("http://{}", listener.local_addr().expect("its address"));
     let img = image::RgbaImage::from_fn(240, 240, |x, y| image::Rgba([40 + (x / 2) as u8, 90, 60 + (y / 2) as u8, 255]));
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).expect("a PNG");
+    stand_in("image/png", move |path| (path == "/cover.png").then(|| png.clone()))
+}
+
+/// bench-updating's release 1.1.0 (`plugins/update/fixtures`), signed with `UPDATE_KEY`.
+const UPDATE_FILES: [(&str, &[u8]); 4] = [
+    ("plugin.toml", include_bytes!("../plugins/update/fixtures/plugin.toml")),
+    ("plugin.toml.minisig2", include_bytes!("../plugins/update/fixtures/plugin.toml.minisig2")),
+    ("plugin.wasm", include_bytes!("../plugins/update/fixtures/plugin.wasm")),
+    ("plugin.wasm.minisig2", include_bytes!("../plugins/update/fixtures/plugin.wasm.minisig2")),
+];
+const UPDATE_KEY: &str = "U0xPSHB+d/lt/KcIsViEetfmI3xsodKPwk2Wm4r/8stgR1hCEpg9zkUz";
+
+/// A stand-in for GitHub, on a loopback port: bench/updating's latest release is v1.1.0, with
+/// `UPDATE_FILES`, its module changed by a byte while `forged` is set. Its root, and the paths it
+/// is asked for.
+fn releases(forged: std::sync::Arc<std::sync::atomic::AtomicBool>) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    stand_in("application/octet-stream", move |path| {
+        if path == "/repos/bench/updating/releases/latest" {
+            return Some(br#"{"tag_name": "v1.1.0", "draft": false, "prerelease": false}"#.to_vec());
+        }
+        let name = path.strip_prefix("/bench/updating/releases/download/v1.1.0/")?;
+        let mut bytes = UPDATE_FILES.iter().find(|f| f.0 == name)?.1.to_vec();
+        if name == "plugin.wasm" && forged.load(std::sync::atomic::Ordering::SeqCst) {
+            *bytes.last_mut()? ^= 1;
+        }
+        Some(bytes)
+    })
+}
+
+/// A stand-in on a loopback port, answering each path with `serve`'s bytes, as `kind`, or a
+/// 404. Its root, and the paths it is asked for.
+fn stand_in(kind: &'static str, serve: impl Fn(&str) -> Option<Vec<u8>> + Send + 'static) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let root = format!("http://{}", listener.local_addr().expect("its address"));
     let paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = paths.clone();
     std::thread::Builder::new()
-        .name("bench-pictures".into())
+        .name("bench-stand-in".into())
         .spawn(move || {
             for mut c in listener.incoming().flatten() {
                 let mut req = Vec::new();
@@ -156,11 +192,12 @@ fn pictures() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
                     }
                 }
                 let path = String::from_utf8_lossy(&req).split(' ').nth(1).unwrap_or_default().to_owned();
-                let body: &[u8] = if path == "/cover.png" { &png } else { b"" };
-                let status = if body.is_empty() { "404 Not Found" } else { "200 OK" };
+                let body = serve(&path);
+                let status = if body.is_some() { "200 OK" } else { "404 Not Found" };
+                let body = body.unwrap_or_default();
                 seen.lock().unwrap().push(path);
-                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-                let _ = c.write_all(body);
+                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = c.write_all(&body);
             }
         })
         .expect("the stand-in's thread");
@@ -498,6 +535,67 @@ pub fn run() {
         let n = app.global::<crate::Search>().get_plugins().row_count();
         check(r, "turned off: its section gone", n == 0, format!("{n} sections"));
         search(app, "");
+    });
+
+    // ---- an update -----------------------------------------------------------------------------
+    // bench-updating 1.0 names where its updates are published: a stand-in for GitHub whose
+    // latest release, 1.1.0, asks to be told what plays.
+    let releases_asked: Asked = Rc::default();
+    let forged = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (a, f) = (releases_asked.clone(), forged.clone());
+    step!(500, move |st, app, r| {
+        let (root, paths) = releases(f);
+        crate::updates::set_bench_api(Some(root));
+        *a.borrow_mut() = Some(paths.clone());
+        st.settings.borrow_mut().plugin_update_check = false;
+        install(&st.paths.plugins(), "bench-updating", &format!("\n[update]\nrepository = \"bench/updating\"\nkey = \"{UPDATE_KEY}\""), &answering(b'z', b'z', ""));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-updating".into(), true);
+        crate::plugins::update::check_if_due(st);
+        let seen = paths.lock().unwrap().clone();
+        check(r, "with Check for plugin updates off, its releases are not asked for", !seen.iter().any(|p| p.contains("bench/updating")), format!("{seen:?}"));
+        paths.lock().unwrap().clear();
+        app.global::<Actions>().invoke_plugins_check_updates(true);
+    });
+    let a = releases_asked.clone();
+    step!(1500, move |st, app, r| {
+        let up = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-updating").map(|p| (p.update.to_string(), p.updating));
+        let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        check(r, "turned on: its latest release asked for at once, 1.1.0 offered on its row", up == Some(("1.1.0".into(), false)) && paths == ["/repos/bench/updating/releases/latest"] && st.settings.borrow().plugin_update_checked_at > 0, format!("{up:?} {paths:?}"));
+        views::go(st, Page::Settings);
+        views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
+    });
+    // Once its outline is gone, down to the plugins.
+    step!(2600, |_st, app, _r| app.global::<Nav>().set_page_scroll(-1200.0));
+    let f = forged.clone();
+    step!(600, move |_st, app, _r| {
+        snapshot(app, "plugins-07-update");
+        f.store(true, std::sync::atomic::Ordering::SeqCst);
+        app.global::<Actions>().invoke_plugin_update("bench-updating".into());
+    });
+    let f = forged.clone();
+    step!(1500, move |st, app, r| {
+        let dir = st.paths.plugins();
+        let toml = std::fs::read_to_string(dir.join("bench-updating/plugin.toml")).unwrap_or_default();
+        let up = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-updating").map(|p| (p.update.to_string(), p.updating));
+        let flash = app.global::<Nav>().get_flash().to_string();
+        check(r, "a module not signed with its key: not taken, the plugin as it was, still offered", toml.contains("version = \"1.0\"") && up == Some(("1.1.0".into(), false)) && !dir.join(".bench-updating.update").exists() && flash.contains("not updated"), format!("{up:?} {flash}"));
+        f.store(false, std::sync::atomic::Ordering::SeqCst);
+        app.global::<Actions>().invoke_plugin_update("bench-updating".into());
+    });
+    let a = releases_asked.clone();
+    step!(1500, move |st, app, r| {
+        let dir = st.paths.plugins();
+        let toml = std::fs::read(dir.join("bench-updating/plugin.toml")).unwrap_or_default();
+        let wasm = std::fs::read(dir.join("bench-updating/plugin.wasm")).unwrap_or_default();
+        check(r, "signed with its key: put in its place, nothing left beside it", toml == UPDATE_FILES[0].1 && wasm == UPDATE_FILES[2].1 && !dir.join(".bench-updating.update").exists() && !dir.join(".bench-updating.old").exists(), String::new());
+        let p = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-updating");
+        let flash = app.global::<Nav>().get_flash().to_string();
+        check(r, "its row: 1.1.0, no longer offered; asking for more, off and marked", p.as_ref().is_some_and(|p| p.update.is_empty() && p.more.starts_with("1.1.0") && !p.allowed && p.hint.contains("more than you allowed")) && flash.contains("updated to 1.1.0"), format!("{p:?} {flash}"));
+        let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        check(r, "only its release's files asked for besides", paths.iter().skip(1).all(|p| p.starts_with("/bench/updating/releases/download/v1.1.0/plugin.")), format!("{paths:?}"));
+        app.global::<Actions>().invoke_plugins_check_updates(false);
+        crate::updates::set_bench_api(None);
     });
 
     // ---- updated to ask for more -------------------------------------------------------------------

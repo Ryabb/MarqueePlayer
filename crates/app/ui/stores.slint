@@ -1054,6 +1054,8 @@ export global Discord {
 // Settings > Connections > Plugins (plugins/mod.rs).
 export global Plugins {
     in-out property <[PluginRow]> list;
+    // Check for plugin updates (settings.json, `plugin_update_check`).
+    in-out property <bool> check-updates;
     // The plugin page shown (Page.plugin): its sidebar entry's id, its title, what it holds.
     in-out property <string> open;
     in-out property <string> title;
@@ -1391,6 +1393,9 @@ export global Actions {
     callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
     callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
     callback plugins-open-folder();
+    // Check for plugin updates turned on or off, and a plugin's Update clicked.
+    callback plugins-check-updates(bool);
+    callback plugin-update(string /* id */);
     callback toggle-prevent-clipping();
     callback toggle-close-action();
     callback toggle-tray-click();

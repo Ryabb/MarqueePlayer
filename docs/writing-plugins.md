@@ -64,7 +64,7 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
-  line of its `.pub` file) that every update must be signed with.
+  line of its `.pub` file) that every update must be signed with; see [Updates](#updates).
 - A manifest larger than 64 KiB, an `api` newer than the app speaks, or an ID, entry or host
   that is not plain is refused, and the reason is given. Keys the app does not know are
   listed in the log and otherwise left alone, so a plugin written for a later version still
@@ -353,3 +353,29 @@ told again even when it is the one told last (typed on, then back before typing 
 sections follow the library's results, in the order of Settings > Connections > Plugins; a
 plugin's answer replaces its last, and one with no `children` takes its section away. A press,
 Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page` `$search`.
+
+## Updates
+
+With **Check for plugin updates** on, the app asks GitHub once a day for the latest release of
+the repository a plugin's `[update]` names, and offers it when its tag is a later version than
+the installed `version` (`v1.2.0` or `1.2.0`; versions are compared as numbers, so `1.10` comes
+after `1.9`, and one that is not 1 to 4 plain numbers is never offered an update). Drafts and
+pre-releases are not offered. The user installs it with **Update**.
+
+A release holds `plugin.toml`, the module it names, and a signature of each from minisign, as
+assets of the release:
+
+```sh
+minisign -G                     # once: the key pair; its .pub file's second line is `key`
+minisign -S -t "now-playing-file 1.2.0" -m plugin.toml plugin.wasm
+```
+
+The trusted comment (`-t`) must be the plugin's ID and the version, as written here, so that a
+file signed for one release cannot be passed off as another's. minisign names each signature
+after its file: `plugin.wasm.minisig2` with minisign 2's default key, `plugin.wasm.minisig` with
+an Ed25519 one (`minisign -G -E`); upload them under those names.
+
+The update is taken only when both files are signed with the key the *installed* manifest names,
+the new `plugin.toml` has the same `id`, the tag's version as its `version`, and the same
+`[update]`. To change the key or the repository, users install the plugin again by hand. The
+release's files replace the plugin's folder as a whole; what the plugin stored is kept.
