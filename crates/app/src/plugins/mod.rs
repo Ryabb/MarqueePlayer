@@ -572,6 +572,11 @@ pub fn playing(now: bool) {
     }
 }
 
+/// The plugin `id`'s name, as its manifest gives it.
+fn name(id: &str) -> String {
+    PLUGINS.with(|p| p.borrow().iter().find(|e| e.found.manifest.id == id).map(|e| e.found.manifest.name.clone())).unwrap_or_default()
+}
+
 /// Whether `run` is the plugin `id`'s, and it is running.
 fn current(id: &str, run: u64) -> bool {
     PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.run == run && e.worker.is_some()))
@@ -605,7 +610,8 @@ fn output(id: &str, run: u64, o: Output) {
                 }
                 for a in actions {
                     match a {
-                        Action::Notify { text } => crate::views::flash(st, &text),
+                        // Named by its plugin, so it is not taken for the app's own.
+                        Action::Notify { text } => crate::views::flash(st, &tr!("{}: {}", name(&id), text)),
                         Action::ShowPage { page, children } => pages::shown(st, &id, page, children),
                         Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
                         Action::ShowSearch { query, children } => search::shown(st, &id, query, children),

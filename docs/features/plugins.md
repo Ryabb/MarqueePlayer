@@ -42,8 +42,8 @@ even when the app is running from a portable drive.
 ## What a plugin may do
 
 Every plugin can show its own pages, keep a little data of its own (up to 8 MiB), set timers
-and show a short message at the bottom of the window. Anything more it must ask for, and its
-row says what:
+and show a short message at the bottom of the window, after its name. Anything more it must
+ask for, and its row says what:
 
 - **Reaches** a list of hosts: it may send requests to those, and show pictures from them,
   and to no others. A host that leads into your own network (your router, another computer)

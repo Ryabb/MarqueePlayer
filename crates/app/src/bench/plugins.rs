@@ -310,7 +310,7 @@ pub fn run() {
         let same = LIST.with(|l| l.borrow_mut().take()).is_some_and(|l| l == app.global::<Plugins>().get_list());
         check(r, "its switch is on, the row changed in place (the switch keeps the focus)", row(app, "bench-hello").is_some_and(|r| r.0) && same, String::new());
         let flash = app.global::<Nav>().get_flash().to_string();
-        check(r, "it started and its notice is shown", flash == NOTICE, flash);
+        check(r, "it started and its notice is shown, named by it", flash == format!("bench-hello: {NOTICE}"), flash);
         let k = kept(st);
         check(r, "what it keeps is in plugin-data/bench-hello.json", k.contains(r#""sta":"#), k.clone());
         check(r, "told the app's language after it started", k.contains(&format!(r#"\"language\":\"{}\""#, marquee_i18n::current().code)), k);
@@ -345,7 +345,7 @@ pub fn run() {
     });
     step!(1000, |st, app, r| {
         let flash = app.global::<Nav>().get_flash().to_string();
-        check(r, "a button pressed: told which, and it answered", flash == PRESSED && kept(st).contains(r#"\"id\":\"refresh\""#), flash);
+        check(r, "a button pressed: told which, and it answered", flash == format!("bench-hello: {PRESSED}") && kept(st).contains(r#"\"id\":\"refresh\""#), flash);
         let blocks = app.global::<Plugins>().get_blocks();
         let notice = blocks.row_data(0).map(|b| (b.kind, b.text.to_string(), b.busy, b.buttons.row_data(0).map(|x| x.id.to_string())));
         check(r, "the page shown again as a notice: busy, with its button", blocks.row_count() == 1 && notice == Some((6, LOOKING.into(), true, Some("cancel".into()))), format!("{notice:?}"));
@@ -730,7 +730,7 @@ pub fn run() {
     step!(1200, |st, app, r| {
         let grant = st.settings.borrow().plugins.get("bench-hello").cloned();
         check(r, "allowed again, with the server too", grant.as_ref().is_some_and(|g| g.network.iter().any(|n| n == "$server")), format!("{grant:?}"));
-        check(r, "started again", app.global::<Nav>().get_flash() == NOTICE, String::new());
+        check(r, "started again", app.global::<Nav>().get_flash() == format!("bench-hello: {NOTICE}"), String::new());
         // Off and on again at once: the new worker starts once the last has stopped.
         app.global::<Nav>().set_flash("".into());
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);
@@ -738,7 +738,7 @@ pub fn run() {
     });
     step!(1500, |st, app, r| {
         let k = kept(st);
-        check(r, "turned off and on at once: started again, with what it kept", app.global::<Nav>().get_flash() == NOTICE && row(app, "bench-hello").is_some_and(|h| h.0) && k.contains(r#""pag":"#) && k.contains(r#""sto":"#), k);
+        check(r, "turned off and on at once: started again, with what it kept", app.global::<Nav>().get_flash() == format!("bench-hello: {NOTICE}") && row(app, "bench-hello").is_some_and(|h| h.0) && k.contains(r#""pag":"#) && k.contains(r#""sto":"#), k);
         // Turned off with its page on screen: Home in its place.
         app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);

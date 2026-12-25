@@ -3598,7 +3598,7 @@ msgstr "profil użytkownika (AppData)"
 msgid "Start with Windows"
 msgstr "Uruchamiaj z Windows"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs
 msgid "{}: {}"
 msgstr "{}: {}"
 
