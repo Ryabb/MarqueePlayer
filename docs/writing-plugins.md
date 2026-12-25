@@ -51,6 +51,10 @@ search = true                # told what is searched, to add to Search's results
 id = "picks"
 title = "Picks"
 icon = "sparkle"             # one of the app's own (below); a plain one otherwise
+
+[update]                     # optional: where its updates are published
+repository = "someone/now-playing-file"
+key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
 ```
 
 - `network` lists up to 16 host names, with a port when it is not the scheme's own. `$server`
@@ -59,6 +63,8 @@ icon = "sparkle"             # one of the app's own (below); a plain one otherwi
   (`3221225985`, `0xc0.0.2.1`) is refused.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
+- `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
+  line of its `.pub` file) that every update must be signed with.
 - A manifest larger than 64 KiB, an `api` newer than the app speaks, or an ID, entry or host
   that is not plain is refused, and the reason is given. Keys the app does not know are
   listed in the log and otherwise left alone, so a plugin written for a later version still
