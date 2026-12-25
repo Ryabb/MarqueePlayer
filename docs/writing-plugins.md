@@ -216,8 +216,17 @@ come only with a later plugin API.
 An answer's body may be up to 8 MiB: a larger one is let go as it comes, and the request is
 answered `failed`.
 
+A host name that leads to this computer or the local network (a loopback, private, link-local
+or shared address) is not reached, and the request is answered `refused`, unless the user can
+see from the manifest that it is local: `$server`, an IP address, `localhost`, or a name
+without a dot or ending `.local`, `.lan`, `.home.arpa` or `.internal`. So a plugin that lists
+`api.example.com` cannot reach a router or another service on the user's network through it.
+The name is looked up again when the request is sent, so one pointed elsewhere in between (DNS
+rebinding) is not caught.
+
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
-the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,
+the plugin may reach, and not one on the local network by a name that does not show it, following
+a redirect only to the same host. It may be PNG, JPEG or WebP,
 up to 4 MiB and 2048 pixels a side; it is kept in memory for the session, and one that cannot be had is not asked for
 again until the app starts again.
 
