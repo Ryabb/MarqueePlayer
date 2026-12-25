@@ -11,14 +11,16 @@ const FRAMING: &[&str] = &["host", "content-length", "transfer-encoding", "conne
 
 /// `host` or `host:port` of an `http://` or `https://` URL, lower case, the scheme's own port
 /// left out: the form a manifest's `network` is compared with. No user name or password in the
-/// URL, and no IPv6 literal.
+/// URL, and no IPv6 literal. It ends where the app's HTTP clients end it, at the path or query,
+/// so a `#` before those is refused rather than read two ways (WinHTTP would connect to all
+/// of `a.example#.b.example`).
 pub fn authority(url: &str) -> Result<String, String> {
     let (rest, default_port) = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
         (Some(r), _) => (r, 443),
         (_, Some(r)) => (r, 80),
         _ => return Err("only http:// and https:// addresses".into()),
     };
-    let auth = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let auth = &rest[..rest.find(['/', '?']).unwrap_or(rest.len())];
     if auth.contains('@') {
         return Err("a user name or password in the address".into());
     }
@@ -76,7 +78,8 @@ mod tests {
         assert_eq!(authority("https://api.example.com:443/").unwrap(), "api.example.com");
         assert_eq!(authority("http://music.example:4600/rest").unwrap(), "music.example:4600");
         assert_eq!(authority("http://192.0.2.20:4533").unwrap(), "192.0.2.20:4533");
-        for bad in ["ftp://a.example", "https://user:pw@example.com/", "https://[::1]/", "https:///x", "https://a.example:x/", "https://a..b/", "a.example"] {
+        assert_eq!(authority("https://api.example.com/v1#top").unwrap(), "api.example.com");
+        for bad in ["http://api.example.com#.attacker.example/", "https://api.example.com#x", "ftp://a.example", "https://user:pw@example.com/", "https://[::1]/", "https:///x", "https://a.example:x/", "https://a..b/", "a.example"] {
             assert!(authority(bad).is_err(), "{bad}");
         }
     }
