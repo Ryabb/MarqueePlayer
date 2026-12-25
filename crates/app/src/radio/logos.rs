@@ -114,7 +114,7 @@ fn spawn_workers() -> Sender<Job> {
         let _ = std::thread::Builder::new().name("mp-radio-logos".into()).spawn(move || {
             // Ends when the app's side is gone.
             while let Ok((url, dir)) = rx.recv() {
-                let decoded = resolve(&url, &dir, fetch);
+                let decoded = resolve(&url, &dir, |u| fetch(u, false));
                 let _ = slint::invoke_from_event_loop(move || settled(url, decoded));
             }
         });
@@ -173,8 +173,10 @@ fn decoded(img: image::RgbaImage, path: PathBuf) -> Decoded {
     Decoded { pixels, path, accent }
 }
 
-/// The body of a 200 at `url`, unless it is empty, over `MAX_BYTES` or takes over `FETCH_SECS`.
-fn fetch(url: &str) -> Option<Vec<u8>> {
+/// The body of a 200 at `url`, unless it is empty, over `MAX_BYTES` or takes over `FETCH_SECS`;
+/// `same_server`, following a redirect only to the same scheme, host and port (a plugin's
+/// picture, plugins/images.rs).
+pub(crate) fn fetch(url: &str, same_server: bool) -> Option<Vec<u8>> {
     struct Body {
         bytes: Vec<u8>,
         ok: bool,
@@ -197,12 +199,12 @@ fn fetch(url: &str) -> Option<Vec<u8>> {
     let agent = crate::about::agent();
     let req = http_client::Request { method: "GET", url, headers: &["Accept: image/*"], body: &[], user_agent: &agent, timeout_ms: 8000 };
     let mut body = Body { bytes: Vec::new(), ok: false, deadline: Instant::now() + Duration::from_secs(FETCH_SECS) };
-    let done = http_client::download(&req, &mut body).ok()?;
+    let done = if same_server { http_client::download_same_server(&req, &mut body) } else { http_client::download(&req, &mut body) }.ok()?;
     (body.ok && !done.stopped && !body.bytes.is_empty()).then_some(body.bytes)
 }
 
 /// Decode a picture (PNG, JPEG, WebP, ICO: its largest), refusing one over `MAX_SIDE` before reading its pixels.
-fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
+pub(crate) fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
