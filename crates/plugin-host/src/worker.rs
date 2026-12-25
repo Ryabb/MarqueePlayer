@@ -180,6 +180,24 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
     (run.out)(Output::Stopped);
 }
 
+/// Of what is for the app, the last of each that replaces what was shown before: a page's, an
+/// artist's sections, Search's section; and one notice and one page to open at most. The rest
+/// keep their order.
+pub fn keep_last(actions: &mut Vec<Action>) {
+    let mut seen = BTreeSet::new();
+    actions.reverse();
+    actions.retain(|a| {
+        seen.insert(match a {
+            Action::ShowPage { page, .. } => (0, page.clone()),
+            Action::ArrangeArtist { artist, .. } => (1, artist.clone()),
+            Action::ShowSearch { .. } => (2, String::new()),
+            Action::OpenPage { .. } => (4, String::new()),
+            _ => (3, String::new()),
+        })
+    });
+    actions.reverse();
+}
+
 fn body_len(req: &HttpRequest) -> usize {
     req.body.as_ref().map_or(0, String::len)
 }
@@ -263,20 +281,7 @@ impl Run {
                 },
             }
         }
-        // Each replaces what was shown before, so only the last of each counts: a page's, an
-        // artist's sections, Search's section; and one notice at most.
-        let mut seen = BTreeSet::new();
-        for_app.reverse();
-        for_app.retain(|a| {
-            seen.insert(match a {
-                Action::ShowPage { page, .. } => (0, page.clone()),
-                Action::ArrangeArtist { artist, .. } => (1, artist.clone()),
-                Action::ShowSearch { .. } => (2, String::new()),
-                Action::OpenPage { .. } => (4, String::new()),
-                _ => (3, String::new()),
-            })
-        });
-        for_app.reverse();
+        keep_last(&mut for_app);
         if !for_app.is_empty() {
             (self.out)(Output::Actions(for_app));
         }
