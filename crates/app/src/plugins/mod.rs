@@ -148,6 +148,7 @@ fn start(st: &Rc<State>, e: &mut Entry) {
             if let Some(server) = SERVER.with(|s| s.borrow().clone()) {
                 w.server_changed(Some(server));
             }
+            w.send(language());
             e.worker = Some(w);
             e.problem = None;
         }
@@ -254,6 +255,15 @@ fn current_server() -> Option<ServerInfo> {
 
 fn workers(f: impl Fn(&Worker)) {
     PLUGINS.with(|p| p.borrow().iter().filter_map(|e| e.worker.as_ref()).for_each(f));
+}
+
+fn language() -> Event {
+    Event::LanguageChanged { language: marquee_i18n::current().code.into() }
+}
+
+/// The app's language changed (`language::choose`): each plugin told, to write its own text in it.
+pub fn language_changed() {
+    workers(|w| w.send(language()));
 }
 
 /// Signed in, to another server, or out: each plugin told, once per change.

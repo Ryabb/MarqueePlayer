@@ -16,6 +16,9 @@ pub enum Event {
     Started { api: u32 },
     /// The last, before the app quits or the plugin is turned off.
     Stopping,
+    /// The language the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), for a plugin to write
+    /// its own text in: after `started`, and whenever it is changed.
+    LanguageChanged { language: String },
     Timer { id: String },
     HttpDone { id: String, result: HttpResult },
     /// Signed in to a music server, to another, or signed out (`None`); also sent after
@@ -247,6 +250,8 @@ mod tests {
     fn events_are_tagged_by_type() {
         assert_eq!(serde_json::to_string(&Event::Started { api: 1 }).unwrap(), r#"{"type":"started","api":1}"#);
         assert_eq!(serde_json::to_string(&Event::Stopping).unwrap(), r#"{"type":"stopping"}"#);
+        let language = Event::LanguageChanged { language: "fr".into() };
+        assert_eq!(serde_json::to_string(&language).unwrap(), r#"{"type":"language_changed","language":"fr"}"#);
         let toggled = Event::Toggled { page: "picks".into(), id: "new-only".into(), on: true };
         assert_eq!(serde_json::to_string(&toggled).unwrap(), r#"{"type":"toggled","page":"picks","id":"new-only","on":true}"#);
     }

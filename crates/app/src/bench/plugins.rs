@@ -187,7 +187,8 @@ pub fn run() {
         let flash = app.global::<Nav>().get_flash().to_string();
         check(r, "it started and its notice is shown", flash == NOTICE, flash);
         let k = kept(st);
-        check(r, "what it keeps is in plugin-data/bench-hello.json", k.contains(r#""sta":"#), k);
+        check(r, "what it keeps is in plugin-data/bench-hello.json", k.contains(r#""sta":"#), k.clone());
+        check(r, "told the app's language after it started", k.contains(&format!(r#"\"language\":\"{}\""#, marquee_i18n::current().code)), k);
         snapshot(app, "plugins-02-allowed");
         check(r, "its page has an entry in the sidebar", sidebar_has(app, "plugin:bench-hello/picks"), String::new());
         app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
