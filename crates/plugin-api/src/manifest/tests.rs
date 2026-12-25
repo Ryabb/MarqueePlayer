@@ -74,6 +74,14 @@ fn the_library_is_read_only_when_asked_for() {
 }
 
 #[test]
+fn searches_are_seen_only_when_asked_for() {
+    let search = |s: &str| with("id = \"ok-id\"", s).map(|m| m.permissions.search);
+    assert_eq!(search(""), Ok(false));
+    assert_eq!(search("[permissions]\nsearch = true"), Ok(true));
+    assert!(search("[permissions]\nsearch = \"yes\"").is_err());
+}
+
+#[test]
 fn unknown_keys_are_listed_not_refused() {
     let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
     assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);

@@ -15,6 +15,8 @@
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
 //!   placeholder for the one that is not there; a secret field, its text hidden;
+//! - one allowed `search`: told what is searched once typing stops, its section under the
+//!   library's results; gone for a search with operators; one not allowed it, never told;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
@@ -370,6 +372,36 @@ pub fn run() {
         paths.sort();
         check(r, "pictures asked only of the host it was allowed, once each", paths == ["/cover.png", "/missing.png"], format!("{paths:?}"));
         snapshot(app, "plugins-05-tiles");
+    });
+
+    // ---- a section of Search ------------------------------------------------------------------
+    // One allowed `search` answers "aardvark" with a section of its own; bench-hello, not
+    // allowed it, is never told what is searched (it keeps every event it is told).
+    step!(500, |st, app, _r| {
+        let reply = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "section", "title": "Beyond your library", "children": [{"kind": "tiles", "tiles": [
+            {"id": "artist:9", "title": "Aardvark Quartet", "line": "Jazz, from 1994", "round": true}, {"id": "artist:10", "title": "Aardvarks United", "line": "Rock", "round": true}]}]}]}]}"#.replace('\n', "");
+        install(&st.paths.plugins(), "bench-search", "search = true", &answering(b's', b'e', &reply));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-search".into(), true);
+        views::go(st, Page::Search);
+        app.global::<crate::Search>().set_query("aardvark".into());
+        app.global::<Actions>().invoke_search("aardvark".into());
+    });
+    step!(2000, |st, app, r| {
+        let more = row(app, "bench-search").map(|r| r.2).unwrap_or_default();
+        check(r, "what it asks for is shown: what you search for", more.contains("what you search for"), more);
+        let sections: Vec<_> = app.global::<crate::Search>().get_plugins().iter().map(|s| (s.plugin.to_string(), s.blocks.iter().map(|b| (b.kind, b.text.to_string(), b.tiles.row_count())).collect::<Vec<_>>())).collect();
+        check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, String::new(), 2)])], format!("{sections:?}"));
+        check(r, "a plugin not allowed search is not told what is searched", !kept(st).contains(r#""sea":"#), String::new());
+        snapshot(app, "plugins-06-search");
+        app.global::<crate::Search>().set_query("aardvark year:1990s".into());
+        app.global::<Actions>().invoke_search("aardvark year:1990s".into());
+    });
+    step!(1500, |_st, app, r| {
+        let n = app.global::<crate::Search>().get_plugins().row_count();
+        check(r, "a search with operators: its section gone, and nothing told", n == 0, format!("{n} sections"));
+        app.global::<crate::Search>().set_query(String::new().into());
+        app.global::<Actions>().invoke_search(String::new().into());
     });
 
     // ---- updated to ask for more -------------------------------------------------------------------

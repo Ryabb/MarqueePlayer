@@ -139,7 +139,7 @@ pub fn toggled(st: &Rc<State>, id: &str, on: bool) {
 }
 
 /// The switch `id` in a tree, turned.
-fn turn(nodes: &mut [Node], id: &str, on: bool) {
+pub(super) fn turn(nodes: &mut [Node], id: &str, on: bool) {
     for n in nodes {
         match &mut n.body {
             Body::Switch { on: o, .. } if n.id.as_deref() == Some(id) => *o = on,
@@ -175,7 +175,7 @@ pub fn forget(st: &Rc<State>, plugin: &str) {
     }
 }
 
-fn blocks(plugin: &str, nodes: &[Node]) -> ModelRc<PluginBlock> {
+pub(super) fn blocks(plugin: &str, nodes: &[Node]) -> ModelRc<PluginBlock> {
     let mut out = Vec::new();
     flatten(plugin, nodes, 0, &mut out);
     ModelRc::new(VecModel::from(out))

@@ -44,6 +44,8 @@ pub struct Permissions {
     /// `library = "read"`: what the library holds; so far, the albums of each artist page
     /// opened, which it may arrange.
     pub library: bool,
+    /// `search = true`: what is searched for, to add a section of its own to Search's results.
+    pub search: bool,
 }
 
 /// A page the plugin draws (`[[pages]]`), and its entry in the sidebar.
@@ -145,12 +147,14 @@ struct RawPermissions {
     #[serde(default)]
     listening: bool,
     library: Option<String>,
+    #[serde(default)]
+    search: bool,
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
-    ("permissions", &["network", "listening", "library"]),
+    ("permissions", &["network", "listening", "library", "search"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon"];
 
@@ -257,7 +261,7 @@ impl Manifest {
             author: label(&p.author, 60),
             description: label(&p.description, 500),
             entry,
-            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library },
+            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search },
             pages,
             unknown,
         })

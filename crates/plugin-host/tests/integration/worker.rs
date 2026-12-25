@@ -231,6 +231,26 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
 }
 
 #[test]
+fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
+    let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
+    for search in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { search, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(answer), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::Searched { query: "aardvark".into() });
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        assert_eq!(logs(&seen).iter().any(|l| l.contains("searched")), search, "{seen:?}");
+        let shown = seen.iter().any(|o| matches!(o, Output::Actions(a) if a.iter().any(|a| matches!(a, Action::ShowSearch { .. }))));
+        let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "show_search"));
+        assert_eq!((shown, refused), (search, !search));
+    }
+}
+
+#[test]
 fn a_plugin_is_told_what_was_refused_but_not_over_and_over() {
     // Answers every event, `refused` too, with an unknown action, a page its manifest lacks and
     // an empty notice.

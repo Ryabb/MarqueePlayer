@@ -120,6 +120,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
         ok = match msg {
             Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
             Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
+            Ok(Msg::Event(e)) if e.is_search() && !run.granted.search => true,
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
@@ -193,6 +194,11 @@ impl Run {
                 Action::ArrangeArtist { artist, mut sections } => match plugin_api::message::prepare_groups(&mut sections) {
                     Ok(()) => for_app.push(Action::ArrangeArtist { artist, sections }),
                     Err(why) => self.refuse("arrange_artist", why),
+                },
+                Action::ShowSearch { .. } if !self.granted.search => self.refuse("show_search", "not allowed to see searches".into()),
+                Action::ShowSearch { query, mut children } => match plugin_api::ui::prepare(&mut children) {
+                    Ok(()) => for_app.push(Action::ShowSearch { query, children }),
+                    Err(why) => self.refuse("show_search", why),
                 },
             }
         }
