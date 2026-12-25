@@ -224,8 +224,8 @@ Each page in a running plugin's manifest has an entry in the sidebar, after the 
 before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, `clock`,
 `cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
 `sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
-plugin hears `page_opened` each time it is opened. Turned off, its entries go, and a page of
-it on screen gives way to Home.
+plugin hears `page_opened` each time it is opened. Turned off, or stopped with an error, its
+entries go, and a page of it on screen gives way to Home.
 
 A plugin's page holds what its last `show_page` for it said: a list of nodes, each with a
 `kind`, that the app draws with its own widgets, so the page follows the theme and works with

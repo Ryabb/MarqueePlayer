@@ -189,20 +189,43 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
         } else {
             st.settings.borrow_mut().plugins.remove(id);
             e.problem = None;
-            e.run = 0;
-            // Off the UI thread: a call under way may take up to its fuel to end.
-            if let Some(w) = e.worker.take() {
-                let _ = std::thread::Builder::new().name("mp-plugin-stop".into()).spawn(move || drop(w));
-            }
+            stop_worker(e);
         }
     });
     if !on {
-        pages::forget(st, id);
-        artist::forget(st, id);
-        images::forget(id);
-        search::forget(st, id);
+        forget(st, id);
     }
     st.save_settings_soon();
+    show(st);
+    crate::sidebar::refresh(st);
+}
+
+/// Its worker stopped, off the UI thread: a call under way may take up to its fuel to end.
+fn stop_worker(e: &mut Entry) {
+    e.run = 0;
+    if let Some(w) = e.worker.take() {
+        let _ = std::thread::Builder::new().name("mp-plugin-stop".into()).spawn(move || drop(w));
+    }
+}
+
+/// What the plugin `id` showed and arranged, and its pictures, let go.
+fn forget(st: &Rc<State>, id: &str) {
+    pages::forget(st, id);
+    artist::forget(st, id);
+    images::forget(id);
+    search::forget(st, id);
+}
+
+/// The plugin `id` stopped with an error: its worker let go, what it showed forgotten (its
+/// pages leave the sidebar), and its row says so.
+fn failed(st: &Rc<State>, id: &str) {
+    PLUGINS.with(|p| {
+        if let Some(e) = p.borrow_mut().iter_mut().find(|e| e.found.manifest.id == id) {
+            e.problem = Some(Problem::Failed);
+            stop_worker(e);
+        }
+    });
+    forget(st, id);
     show(st);
     crate::sidebar::refresh(st);
 }
@@ -360,15 +383,9 @@ fn output(id: &str, run: u64, o: Output) {
             log::warn!("plugin {id} {fault}");
             let id = id.to_string();
             state::post(move |st| {
-                if !current(&id, run) {
-                    return;
+                if current(&id, run) {
+                    failed(st, &id);
                 }
-                PLUGINS.with(|p| {
-                    if let Some(e) = p.borrow_mut().iter_mut().find(|e| e.found.manifest.id == id) {
-                        e.problem = Some(Problem::Failed);
-                    }
-                });
-                show(st);
             });
         }
         Output::Stopped => log::info!("plugin {id} stopped"),

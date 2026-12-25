@@ -9,7 +9,8 @@
 //!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed,
 //!   Enter in its field, its switch turned, shown again as a busy notice; told what plays,
 //!   paused and resumed;
-//! - one whose module does not load: allowed, marked as stopped with an error;
+//! - one whose module does not load: allowed, marked as stopped with an error; one that stops
+//!   with an error on its page: marked, its page gone from the sidebar and the screen;
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
 //!   the albums it left out in the page's own; turned off, the page as the app arranges it,
 //!   and an answer that comes after it was turned off left out;
@@ -96,6 +97,19 @@ fn answering(a: u8, b: u8, reply: &str) -> Vec<u8> {
     (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
       (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
     (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
+    wat::parse_str(wat).expect("the bench plugin's WAT")
+}
+
+/// Stops with an error (`unreachable`) at an event whose type starts with `a b` (`pa` for
+/// page_opened), and answers anything else with nothing.
+fn faulting(a: u8, b: u8) -> Vec<u8> {
+    let wat = format!(r#"(module
+  (memory (export "memory") 2)
+  (func (export "mp_alloc") (param i32) (result i32) (i32.const 8192))
+  (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+    (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
+      (then unreachable))
+    (i64.const 0)))"#);
     wat::parse_str(wat).expect("the bench plugin's WAT")
 }
 
@@ -305,6 +319,21 @@ pub fn run() {
         let broken = row(app, "bench-broken");
         check(r, "allowed, and marked as stopped with an error", broken.as_ref().is_some_and(|b| b.0 && b.1.contains("error")), format!("{broken:?}"));
         snapshot(app, "plugins-03-failed");
+    });
+    // ---- one that stops with an error once it runs: its page opened ---------------------
+    step!(500, |st, app, _r| {
+        install(&st.paths.plugins(), "bench-faulty", "[[pages]]\nid = \"oops\"\ntitle = \"Oops\"", &faulting(b'p', b'a'));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-faulty".into(), true);
+    });
+    step!(1200, |_st, app, r| {
+        check(r, "running, its page has an entry in the sidebar", sidebar_has(app, "plugin:bench-faulty/oops"), String::new());
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-faulty/oops".into());
+    });
+    step!(1200, |_st, app, r| {
+        let faulty = row(app, "bench-faulty");
+        check(r, "stopped with an error on its page: marked, its page gone from the sidebar and the screen", faulty.as_ref().is_some_and(|f| f.0 && f.1.contains("error"))
+            && !sidebar_has(app, "plugin:bench-faulty/oops") && app.global::<Nav>().get_page() == Page::Home, format!("{faulty:?}, {:?}", app.global::<Nav>().get_page()));
     });
 
     // ---- an artist page arranged -----------------------------------------------------------
