@@ -164,14 +164,19 @@ impl<'de> Deserialize<'de> for Tone {
     }
 }
 
-/// A tree as the app may draw it: at most [`MAX_NODES`] nodes and [`MAX_DEPTH`] deep, IDs that
-/// are keys, a button, field or switch with an ID; its text as [`label`] has it.
+/// A tree as the app may draw it: at most [`MAX_NODES`] nodes and [`MAX_DEPTH`] deep, its
+/// text nodes [`MAX_TEXT`] characters at most together, IDs that are keys, a button, field or
+/// switch with an ID; its text as [`label`] has it.
 pub fn prepare(nodes: &mut [Node]) -> Result<(), String> {
-    let mut count = 0;
-    walk(nodes, 1, &mut count)
+    let (mut count, mut text) = (0, 0);
+    walk(nodes, 1, &mut count, &mut text)
 }
 
-fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), String> {
+/// The most characters a page's (or a Search section's) text nodes hold together: a long
+/// article's worth, which the window lays out at once.
+pub const MAX_TEXT: usize = 64 * 1024;
+
+fn walk(nodes: &mut [Node], depth: usize, count: &mut usize, chars: &mut usize) -> Result<(), String> {
     if depth > MAX_DEPTH {
         return Err(format!("nested more than {MAX_DEPTH} deep"));
     }
@@ -189,9 +194,15 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
             Body::Section { title, note, children } => {
                 *title = label(title, 120);
                 *note = label(note, 500);
-                walk(children, depth + 1, count)?;
+                walk(children, depth + 1, count, chars)?;
             }
-            Body::Text { text, .. } => *text = label(text, 2000),
+            Body::Text { text, .. } => {
+                *text = label(text, 2000);
+                *chars += text.chars().count();
+                if *chars > MAX_TEXT {
+                    return Err(format!("more than {MAX_TEXT} characters of text"));
+                }
+            }
             Body::Button { label: l, .. } => {
                 if node.id.is_none() {
                     return Err("a button without an id".into());
@@ -296,6 +307,10 @@ mod tests {
         assert!(prepare(&mut nodes(r#"[{"kind": "row", "title": "x", "buttons": [{"id": "A B", "label": "Go"}]}]"#)).is_err());
         let five = [r#"{"id": "b", "label": "B"}"#; MAX_ROW_BUTTONS + 1].join(",");
         assert!(prepare(&mut nodes(&format!(r#"[{{"kind": "row", "title": "x", "buttons": [{five}]}}]"#))).unwrap_err().contains("buttons"));
+        let long = format!(r#"{{"kind": "text", "text": "{}"}}"#, "x".repeat(2000));
+        let fits = MAX_TEXT / 2000;
+        prepare(&mut nodes(&format!("[{}]", vec![long.as_str(); fits].join(",")))).unwrap();
+        assert!(prepare(&mut nodes(&format!("[{}]", vec![long.as_str(); fits + 1].join(",")))).unwrap_err().contains("characters"));
     }
 
     #[test]

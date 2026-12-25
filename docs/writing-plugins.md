@@ -349,9 +349,10 @@ Text is cut at these lengths, in characters: a section's `title` 120 and `note` 
 2000, a button's `label` 60, a row's `title` 200, `line` 500 and `status` 30 and its buttons'
 labels 40, a field's and a switch's `label` 120, a field's `placeholder` 120 and `value` 8192,
 a switch's `hint` 500, a notice's `title` 120 and `text` 500, a tile's `title` and `line` 200.
-A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
-know, with an ID that is not plain, or with a button, field or switch without one is not
-shown, the plugin is told with `refused`, and the page keeps what it showed.
+A page of more than 2000 nodes or 65,536 characters of `text` nodes, nested more than 8 deep,
+with a node of a kind the app does not know, with an ID that is not plain, or with a button,
+field or switch without one is not shown, the plugin is told with `refused`, and the page
+keeps what it showed.
 
 ## Artist pages
 
