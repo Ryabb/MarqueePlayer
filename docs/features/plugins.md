@@ -136,7 +136,8 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 
 An action the app does not know, or one it refuses, is left out and logged, and the reply's
-other actions still run. IDs (of timers, requests, pages and nodes) are 1 to 64 of
+other actions still run. The other way round, a plugin should leave alone an event `type` and
+fields it does not know: a later app may send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of
 `a-z 0-9 - _ . :`.
 
 ## Network
@@ -240,8 +241,8 @@ marquee_plugin::export!(Hello);
 - `log` (and `error`, `warn`, `info`, `debug`), `now`, `random` and `storage::{get, set,
   remove}` call the app's functions. They keep within its limits, so a long line is cut and a
   key that is not plain is refused rather than stopping the module.
-- A panic is logged as an error, and the module then stops. An event the plugin was built too
-  early to know gets an empty reply.
+- A panic is logged as an error, and the module then stops. An event of a later app than the
+  plugin was built for comes to it as `Event::Unknown`, so a `match` needs a `_` arm.
 - Built for anything but `wasm32`, the app's functions are stand-ins (standard error, the
   clock, storage in memory for each thread), so a plugin's logic can be tested with
   `cargo test`.

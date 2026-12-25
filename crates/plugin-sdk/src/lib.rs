@@ -37,8 +37,8 @@ pub trait Plugin: Default {
 }
 
 /// One message in, the reply's JSON out, as the module's `mp_event` answers: empty when there is
-/// nothing to do. An event the plugin was built too early to know (from a newer app) is not
-/// passed on and gets an empty reply.
+/// nothing to do. An event of a later app than the plugin was built for comes to it as
+/// [`Event::Unknown`]; one that does not read at all gets an empty reply.
 pub fn handle<P: Plugin>(plugin: &mut P, message: &[u8]) -> Vec<u8> {
     let Ok(event) = serde_json::from_slice::<Event>(message) else { return Vec::new() };
     let actions = plugin.event(event);
