@@ -28,7 +28,7 @@ mod host;
 pub mod ui;
 
 pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
-pub use plugin_api::{API, Action, Event, HttpMethod, HttpRequest, HttpResult, ServerInfo, TrackInfo, label, valid_key};
+pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, SEARCH, ServerInfo, TrackInfo, label, valid_key};
 
 /// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
 /// turn, never two at once. The actions it answers with are carried out in order.
@@ -205,6 +205,17 @@ mod tests {
         assert_eq!(reply(&mut c, r#"{"type":"pressed","page":"main","id":"reset"}"#), [open_page("reset")]);
         assert_eq!(reply(&mut Counter::default(), r#"{"type":"started","api":1}"#).len(), 1);
         assert_eq!(storage::get("count").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn tiles_an_artist_page_and_search_are_made_with_this_crate_alone() {
+        let tile = ui::Tile { id: Some("t".into()), title: "A".into(), line: String::new(), image: String::new(), round: true };
+        let node = ui::Node { id: None, body: ui::Body::Tiles { tiles: vec![tile] } };
+        let arranged = Action::ArrangeArtist { artist: "a".into(), sections: vec![AlbumGroup { title: "Live".into(), albums: vec![1] }] };
+        let searched = Action::ShowSearch { query: "ab".into(), children: vec![node] };
+        assert!(serde_json::to_string(&[arranged, searched]).unwrap().contains(r#""round":true"#));
+        assert!(SEARCH.starts_with('$') && MAX_QUERY > 2 && ui::MAX_VALUE > MAX_QUERY);
+        let _: fn(&AlbumInfo) -> &str = |a| &a.title;
     }
 
     #[test]

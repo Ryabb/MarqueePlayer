@@ -1,7 +1,7 @@
 //! What a page holds (docs/writing-plugins.md, "Pages"): [`plugin_api::ui`]'s nodes, and
 //! short ways to make the common ones.
 
-pub use plugin_api::ui::{Body, MAX_DEPTH, MAX_NODES, MAX_ROW_BUTTONS, Node, RowButton, Tone};
+pub use plugin_api::ui::{Body, MAX_DEPTH, MAX_NODES, MAX_ROW_BUTTONS, MAX_VALUE, Node, RowButton, Tile, Tone};
 
 /// A heading over what it holds.
 pub fn section(title: impl Into<String>, children: Vec<Node>) -> Node {
