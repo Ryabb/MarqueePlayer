@@ -258,6 +258,33 @@ fn only_a_plugin_allowed_the_server_is_told_its_address() {
 }
 
 #[test]
+fn requests_waiting_for_a_server_signed_out_of_are_refused() {
+    // Asks the server for ten things whenever it is told of one (byte 10 of the event is "e").
+    let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "http://music.example:4600/{i}"}}"#)).collect();
+    let body = r#"(call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const 101)) (then (return (i64.const 0))))"#;
+    let net = Arc::new(Held::default());
+    let (w, rx) = start_with(guest(LOG, body, &format!(r#"{{"actions": [{}]}}"#, requests.join(","))), net.clone());
+    w.server_changed(Some(ServerInfo { kind: "subsonic".into(), url: Some("http://music.example:4600".into()) }));
+    let t = Instant::now();
+    while net.0.lock().unwrap().len() < MAX_IN_FLIGHT && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.server_changed(None);
+    // The two waiting, then the ten asked for again, which no server allows now.
+    let seen = until(&rx, logged(r#""server":null"#));
+    let refused = |o: &&Output| matches!(o, Output::Refused { .. });
+    let later: Vec<_> = std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(300)).ok()).collect();
+    assert_eq!(seen.iter().chain(&later).filter(refused).count(), 10 - MAX_IN_FLIGHT + 10);
+    // Once those out are answered, nothing that was waiting goes out.
+    for done in net.0.lock().unwrap().drain(..) {
+        done(HttpResult::Failed { why: "x".into() });
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(net.0.lock().unwrap().is_empty());
+}
+
+#[test]
 fn no_more_than_eight_requests_are_out_at_once() {
     let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
     let net = Arc::new(Held::default());

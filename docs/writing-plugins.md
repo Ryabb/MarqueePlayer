@@ -240,7 +240,8 @@ a length of its own, given with the manifest's keys and the page's nodes below.
 
 A plugin reaches only the hosts its manifest's `network` lists and the user allowed, and those
 the user typed for it (`user_network`), over `http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
-while they are signed out. The plugin is not given the sign-in: a request to the server carries
+while they are signed out (requests still waiting their turn when it changes are checked
+again). The plugin is not given the sign-in: a request to the server carries
 only what the plugin puts in it. A redirect is followed only to the same scheme, host and port.
 
 A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`

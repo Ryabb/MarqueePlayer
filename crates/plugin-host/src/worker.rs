@@ -161,6 +161,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
+                run.check_queued();
                 let told = s.map(|s| ServerInfo { url: s.url.filter(|_| run.granted.network.contains(&Network::SignedInServer)), ..s });
                 run.event(&Event::ServerChanged { server: told })
             }
@@ -305,6 +306,25 @@ impl Run {
         // than may wait.
         if waiting < MAX_QUEUED {
             self.hold(Instant::now() + Duration::from_millis(MIN_TIMER_MS), id, HttpResult::Refused { why: refused });
+        }
+    }
+
+    /// The requests waiting their turn checked again, when the server `$server` means has
+    /// changed: those it no longer allows are refused, and answered so.
+    fn check_queued(&mut self) {
+        self.queued_bodies = 0;
+        for req in std::mem::take(&mut self.queued) {
+            let id = req.id.clone();
+            match policy::check(req, &self.granted, self.server.as_deref()) {
+                Ok(req) => {
+                    self.queued_bodies += body_len(&req);
+                    self.queued.push_back(req);
+                }
+                Err(why) => {
+                    self.note("http", &why);
+                    self.hold(Instant::now() + Duration::from_millis(MIN_TIMER_MS), id, HttpResult::Refused { why });
+                }
+            }
         }
     }
 
