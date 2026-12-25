@@ -223,13 +223,13 @@ A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case
 action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
 seconds, 30 when left out. A request is not sent, but logged and answered `refused`, when:
 
-- it goes to any other host, or its address holds a user name or password or is longer than
-  8192 characters;
+- it goes to any other host, or its address holds a user name or password, a `#` before its
+  path, or is longer than 8192 characters;
 - it has more than 32 headers, a header name of anything but letters, digits and `-`, a
   header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
   `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
   `Proxy-` one), or a header value with a control character other than a tab;
-- its body is over 8 MiB.
+- its body is over 8 MiB, or it has one with `GET` or `DELETE`.
 
 At most 8 requests are out at once, and up to 256 more wait their turn, counting the answers
 not yet told; past that a request is refused and not answered. A request is answered a
