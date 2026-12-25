@@ -10,4 +10,10 @@ description = "What a plugin and the app say to each other, the plugin.toml mani
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-toml = "1.2.1"
+# Only to read plugin.toml (feature `manifest`, on by default): a plugin's own module, built on
+# this crate through crates/plugin-sdk, never reads one, so it leaves the feature off.
+toml = { version = "1.2.1", optional = true }
+
+[features]
+default = ["manifest"]
+manifest = ["dep:toml"]

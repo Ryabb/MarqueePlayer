@@ -1,0 +1,227 @@
+//! Writing a Marquee Player plugin in Rust (docs/features/plugins.md, "Writing a plugin in
+//! Rust"). A plugin is a type that answers each [`Event`] with a list of [`Action`]s; [`export!`]
+//! makes it the module's, with the exports the app calls and the JSON read and written for it.
+//!
+//! ```
+//! use marquee_plugin::{Action, Event, Plugin};
+//!
+//! #[derive(Default)]
+//! struct Hello;
+//!
+//! impl Plugin for Hello {
+//!     fn event(&mut self, event: Event) -> Vec<Action> {
+//!         match event {
+//!             Event::Started { .. } => vec![marquee_plugin::notify("Hello")],
+//!             _ => vec![],
+//!         }
+//!     }
+//! }
+//!
+//! marquee_plugin::export!(Hello);
+//! ```
+//!
+//! The app's functions ([`log`], [`now`], [`random`], [`storage`]) are the module's `marquee`
+//! imports when built for `wasm32`. Built for anything else they are stand-ins (standard error,
+//! the system clock, a store in memory), so a plugin's own logic can be tried with `cargo test`.
+
+mod host;
+pub mod ui;
+
+pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
+pub use plugin_api::{API, Action, Event, HttpMethod, HttpRequest, HttpResult, ServerInfo, TrackInfo, label, valid_key};
+
+/// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
+/// turn, never two at once. The actions it answers with are carried out in order.
+pub trait Plugin: Default {
+    fn event(&mut self, event: Event) -> Vec<Action>;
+}
+
+/// One message in, the reply's JSON out, as the module's `mp_event` answers: empty when there is
+/// nothing to do. An event the plugin was built too early to know (from a newer app) is not
+/// passed on and gets an empty reply.
+pub fn handle<P: Plugin>(plugin: &mut P, message: &[u8]) -> Vec<u8> {
+    let Ok(event) = serde_json::from_slice::<Event>(message) else { return Vec::new() };
+    let actions = plugin.event(event);
+    if actions.is_empty() {
+        return Vec::new();
+    }
+    let mut reply = b"{\"actions\":".to_vec();
+    serde_json::to_writer(&mut reply, &actions).expect("actions serialize");
+    reply.push(b'}');
+    reply
+}
+
+/// A short message at the bottom of the window.
+pub fn notify(text: impl Into<String>) -> Action {
+    Action::Notify { text: text.into() }
+}
+
+/// What the page `page` (an ID from the manifest's `[[pages]]`) shows, in place of what it showed.
+pub fn show_page(page: impl Into<String>, children: Vec<ui::Node>) -> Action {
+    Action::ShowPage { page: page.into(), children }
+}
+
+/// Makes `$plugin` (a [`Plugin`]) the module's: on `wasm32` it exports `mp_alloc`, `mp_free` and
+/// `mp_event`, and a panic is logged as an error before the module stops. Elsewhere it exports
+/// nothing, so a plugin's crate still builds for its tests. Use it once, at the crate's root.
+#[macro_export]
+macro_rules! export {
+    ($plugin:ty) => {
+        #[cfg(target_arch = "wasm32")]
+        const _: () = {
+            ::std::thread_local! {
+                static PLUGIN: ::core::cell::RefCell<::core::option::Option<$plugin>> = const { ::core::cell::RefCell::new(::core::option::Option::None) };
+            }
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn mp_alloc(len: i32) -> i32 {
+                $crate::__abi::alloc(len)
+            }
+
+            /// # Safety
+            /// What `mp_alloc` or `mp_event` gave, once.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn mp_free(ptr: i32, len: i32) {
+                unsafe { $crate::__abi::free(ptr, len) }
+            }
+
+            /// # Safety
+            /// A message the app placed with `mp_alloc`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn mp_event(ptr: i32, len: i32) -> i64 {
+                PLUGIN.with_borrow_mut(|plugin| unsafe { $crate::__abi::event(plugin, ptr, len) })
+            }
+        };
+        // Elsewhere nothing is exported, but the plugin is in use all the same (no dead code).
+        #[cfg(not(target_arch = "wasm32"))]
+        const _: fn(&mut $plugin, &[u8]) -> ::std::vec::Vec<u8> = $crate::handle::<$plugin>;
+    };
+}
+
+/// What [`export!`] calls: the module's side of docs/features/plugins.md, "How a plugin is
+/// built". Memory goes back and forth as boxed byte slices, so what one side allocates the
+/// other can free.
+#[doc(hidden)]
+pub mod __abi {
+    use std::alloc::Layout;
+    use std::ptr::{NonNull, slice_from_raw_parts_mut};
+
+    use crate::Plugin;
+
+    pub fn alloc(len: i32) -> i32 {
+        let len = len as u32 as usize;
+        if len == 0 {
+            return NonNull::<u8>::dangling().as_ptr() as usize as i32;
+        }
+        let layout = Layout::array::<u8>(len).expect("a 32-bit length");
+        // SAFETY: the layout is not zero-sized.
+        let ptr = unsafe { std::alloc::alloc(layout) };
+        if ptr.is_null() {
+            std::alloc::handle_alloc_error(layout);
+        }
+        ptr as usize as i32
+    }
+
+    /// # Safety
+    /// `ptr` and `len` are what [`alloc`] or [`give`] gave, not yet taken.
+    pub unsafe fn take(ptr: i32, len: i32) -> Box<[u8]> {
+        // SAFETY: allocated as `[u8; len]`, which is the layout of a boxed slice of `len`.
+        unsafe { Box::from_raw(slice_from_raw_parts_mut(ptr as u32 as usize as *mut u8, len as u32 as usize)) }
+    }
+
+    /// # Safety
+    /// As [`take`].
+    pub unsafe fn free(ptr: i32, len: i32) {
+        drop(unsafe { take(ptr, len) });
+    }
+
+    /// Hands `bytes` over as `ptr << 32 | len`; [`free`] takes them back.
+    pub fn give(bytes: Vec<u8>) -> i64 {
+        let len = bytes.len() as u32;
+        let ptr = Box::into_raw(bytes.into_boxed_slice()) as *mut u8 as usize as u32;
+        (i64::from(ptr) << 32) | i64::from(len)
+    }
+
+    /// # Safety
+    /// `ptr` and `len` are a message placed with [`alloc`].
+    pub unsafe fn event<P: Plugin>(plugin: &mut Option<P>, ptr: i32, len: i32) -> i64 {
+        let message = unsafe { take(ptr, len) };
+        let plugin = plugin.get_or_insert_with(|| {
+            // "panicked at src/lib.rs:12:5: why" (the log keeps no line breaks).
+            std::panic::set_hook(Box::new(|info| crate::error(&info.to_string().replace('\n', " "))));
+            P::default()
+        });
+        give(crate::handle(plugin, &message))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plugin_api::Reply;
+
+    use super::*;
+    use crate::ui::{button, section, text};
+
+    /// Counts presses of its button, the count kept in storage.
+    #[derive(Default)]
+    struct Counter(u32);
+
+    impl Plugin for Counter {
+        fn event(&mut self, event: Event) -> Vec<Action> {
+            match event {
+                Event::Started { .. } => {
+                    self.0 = storage::get("count").and_then(|c| c.parse().ok()).unwrap_or(0);
+                    vec![show_page("main", vec![section("Count", vec![text(self.0.to_string()), button("add", "Add")])])]
+                }
+                Event::Pressed { id, .. } if id == "add" => {
+                    self.0 += 1;
+                    storage::set("count", &self.0.to_string()).unwrap();
+                    vec![notify(format!("{} now", self.0))]
+                }
+                _ => vec![],
+            }
+        }
+    }
+
+    fn reply(plugin: &mut Counter, message: &str) -> Vec<Action> {
+        let reply = Reply::parse(&handle(plugin, message.as_bytes())).unwrap();
+        assert!(reply.refused.is_empty(), "{:?}", reply.refused);
+        reply.actions
+    }
+
+    #[test]
+    fn a_reply_reads_as_the_app_reads_it() {
+        let mut c = Counter::default();
+        let [Action::ShowPage { page, children }] = &reply(&mut c, r#"{"type":"started","api":1}"#)[..] else { panic!() };
+        assert_eq!((page.as_str(), children.len()), ("main", 1));
+        assert_eq!(reply(&mut c, r#"{"type":"pressed","page":"main","id":"add"}"#), [notify("1 now")]);
+        assert_eq!(reply(&mut Counter::default(), r#"{"type":"started","api":1}"#).len(), 1);
+        assert_eq!(storage::get("count").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn nothing_to_do_and_an_unknown_event_are_an_empty_reply() {
+        assert!(handle(&mut Counter::default(), br#"{"type":"paused"}"#).is_empty());
+        assert!(handle(&mut Counter::default(), br#"{"type":"teleported","to":"moon"}"#).is_empty());
+    }
+
+    #[test]
+    fn storage_keeps_what_the_app_would_and_refuses_the_rest() {
+        assert_eq!(storage::get("k"), None);
+        storage::set("k", "v").unwrap();
+        assert_eq!(storage::get("k").as_deref(), Some("v"));
+        storage::remove("k");
+        assert_eq!(storage::get("k"), None);
+        assert_eq!(storage::set("Not plain", "v"), Err(Refused));
+        assert_eq!(storage::set(&"k".repeat(65), "v"), Err(Refused));
+        assert_eq!(storage::set("big", &"x".repeat(host::STORAGE_VALUE + 1)), Err(Refused));
+    }
+
+    #[test]
+    fn random_fills_more_than_one_call_takes() {
+        let mut buf = [0; 5000];
+        random(&mut buf);
+        assert!(buf[4096..].iter().any(|&b| b != 0));
+        assert!(now() > 1_700_000_000_000);
+    }
+}

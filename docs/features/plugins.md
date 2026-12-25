@@ -209,3 +209,39 @@ of the page's albums is left out, so a plugin can neither hide an album nor add 
 without albums is not shown. The page is shown at once, then again as the plugin arranges it;
 opened again, it is shown at once as last arranged. When two plugins arrange one artist, the
 one first in Settings > Connections > Plugins has it.
+
+## Writing a plugin in Rust
+
+`crates/plugin-sdk` (the crate `marquee-plugin`) does the module's side of the exchange
+above: a plugin is a type that answers each event with its actions, and `export!` makes it
+the module's.
+
+```rust
+use marquee_plugin::{Action, Event, Plugin, notify};
+
+#[derive(Default)]
+struct Hello;
+
+impl Plugin for Hello {
+    fn event(&mut self, event: Event) -> Vec<Action> {
+        match event {
+            Event::Started { .. } => vec![notify("Hello")],
+            _ => vec![],
+        }
+    }
+}
+
+marquee_plugin::export!(Hello);
+```
+
+- The crate is a `cdylib`, built with `cargo build --release --target wasm32-unknown-unknown`.
+- Events and actions are `plugin_api`'s types; `marquee_plugin::ui` has short ways to make a
+  page's nodes (`section`, `text`, `button`).
+- `log` (and `error`, `warn`, `info`, `debug`), `now`, `random` and `storage::{get, set,
+  remove}` call the app's functions. They keep within its limits, so a long line is cut and a
+  key that is not plain is refused rather than stopping the module.
+- A panic is logged as an error, and the module then stops. An event the plugin was built too
+  early to know gets an empty reply.
+- Built for anything but `wasm32`, the app's functions are stand-ins (standard error, the
+  clock, storage in memory for each thread), so a plugin's logic can be tested with
+  `cargo test`.
