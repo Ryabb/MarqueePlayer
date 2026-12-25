@@ -48,7 +48,14 @@ pub struct Permissions {
     pub library: bool,
     /// `search = true`: what is searched for, to add a section of its own to Search's results.
     pub search: bool,
+    /// `user_network = "<label>"`: the user may type hosts for it in Settings, in a field so
+    /// labelled ("Your server's address"), and allow them. They are the user's, kept with what
+    /// was allowed, not in the manifest.
+    pub user_network: Option<String>,
 }
+
+/// The most hosts the user may type for one plugin.
+pub const MAX_USER_HOSTS: usize = 4;
 
 /// A page the plugin draws (`[[pages]]`), and its entry in the sidebar.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -172,12 +179,13 @@ struct RawPermissions {
     library: Option<String>,
     #[serde(default)]
     search: bool,
+    user_network: Option<String>,
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
-    ("permissions", &["network", "listening", "library", "search"]),
+    ("permissions", &["network", "listening", "library", "search", "user_network"]),
     ("update", &["repository", "key"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
@@ -250,8 +258,8 @@ fn dotted_quad(name: &str) -> bool {
 /// A host name, lower case, with a port unless it is 80 or 443 (a request's address is
 /// compared without the scheme's own): letters, digits and `-` in labels of 1 to 63. One read as
 /// an IPv4 address is taken only as four plain numbers (`192.0.2.1`), so it can be only one
-/// address however it is written.
-fn host(s: &str) -> Option<String> {
+/// address however it is written. Also how a host the user types is read.
+pub fn host(s: &str) -> Option<String> {
     let s = s.trim().to_ascii_lowercase();
     let (name, port) = match s.rsplit_once(':') {
         Some((n, p)) => (n, Some(p.parse::<u16>().ok().filter(|&p| p > 0)?)),
@@ -304,6 +312,10 @@ impl Manifest {
                 _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name or an address such as 192.0.2.1 (no scheme or path)", label(n, 80)) })?),
             });
         }
+        let user_network = match raw.permissions.user_network.as_deref().map(|l| label(l, 60)) {
+            Some(l) if l.is_empty() => return Err(ManifestError::Invalid { key: "permissions.user_network", why: "the label of the field the user types a host in, not empty".into() }),
+            l => l,
+        };
         let library = match raw.permissions.library.as_deref().map(str::trim) {
             None | Some("none") => false,
             Some("read") => true,
@@ -342,7 +354,7 @@ impl Manifest {
             author: label(&p.author, 60),
             description: label(&p.description, 500),
             entry,
-            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search },
+            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search, user_network },
             pages,
             update,
             unknown,

@@ -338,6 +338,10 @@ export struct PluginRow {
     // its title.
     page: string,
     page-title: string,
+    // Allowed, and it may be given hosts the user types: the label of the field to type one in
+    // (empty: no field); and the hosts typed and allowed.
+    host-label: string,
+    hosts: [string],
 }
 
 // A palette shown in Settings > Interface, including its preview colours.

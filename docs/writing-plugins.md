@@ -47,6 +47,7 @@ network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
 search = true                # told what is searched, to add to Search's results (below)
+user_network = "Your server's address"   # the user may type hosts for it in Settings (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
 id = "picks"
@@ -67,6 +68,12 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   means whichever music server the user is signed in to. Requests go nowhere else. An IPv4
   address is written as four plain numbers (`192.0.2.1`); one written any other way
   (`3221225985`, `0xc0.0.2.1`) is refused.
+- `user_network` labels a field on the plugin's row in Settings where the user types a host of
+  their own (their server, say) and allows it, up to 4. Those hosts are the user's: they are
+  kept in the app's settings, not in `plugin.toml`, so an update keeps them. The plugin is told
+  them with `hosts_changed`; see [Network](#network).
+- Text is cut at these lengths, in characters: `name` 60, `version` 32, `author` 60,
+  `description` 500, a page's `title` 40 and `icon` 32, `user_network` 60.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
@@ -182,6 +189,7 @@ timer set uses no time at all until it is sent something.
 | --- | --- |
 | `started` | First, once the module is loaded, with the `api` the app speaks |
 | `timer` | A timer it set fired |
+| `hosts_changed` | After `started`, to a plugin with `user_network`: the `hosts` the user typed for it and allowed, each `host` or `host:port`, as in `network`. A change starts the plugin again, so it is told them again |
 | `server_changed` | The user signed in to a music server, to another, or out; also after `started` when signed in. Its `server` has a `kind`, `subsonic` or `plex`, and a `url` given only to a plugin allowed `$server`; it is `null` when signed out |
 | `track_started` | A track started (never a radio station): its `track`, with a `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` (0 for a file from outside the library) and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
@@ -222,15 +230,20 @@ other actions still run. Of a reply's `show_page`s for one page, `arrange_artist
 artist, `show_search`s, `open_page`s and `notify`s, only the last is carried out. The other way
 round, a plugin should leave alone an event `type` and fields it does not know: a later app may
 send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
-Text the app shows is trimmed and loses control characters and the unseen ones that change
-how text reads (direction overrides and isolates, zero-width spaces).
+Text the app shows loses the unseen characters that change how text reads (direction
+overrides and isolates, zero-width spaces, fillers drawn as nothing), each run of line breaks,
+other control characters and spaces in it becomes one space, and it is trimmed. A field's
+`value` loses control and unseen characters but keeps its spaces. Each kind of text is cut at
+a length of its own, given with the manifest's keys and the page's nodes below.
 
 ## Network
 
-A plugin reaches only the hosts its manifest's `network` lists and the user allowed, over
-`http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
-while they are signed out. The plugin is not given the sign-in: a request to the server carries
-only what the plugin puts in it. A redirect is followed only to the same scheme, host and port.
+A plugin reaches only the hosts its manifest's `network` lists and the user allowed, and those
+the user typed for it (`user_network`), over `http://` or `https://`; `$server` follows the
+server they are signed in to and reaches nothing while they are signed out (requests still
+waiting their turn when it changes are checked again). The plugin is not given the sign-in: a
+request to the server carries only what the plugin puts in it. A redirect is followed only to
+the same scheme, host and port.
 
 A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
 action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
@@ -256,13 +269,19 @@ come only with a later plugin API.
 An answer's body may be up to 8 MiB: a larger one is let go as it comes, and the request is
 answered `failed`.
 
-A host name that leads to this computer or the local network (a loopback, private, link-local
-or shared address) is not reached, and the request is answered `refused`, unless the user can
-see from the manifest that it is local: `$server`, an IP address, `localhost`, or a name
-without a dot or ending `.local`, `.lan`, `.home.arpa` or `.internal`. So a plugin that lists
-`api.example.com` cannot reach a router or another service on the user's network through it.
-The name is looked up again when the request is sent, so one pointed elsewhere in between (DNS
-rebinding) is not caught.
+A host name that leads to this computer or the local network (a loopback, private,
+link-local, site-local, shared, unspecified, broadcast or multicast address, or an IPv6
+address that stands for an IPv4 one of those: mapped, NAT64 or 6to4) is not reached, and the
+request is answered `refused`, unless the user can see from the manifest that it is local:
+`$server`, an IP address, `localhost`, or a name without a dot or ending `.local`, `.lan`,
+`.home.arpa` or `.internal`. So a plugin that lists `api.example.com` cannot reach a router or
+another service on the user's network through it by those addresses. The app knows a local
+network only by them: an IPv6 address the network was given from outside (as most home
+networks are), or its public IPv4 address, is not recognised as local, so a name that leads
+there is reached. A host the user typed for it is reached wherever it leads: the user chose
+it, and their own server is often on their own network. A name that cannot be looked up when it
+is checked is refused too. The name is looked up again when the request is sent, so one
+pointed elsewhere in between (DNS rebinding) is not caught.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, and not one on the local network by a name that does not show it, following
@@ -332,9 +351,14 @@ secret field is best shown with an empty `value`, and the app writes what is typ
 nowhere. The plugin should not log it, nor a token: its log lines go into `marquee-player.log`,
 and so into what the user pastes from Copy diagnostics.
 
-A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
-know, with an ID that is not plain, or with a button, field or switch without one is not
-shown, the plugin is told with `refused`, and the page keeps what it showed.
+Text is cut at these lengths, in characters: a section's `title` 120 and `note` 500, a `text`
+2000, a button's `label` 60, a row's `title` 200, `line` 500 and `status` 30 and its buttons'
+labels 40, a field's and a switch's `label` 120, a field's `placeholder` 120 and `value` 8192,
+a switch's `hint` 500, a notice's `title` 120 and `text` 500, a tile's `title` and `line` 200.
+A page of more than 2000 nodes or 65,536 characters of `text` nodes, nested more than 8 deep,
+with a node of a kind the app does not know, with an ID that is not plain, or with a button,
+field or switch without one is not shown, the plugin is told with `refused`, and the page
+keeps what it showed.
 
 ## Artist pages
 
@@ -361,10 +385,11 @@ page was not opened (one the plugin was not told of) is left out.
 ## Search
 
 A plugin allowed `search` is told what is searched for (`searched`) once typing has stopped
-for 600 ms, and may answer with a section of its own under the library's results: nodes, as
-on a page. Only words to look for are told, 2 to 100 characters; a search with operators
-(`year:1990s`, `is:favourite`) is a rule for the library and is not, nor one too short or long,
-and the plugin is told an empty `query` when the search becomes one of those or is cleared.
+for 600 ms, and may answer with a section of its own under the library's results, headed by
+the plugin's name: nodes, as on a page. Only words to look for are told, 2 to 100 characters;
+a search with operators (`year:1990s`, `is:favourite`) is a rule for the library and is not,
+nor one too short or long, and the plugin is told an empty `query` when the search becomes
+one of those or is cleared.
 
 ```json
 {"type": "show_search", "query": "aardvark", "children": [

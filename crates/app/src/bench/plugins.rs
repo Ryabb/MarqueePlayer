@@ -27,6 +27,9 @@
 //! - one with a page kept out of the sidebar (`sidebar = false`): no entry for it, an Open
 //!   button on its row that opens it, `open_page` in answer to a press on its other page; its
 //!   other page's entry listed in Settings > Interface > Sidebar, and left out by its switch;
+//! - one asking for hosts the user types: a field on its row; an address with a scheme refused;
+//!   a host typed and allowed kept, told, and reached (a stand-in on this machine); kept when
+//!   its plugin.toml is replaced, as an update does; removed, no longer reached;
 //! - one that names where its updates are published, against a stand-in for GitHub on
 //!   127.0.0.1: not asked about with Check for plugin updates off; asked once turned on, the
 //!   newer release offered on its row; one whose module is not signed with its key refused, the
@@ -615,6 +618,76 @@ pub fn run() {
         check(r, "a press on its other page answered with open_page: that page on screen", app.global::<Nav>().get_page() == Page::Plugin && open == "plugin:bench-account/account", open);
         snapshot(app, "plugins-07-account-page");
         app.global::<Actions>().invoke_plugin_allow("bench-account".into(), false);
+    });
+
+    // ---- hosts the user types ---------------------------------------------------------------------
+    // bench-hosts asks for `user_network`, and answers `hosts_changed` with a request to the
+    // stand-in on this machine, which only a host the user typed lets it reach.
+    let hosts_asked: Asked = Rc::default();
+    let stand_in: Rc<RefCell<String>> = Rc::default();
+    let (a, h) = (hosts_asked.clone(), stand_in.clone());
+    step!(500, move |st, app, _r| {
+        let (root, paths) = pictures();
+        *a.borrow_mut() = Some(paths);
+        let reply = format!(r#"{{"actions": [{{"type": "http", "id": "h", "method": "GET", "url": "{root}/cover.png"}}]}}"#);
+        *h.borrow_mut() = root.trim_start_matches("http://").to_string();
+        install(&st.paths.plugins(), "bench-hosts", "user_network = \"Your server's address\"", &answering(b'h', b'o', &reply));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-hosts".into(), true);
+    });
+    let (a, h) = (hosts_asked.clone(), stand_in.clone());
+    step!(1200, move |st, app, r| {
+        let p = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-hosts");
+        let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-hosts.json")).unwrap_or_default();
+        check(r, "allowed: a field on its row for a host, none typed yet, so not reached", p.as_ref().is_some_and(|p| p.host_label == "Your server's address" && p.hosts.row_count() == 0 && p.hint.contains("hosts you type")) && paths.is_empty() && told.contains(r#"\"hosts\":[]"#), format!("{paths:?} {told}"));
+        let taken = app.global::<Actions>().invoke_plugin_add_host("bench-hosts".into(), "http://192.0.2.1/rest".into());
+        let flash = app.global::<Nav>().get_flash().to_string();
+        let none = st.settings.borrow().plugins.get("bench-hosts").is_some_and(|g| g.hosts.is_empty());
+        check(r, "an address with a scheme and path: not a host, said so, and left in the field", none && flash.contains("Not a host") && !taken, flash);
+        let taken = app.global::<Actions>().invoke_plugin_add_host("bench-hosts".into(), h.borrow().as_str().into());
+        check(r, "a host: taken, so the field is cleared", taken, String::new());
+    });
+    let (a, h) = (hosts_asked.clone(), stand_in.clone());
+    step!(1500, move |st, app, r| {
+        let host = h.borrow().clone();
+        let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        let kept = st.settings.borrow().plugins.get("bench-hosts").map(|g| g.hosts.clone()).unwrap_or_default();
+        let row: Vec<String> = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-hosts").map(|p| p.hosts.iter().map(|h| h.to_string()).collect()).unwrap_or_default();
+        check(r, "a host typed and allowed: kept in settings.json, on its row, told, and reached", kept == [host.clone()] && row == [host] && paths == ["/cover.png"], format!("{kept:?} {row:?} {paths:?}"));
+        if let Some(p) = a.borrow().as_ref() {
+            p.lock().unwrap().clear();
+        }
+        // Updated: a new plugin.toml, as an update writes it.
+        let dir = st.paths.plugins().join("bench-hosts");
+        let toml = std::fs::read_to_string(dir.join("plugin.toml")).unwrap_or_default().replace("version = \"1.0\"", "version = \"1.1\"");
+        let _ = std::fs::write(dir.join("plugin.toml"), toml);
+        crate::plugins::install(st);
+    });
+    let (a, h) = (hosts_asked.clone(), stand_in.clone());
+    step!(1500, move |st, app, r| {
+        let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        let p = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-hosts");
+        check(r, "updated: the host it was allowed kept, and reached again", p.as_ref().is_some_and(|p| p.more.starts_with("1.1") && p.hosts.iter().any(|x| x == h.borrow().as_str())) && paths == ["/cover.png"], format!("{paths:?}"));
+        views::go(st, Page::Settings);
+        views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
+    });
+    step!(2600, |_st, app, _r| app.global::<Nav>().set_page_scroll(-1400.0));
+    let (a, h) = (hosts_asked.clone(), stand_in.clone());
+    step!(600, move |_st, app, _r| {
+        snapshot(app, "plugins-07-hosts");
+        if let Some(p) = a.borrow().as_ref() {
+            p.lock().unwrap().clear();
+        }
+        app.global::<Actions>().invoke_plugin_remove_host("bench-hosts".into(), h.borrow().as_str().into());
+    });
+    let a = hosts_asked.clone();
+    step!(1500, move |st, app, r| {
+        let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        let none = st.settings.borrow().plugins.get("bench-hosts").is_some_and(|g| g.hosts.is_empty());
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-hosts.json")).unwrap_or_default();
+        check(r, "removed: out of settings.json, started again without it, not reached", none && paths.is_empty() && told.contains(r#"\"hosts\":[]"#), format!("{paths:?}"));
+        app.global::<Actions>().invoke_plugin_allow("bench-hosts".into(), false);
     });
 
     // ---- an update -----------------------------------------------------------------------------

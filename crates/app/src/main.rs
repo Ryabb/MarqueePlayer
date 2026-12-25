@@ -1278,6 +1278,10 @@ fn wire(app: &AppWindow) {
     a.on_plugins_check_updates(|on| {
         state::with(|st| plugins::update::set_checking(st, on));
     });
+    a.on_plugin_add_host(|id, typed| state::with(|st| plugins::add_host(st, &id, &typed)).unwrap_or(false));
+    a.on_plugin_remove_host(|id, host| {
+        state::with(|st| plugins::remove_host(st, &id, &host));
+    });
     a.on_plugin_update(|id| {
         state::with(|st| plugins::update::update(st, &id));
     });

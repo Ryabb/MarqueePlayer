@@ -107,7 +107,7 @@ Nothing, until you use one of these:
 | **Show on Discord** (Settings > Connections) | The playing track to the Discord app on your computer, which shows it on your profile |
 | **Check for updates automatically** (Settings > About; off), and **Check now** there | Asks GitHub (api.github.com) for the latest release, at each start and once a day, with the app's name and version; nothing is downloaded |
 | **Check for plugin updates** (Settings > Connections > Plugins; off), and **Update** there | Asks GitHub (api.github.com) once a day for the latest release of each plugin you turned on that names where its updates are published, with the app's name and version; **Update** downloads that release |
-| A **plugin** (Settings > Connections > Plugins; off until you turn it on) | Requests and pictures, only to the hosts it lists, with what the plugin puts in them; one told what you play or search for, or that reads your library, may send that |
+| A **plugin** (Settings > Connections > Plugins; off until you turn it on) | Requests and pictures, only to the hosts it lists and those you type for it, with what the plugin puts in them; one told what you play or search for, or that reads your library, may send that |
 
 ## Where your data is kept
 

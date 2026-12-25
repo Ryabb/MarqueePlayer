@@ -3,7 +3,7 @@
 //! same scheme, host and port, so a request never ends up at a host the plugin was not allowed.
 //! An answer is read as it comes, and one over `MAX_ANSWER` is let go there and answered
 //! `failed`. A host name that leads to this computer or the local network is not reached
-//! (`inside`), unless the user can see it is local.
+//! (`inside`), unless the user can see it is local or typed it for the plugin in Settings.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, ToSocketAddrs};
@@ -14,7 +14,10 @@ use std::time::Instant;
 use plugin_api::{HttpRequest, HttpResult};
 use plugin_host::Done;
 
-pub struct HttpNet;
+/// A plugin's requests, by its ID.
+pub struct HttpNet {
+    pub plugin: String,
+}
 
 /// The most of an answer's body a plugin is given (as much as it may send).
 const MAX_ANSWER: usize = plugin_host::policy::MAX_BODY;
@@ -47,15 +50,16 @@ impl http_client::Sink for Answer {
 
 impl plugin_host::Net for HttpNet {
     fn request(&self, req: HttpRequest, done: Done) {
-        let sent = std::thread::Builder::new().name("mp-plugin-http".into()).spawn(move || done(send(&req)));
+        let plugin = self.plugin.clone();
+        let sent = std::thread::Builder::new().name("mp-plugin-http".into()).spawn(move || done(send(&plugin, &req)));
         if let Err(e) = sent {
             log::warn!("plugins: no thread for a request ({e})");
         }
     }
 }
 
-fn send(req: &HttpRequest) -> HttpResult {
-    if let Some(why) = inside(&req.url) {
+fn send(plugin: &str, req: &HttpRequest) -> HttpResult {
+    if let Some(why) = inside(plugin, &req.url) {
         return HttpResult::Refused { why };
     }
     let headers: Vec<String> = req.headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
@@ -88,13 +92,25 @@ pub(super) fn set_server(url: Option<&str>) {
     *SERVER.lock().unwrap_or_else(PoisonError::into_inner) = url.and_then(|u| plugin_host::policy::authority(u).ok());
 }
 
-/// Why `url` is not reached though its host was allowed (docs/writing-plugins.md, "Network"):
-/// a host name (`looked_up`) that leads to this computer or the local network (`local`). Not for
-/// the signed-in server's. The connection looks the name up again, so a name pointed elsewhere
+/// The hosts the user typed for each plugin in Settings, by its ID (`plugins::started`).
+static TYPED: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
+
+/// The hosts the user typed for the plugin `id`, as its worker starts.
+pub(super) fn set_typed(id: &str, hosts: Vec<String>) {
+    TYPED.lock().unwrap_or_else(PoisonError::into_inner).insert(id.into(), hosts);
+}
+
+/// Why `url` is not reached by the plugin `plugin` though its host was allowed
+/// (docs/writing-plugins.md, "Network"): a host name (`looked_up`) that leads to this computer
+/// or the local network (`local`). Not for the signed-in server's, nor a host the user typed for
+/// it: the user chose those. The connection looks the name up again, so a name pointed elsewhere
 /// in between is not caught.
-pub(super) fn inside(url: &str) -> Option<String> {
+pub(super) fn inside(plugin: &str, url: &str) -> Option<String> {
     let host = plugin_host::policy::authority(url).ok()?;
     if SERVER.lock().unwrap_or_else(PoisonError::into_inner).as_deref() == Some(host.as_str()) {
+        return None;
+    }
+    if TYPED.lock().unwrap_or_else(PoisonError::into_inner).get(plugin).is_some_and(|t| t.contains(&host)) {
         return None;
     }
     let (name, port) = match host.rsplit_once(':') {
@@ -187,10 +203,19 @@ mod tests {
         for plain in ["localhost", "nas", "nas.local", "music.lan", "box.home.arpa", "svc.internal", "192.0.2.10", "127.0.0.1"] {
             assert!(!looked_up(plain), "{plain}");
         }
-        assert_eq!((inside("http://127.0.0.1:4533/rest"), inside("http://localhost:4533/")), (None, None), "never looked up");
+        assert_eq!((inside("p", "http://127.0.0.1:4533/rest"), inside("p", "http://localhost:4533/")), (None, None), "never looked up");
         set_server(Some("https://music.example.com/"));
-        assert_eq!(inside("https://music.example.com/rest"), None, "the signed-in server's");
+        assert_eq!(inside("p", "https://music.example.com/rest"), None, "the signed-in server's");
         set_server(None);
+        // A name under .localhost leads to this computer where the system resolves it so (macOS,
+        // systemd-resolved); elsewhere this part is left out.
+        if ("music.localhost", 4533).to_socket_addrs().is_ok_and(|mut a| a.any(|a| local(a.ip()))) {
+            assert!(inside("typed", "http://music.localhost:4533/rest").is_some(), "a name of the manifest's");
+            set_typed("typed", vec!["music.localhost:4533".into()]);
+            assert_eq!(inside("typed", "http://music.localhost:4533/rest"), None, "one the user typed for it");
+            assert!(inside("other", "http://music.localhost:4533/rest").is_some(), "only for that plugin");
+            set_typed("typed", Vec::new());
+        }
     }
 
     #[test]

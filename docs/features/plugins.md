@@ -47,16 +47,23 @@ ask for, and its row says what:
 
 - **Reaches** a list of hosts: it may send requests to those, and show pictures from them,
   and to no others. A host that leads into your own network (your router, another computer)
-  is reached only when the list shows it is local: an address, `localhost`, or a name
-  without a dot or ending `.local`. **The server you are signed in to** means your music
-  server, whichever it is; the plugin is not given your sign-in.
+  is reached only when the list shows it is local: an address, `localhost`, a name without a
+  dot or ending `.local`, `.lan`, `.home.arpa` or `.internal`, or the server you are signed in
+  to. (Your network's public addresses, IPv6 ones included, are not known as yours: see
+  [Writing a plugin](../writing-plugins.md#network).) **The server you are signed in to** means
+  your music server, whichever it is; the plugin is not given your sign-in.
 - **Is told what you play**: each track as it starts, when it counts as a play, and when you
   pause or go on. Never a radio station.
 - **Reads your library**: it is told the albums of each artist page you open, and may arrange
   them in sections of its own (below).
 - **Is told what you search for**: what you type in Search, once you stop typing (never a
-  search with operators such as `year:`), so it can add a section of its own under your
-  library's results, such as artists you don't have yet.
+  search with operators such as `year:`), so it can add a section of its own, under its
+  name, below your library's results, such as artists you don't have yet.
+- **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
+  it: **Your server's address**, say). Type a host there, with its port if it needs one
+  (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one
+  on your own network. **Remove** takes one away. Up to 4; they are kept when the plugin is
+  updated, and the plugin starts again whenever they change.
 
 Turning a plugin on allows all it asks for. If an update asks for more, it stays off, and its
 row says so until you turn it on again.

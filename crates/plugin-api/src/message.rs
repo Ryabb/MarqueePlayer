@@ -25,6 +25,10 @@ pub enum Event {
     /// Signed in to a music server, to another, or signed out (`None`); also sent after
     /// `started` when signed in.
     ServerChanged { server: Option<ServerInfo> },
+    /// The hosts the user typed and allowed it in Settings (`host` or `host:port`), after
+    /// `started`; a change starts the plugin again. Only to a plugin whose manifest has
+    /// `user_network`.
+    HostsChanged { hosts: Vec<String> },
     /// A track started playing (an internet radio station is never told). Only with the
     /// `listening` permission, as are the three below.
     TrackStarted { track: TrackInfo },
