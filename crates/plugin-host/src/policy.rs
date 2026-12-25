@@ -11,7 +11,7 @@ const FRAMING: &[&str] = &["host", "content-length", "transfer-encoding", "conne
 
 /// `host` or `host:port` of an `http://` or `https://` URL, lower case, the scheme's own port
 /// left out: the form a manifest's `network` is compared with. No user name or password in the
-/// URL, and no IPv6 literal (api 1).
+/// URL, and no IPv6 literal.
 pub fn authority(url: &str) -> Result<String, String> {
     let (rest, default_port) = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
         (Some(r), _) => (r, 443),
@@ -27,7 +27,7 @@ pub fn authority(url: &str) -> Result<String, String> {
         None => (auth, None),
     };
     if host.is_empty() || !host.split('.').all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')) {
-        return Err("no host name (an IPv6 address is not yet supported)".into());
+        return Err("no host name (an IPv6 address is not taken)".into());
     }
     let host = host.to_ascii_lowercase();
     Ok(match port {

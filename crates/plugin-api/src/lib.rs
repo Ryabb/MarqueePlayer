@@ -1,16 +1,19 @@
 //! What a plugin and the app say to each other (docs/features/plugins.md). No runtime here.
 //!
-//! - [`Manifest`]: a plugin's `plugin.toml`, read and checked once ([`Manifest::parse`]).
+//! - [`Manifest`]: a plugin's `plugin.toml`, read and checked once ([`Manifest::parse`]); only
+//!   with the feature `manifest` (on by default), which the app needs and a plugin does not.
 //! - [`Event`]: what the app tells a plugin; [`Reply`]: its answer, a list of [`Action`]s.
 //! - [`ui::Node`]: what a plugin's pages hold.
 //!
 //! A plugin's strings are shown as given (they are not in the app's catalogs), with control and
 //! unseen format characters removed and their length capped ([`label`]).
 
+#[cfg(feature = "manifest")]
 pub mod manifest;
 pub mod message;
 pub mod ui;
 
+#[cfg(feature = "manifest")]
 pub use manifest::{Manifest, ManifestError, Network, PageDecl, Permissions};
 pub use message::{Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, Reply, ServerInfo, TrackInfo};
 

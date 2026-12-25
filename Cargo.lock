@@ -3005,6 +3005,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "marquee-plugin"
+version = "0.1.0"
+dependencies = [
+ "plugin-api",
+ "serde_json",
+]
+
+[[package]]
 name = "marquee-ui"
 version = "0.1.0"
 dependencies = [
