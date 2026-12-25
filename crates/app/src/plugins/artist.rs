@@ -1,4 +1,4 @@
-//! Artist pages a plugin arranges (docs/features/plugins.md, "Artist pages"). Each artist page
+//! Artist pages a plugin arranges (docs/writing-plugins.md, "Artist pages"). Each artist page
 //! opened is told to the running plugins allowed the library (`artist_opened`), with its
 //! albums; a plugin's `arrange_artist` puts them in sections of its own, and the albums it
 //! leaves out stay in the page's own two, Albums and Appears on, after them. A plugin can

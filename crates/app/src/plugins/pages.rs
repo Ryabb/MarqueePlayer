@@ -1,4 +1,4 @@
-//! A plugin's pages (docs/features/plugins.md, "Pages"): an entry in the sidebar for each page
+//! A plugin's pages (docs/writing-plugins.md, "Pages"): an entry in the sidebar for each page
 //! of a running plugin, after the app's own, and the page itself (Page.plugin, plugin.slint),
 //! drawn from what the plugin last showed on it. The plugin hears `page_opened` each time it is
 //! opened, `pressed` for a button pressed on it, `submitted` for Enter in a field, and `toggled`

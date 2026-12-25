@@ -1,6 +1,6 @@
-//! The app's functions (docs/features/plugins.md, "How a plugin is built"), as safe calls. The
-//! app refuses a call past one of its limits; these cut the text or refuse the key first, so a
-//! plugin hears why at once.
+//! The app's functions (docs/writing-plugins.md, "How a module talks to the app"), as safe
+//! calls. The app refuses a call past one of its limits; these cut the text or refuse the key
+//! first, so a plugin hears why at once.
 //!
 //! Built for `wasm32` they are the module's `marquee` imports. Elsewhere they are stand-ins for
 //! a plugin's own tests: the log goes to standard error, the random bytes are not secure, and

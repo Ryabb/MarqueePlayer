@@ -1,4 +1,4 @@
-//! The messages (docs/features/plugins.md, "Events and actions"). The app sends one [`Event`]
+//! The messages (docs/writing-plugins.md, "Events and actions"). The app sends one [`Event`]
 //! at a time and the plugin answers each with a [`Reply`]: JSON objects tagged by `type`.
 //! Nothing is waited for: a timer comes back later as [`Event::Timer`], a request's answer as
 //! [`Event::HttpDone`].

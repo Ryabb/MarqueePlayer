@@ -1,4 +1,4 @@
-//! What a plugin and the app say to each other (docs/features/plugins.md). No runtime here.
+//! What a plugin and the app say to each other (docs/writing-plugins.md). No runtime here.
 //!
 //! - [`Manifest`]: a plugin's `plugin.toml`, read and checked once ([`Manifest::parse`]); only
 //!   with the feature `manifest` (on by default), which the app needs and a plugin does not.

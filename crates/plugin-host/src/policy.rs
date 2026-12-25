@@ -1,4 +1,4 @@
-//! Where a plugin's requests may go (docs/features/plugins.md, "Network").
+//! Where a plugin's requests may go (docs/writing-plugins.md, "Network").
 
 use plugin_api::{HttpRequest, Permissions, valid_key};
 

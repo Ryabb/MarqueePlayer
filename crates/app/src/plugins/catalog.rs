@@ -1,5 +1,5 @@
-//! What is in the plugins folder (docs/features/plugins.md, "Installing a plugin"): one folder
-//! per plugin, named as its ID, holding `plugin.toml` and the module it names. A folder that
+//! What is in the plugins folder (docs/features/plugins.md, "Install or remove a plugin"): one
+//! folder per plugin, named as its ID, holding `plugin.toml` and the module it names. A folder that
 //! is a link, a manifest that is not a plain file or does not read, or one whose ID is not its
 //! folder's name, is left out with the reason. Nothing here runs a plugin.
 
