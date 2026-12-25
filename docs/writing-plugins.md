@@ -193,7 +193,7 @@ timer set uses no time at all until it is sent something.
 | `server_changed` | The user signed in to a music server, to another, or out; also after `started` when signed in. Its `server` has a `kind`, `subsonic` or `plex`, and a `url` given only to a plugin allowed `$server`; it is `null` when signed out |
 | `track_started` | A track started (never a radio station): its `track`, with a `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` (0 for a file from outside the library) and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
-| `paused`, `resumed` | Only with `listening` |
+| `paused`, `resumed` | Only with `listening`. A station is never told: while one plays, the queue's track is `paused` |
 | `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
 | `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled` |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |

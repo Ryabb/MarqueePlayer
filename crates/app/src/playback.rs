@@ -797,8 +797,10 @@ pub fn tick(st: &Rc<State>) {
     }
 
     if crate::radio::on_air() {
-        // A station: no position, no length, nothing counted.
+        // A station: no position, no length, nothing counted; to plugins, which are never told
+        // of a station, the queue's track is paused.
         crate::server::timeline::stop();
+        crate::plugins::playing(false);
         crate::radio::tick(st);
         let s = st.player.status();
         crate::media::update_playback(st, &s, !crate::radio::heard(), 0.0);
