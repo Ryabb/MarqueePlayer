@@ -610,11 +610,12 @@ pub fn run() {
         let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-hosts.json")).unwrap_or_default();
         check(r, "allowed: a field on its row for a host, none typed yet, so not reached", p.as_ref().is_some_and(|p| p.host_label == "Your server's address" && p.hosts.row_count() == 0 && p.hint.contains("hosts you type")) && paths.is_empty() && told.contains(r#"\"hosts\":[]"#), format!("{paths:?} {told}"));
-        app.global::<Actions>().invoke_plugin_add_host("bench-hosts".into(), "http://192.0.2.1/rest".into());
+        let taken = app.global::<Actions>().invoke_plugin_add_host("bench-hosts".into(), "http://192.0.2.1/rest".into());
         let flash = app.global::<Nav>().get_flash().to_string();
         let none = st.settings.borrow().plugins.get("bench-hosts").is_some_and(|g| g.hosts.is_empty());
-        check(r, "an address with a scheme and path: not a host, said so", none && flash.contains("Not a host"), flash);
-        app.global::<Actions>().invoke_plugin_add_host("bench-hosts".into(), h.borrow().as_str().into());
+        check(r, "an address with a scheme and path: not a host, said so, and left in the field", none && flash.contains("Not a host") && !taken, flash);
+        let taken = app.global::<Actions>().invoke_plugin_add_host("bench-hosts".into(), h.borrow().as_str().into());
+        check(r, "a host: taken, so the field is cleared", taken, String::new());
     });
     let (a, h) = (hosts_asked.clone(), stand_in.clone());
     step!(1500, move |st, app, r| {

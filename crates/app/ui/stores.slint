@@ -1401,8 +1401,9 @@ export global Actions {
     callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
     callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
     callback plugins-open-folder();
-    // A host typed for a plugin on its row and allowed, and one of them removed.
-    callback plugin-add-host(string /* id */, string /* typed */);
+    // A host typed for a plugin on its row and allowed (true when it is: the field is then
+    // cleared), and one of them removed.
+    callback plugin-add-host(string /* id */, string /* typed */) -> bool;
     callback plugin-remove-host(string /* id */, string /* host */);
     // Check for plugin updates turned on or off, and a plugin's Update clicked.
     callback plugins-check-updates(bool);

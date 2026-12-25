@@ -366,27 +366,30 @@ fn reload(st: &Rc<State>, id: &str) {
 
 /// A host typed for the plugin `id` on its row in Settings, and Allow clicked: kept with what it
 /// was allowed, and the plugin started again with it. Said so when it is not a host, or one too
-/// many.
-pub fn add_host(st: &Rc<State>, id: &str, typed: &str) {
+/// many: false then, so what was typed stays to be put right.
+pub fn add_host(st: &Rc<State>, id: &str, typed: &str) -> bool {
     let Some(host) = plugin_api::manifest::host(typed) else {
-        return crate::views::flash(st, &tr!("Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"));
+        crate::views::flash(st, &tr!("Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"));
+        return false;
     };
     let asks = PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.found.manifest.permissions.user_network.is_some()));
     {
         let mut settings = st.settings.borrow_mut();
-        let Some(g) = settings.plugins.get_mut(id).filter(|_| asks) else { return };
+        let Some(g) = settings.plugins.get_mut(id).filter(|_| asks) else { return false };
         if g.hosts.contains(&host) {
-            return;
+            return true;
         }
         if g.hosts.len() >= plugin_api::manifest::MAX_USER_HOSTS {
             drop(settings);
-            return crate::views::flash(st, &tr!("A plugin may be allowed at most {} hosts you type", plugin_api::manifest::MAX_USER_HOSTS));
+            crate::views::flash(st, &tr!("A plugin may be allowed at most {} hosts you type", plugin_api::manifest::MAX_USER_HOSTS));
+            return false;
         }
         g.hosts.push(host);
     }
     // Not which: the log goes into Copy diagnostics.
     log::info!("plugin {id}: a host the user typed allowed");
     hosts_changed(st, id);
+    true
 }
 
 /// Remove clicked by one of the hosts the user typed for the plugin `id`: no longer reached,
