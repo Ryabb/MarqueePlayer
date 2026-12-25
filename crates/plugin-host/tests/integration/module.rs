@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use plugin_host::{Fault, Instance, LOG_LINES, Storage};
+use plugin_host::{Fault, Instance, LOG_LINES, Storage, TABLE};
 
 use crate::guests::{LOG, echo, guest, wat};
 
@@ -95,6 +96,19 @@ fn memory_past_the_limit_is_not_given() {
 }
 
 #[test]
+fn tables_past_the_limit_are_not_given() {
+    let module = |table: &str, body: &str| wat(&format!(r#"(module (import "marquee" "log" (func $log (param i32 i32 i32))) (memory (export "memory") 1) (table $t {table} funcref)
+        (data (i32.const 512) "kv")
+        (func (export "mp_alloc") (param i32) (result i32) (i32.const 0)) (func (export "mp_event") (param i32 i32) (result i64) {body} (i64.const 0)))"#));
+    assert!(matches!(load(&module("100000000", "")).0, Err(Fault::Load(_))), "a table of 10^8 to start with");
+    // Growing to one past the limit gives -1, which it logs.
+    let body = format!(r#"(if (i32.eq (table.grow $t (ref.null func) (i32.const {})) (i32.const -1)) (then (call $log (i32.const 2) (i32.const 512) (i32.const 2))))"#, TABLE);
+    let (i, lines) = load(&module("1", &body));
+    i.unwrap().call(b"x").unwrap();
+    assert_eq!(texts(&lines), ["kv"]);
+}
+
+#[test]
 fn a_chatty_module_is_cut_short_in_the_log() {
     let body = r#"(local $i i32)
         (loop $l (call $log (i32.const 4) (i32.const 512) (i32.const 2))
@@ -117,6 +131,20 @@ const LOG_K: &str = r#"(local.set $r (call $get (i32.const 512) (i32.const 1)))
     (if (i64.eq (local.get $r) (i64.const -1))
         (then (call $log (i32.const 3) (i32.const 1024) (i32.const 1)))
         (else (call $log (i32.const 3) (i32.wrap_i64 (i64.shr_u (local.get $r) (i64.const 32))) (i32.wrap_i64 (local.get $r)))))"#;
+
+#[test]
+fn refused_storage_calls_share_the_logs_lines() {
+    // 500 reads of a 65-byte key, each refused.
+    let body = r#"(local $i i32)
+        (loop $l (drop (call $get (i32.const 0) (i32.const 65)))
+            (local.set $i (i32.add (local.get $i) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $i) (i32.const 500))))"#;
+    let (i, lines) = load(&guest(STORAGE, body, ""));
+    i.unwrap().call(b"x").unwrap();
+    let texts = texts(&lines);
+    assert_eq!(texts.len(), LOG_LINES as usize + 1);
+    assert!(texts.last().unwrap().contains("left out"));
+}
 
 #[test]
 fn storage_keeps_what_the_module_stores() {
@@ -154,7 +182,87 @@ fn a_refused_value_is_told_and_logged() {
 }
 
 #[test]
-fn random_bytes_come_from_the_system_and_not_too_many() {
+fn calls_past_a_limit_are_refused_and_the_module_goes_on() {
+    // A 65-byte key to set, get and remove, a 2 MiB value, and a log line far over the longest
+    // kept; then "kv", to show it went on.
+    let body = r#"(if (i32.ne (call $set (i32.const 0) (i32.const 65) (i32.const 513) (i32.const 1)) (i32.const 0))
+            (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+        (if (i32.ne (call $set (i32.const 512) (i32.const 1) (i32.const 0) (i32.const 2097152)) (i32.const 0))
+            (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+        (if (i64.eq (call $get (i32.const 0) (i32.const 65)) (i64.const -1))
+            (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+        (call $remove (i32.const 0) (i32.const 65))
+        (call $log (i32.const 3) (i32.const 0) (i32.const 100000))
+        (call $log (i32.const 3) (i32.const 512) (i32.const 2))"#;
+    let (i, lines) = load(&guest(STORAGE, body, "refused"));
+    i.unwrap().call(b"x").unwrap();
+    let key = "storage: a key over 64 bytes";
+    assert_eq!(texts(&lines), [key, "refused", "storage: a value over 1024 KiB", "refused", key, "refused", key, "kvrefused", "kv"]);
+}
+
+/// Counts what it is asked to keep.
+struct Counted(Arc<AtomicUsize>);
+
+impl Storage for Counted {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn set(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+#[test]
+fn the_apps_functions_spend_the_calls_fuel() {
+    // Storing "k" = "v" over and over: about a hundred are kept before the call is stopped.
+    let sets = Arc::new(AtomicUsize::new(0));
+    let body = "(loop $l (drop (call $set (i32.const 512) (i32.const 1) (i32.const 513) (i32.const 1))) (br $l))";
+    let mut i = Instance::load(&guest(STORAGE, body, ""), Box::new(Counted(sets.clone())), |_, _| {}).unwrap();
+    assert_eq!(i.call(b"x"), Err(Fault::TooSlow));
+    assert!((90..=100).contains(&sets.load(Ordering::Relaxed)), "{sets:?}");
+    // Asking the time over and over: 300,000 times is past the call's fuel.
+    let imports = r#"(import "marquee" "now" (func $now (result i64)))"#;
+    let body = "(local $i i32) (loop $l (drop (call $now)) (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 300000))))";
+    assert_eq!(load(&guest(imports, body, "")).0.unwrap().call(b"x"), Err(Fault::TooSlow));
+    // 64 KiB of random bytes over and over: stopped once the bytes add up to the call's fuel.
+    let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))"#;
+    let mut i = load(&guest(imports, "(loop $l (call $random (i32.const 65536) (i32.const 65536)) (br $l))", "")).0.unwrap();
+    let t = Instant::now();
+    assert_eq!(i.call(b"x"), Err(Fault::TooSlow));
+    if !cfg!(debug_assertions) {
+        assert!(t.elapsed() < Duration::from_secs(10), "stopped in {:?}", t.elapsed());
+    }
+}
+
+#[test]
+fn a_value_asked_for_from_mp_alloc_stops_the_module_not_the_app() {
+    // Once it is sent something, its mp_alloc asks for "k" too, which would place the value
+    // with mp_alloc again, and so on down, until the thread's stack ran out.
+    let module = wat(r#"(module
+        (import "marquee" "storage_get" (func $get (param i32 i32) (result i64)))
+        (memory (export "memory") 4)
+        (data (i32.const 512) "k")
+        (global $bump (mut i32) (i32.const 65536))
+        (global $on (mut i32) (i32.const 0))
+        (func (export "mp_alloc") (param $n i32) (result i32) (local $p i32)
+            (if (global.get $on) (then (drop (call $get (i32.const 512) (i32.const 1)))))
+            (local.set $p (global.get $bump))
+            (global.set $bump (i32.add (global.get $bump) (local.get $n)))
+            (local.get $p))
+        (func (export "mp_event") (param i32 i32) (result i64)
+            (global.set $on (i32.const 1))
+            (drop (call $get (i32.const 512) (i32.const 1)))
+            (i64.const 0)))"#);
+    let values = Values::default();
+    values.0.lock().unwrap().insert("k".into(), "v".into());
+    let mut i = Instance::load(&module, Box::new(values), |_, _| {}).unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("mp_alloc")));
+}
+
+#[test]
+fn random_bytes_come_from_the_system_as_many_as_asked() {
     // Fills 16 bytes and logs whether any is not zero.
     let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))
         (import "marquee" "log" (func $log (param i32 i32 i32)))"#;
@@ -164,6 +272,8 @@ fn random_bytes_come_from_the_system_and_not_too_many() {
     let (i, lines) = load(&guest(imports, body, ""));
     i.unwrap().call(b"x").unwrap();
     assert_eq!(texts(&lines), ["kv"]);
-    let mut i = load(&guest(imports, "(call $random (i32.const 2048) (i32.const 5000))", "")).0.unwrap();
-    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("random")));
+    load(&guest(imports, "(call $random (i32.const 2048) (i32.const 50000))", "")).0.unwrap().call(b"x").unwrap();
+    // Only a buffer past the end of its memory (4 pages) stops it.
+    let mut i = load(&guest(imports, "(call $random (i32.const 260000) (i32.const 5000))", "")).0.unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("outside its memory")));
 }

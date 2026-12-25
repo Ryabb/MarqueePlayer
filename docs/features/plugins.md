@@ -84,16 +84,18 @@ It may import these from module `marquee`, and nothing else:
 
 | Function | What |
 | --- | --- |
-| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace); at most 120 a minute |
+| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute |
 | `now() -> i64` | Milliseconds since 1970 |
-| `random(ptr: i32, len: i32)` | Up to 4096 bytes from the system's secure random source |
-| `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none |
-| `storage_set(kp: i32, kl: i32, vp: i32, vl: i32) -> i32` | Keep a value of up to 1 MiB under a key of up to 64 bytes; 0 when kept |
+| `random(ptr: i32, len: i32)` | Fills the buffer from the system's secure random source |
+| `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none, or the key is not one |
+| `storage_set(kp: i32, kl: i32, vp: i32, vl: i32) -> i32` | Keep a value (UTF-8, up to 1 MiB) under a key (1 to 64 of `a-z 0-9 - _ . :`); 0 when kept, 1 when refused |
 | `storage_remove(ptr: i32, len: i32)` | Forget a key |
 
-Each call may use a fixed amount of work, about a second and a half on a fast machine; an
-ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with an error,
-is not called again. Its memory is capped at 64 MiB.
+A call past one of these limits is refused, and the log says why: a key or value that is not
+kept is answered 1 (or -1), and a long line is cut. Only a pointer outside the module's own
+memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
+machine; an ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with
+an error, is not called again. Its memory is capped at 64 MiB.
 
 ## Events and actions
 
@@ -239,8 +241,8 @@ marquee_plugin::export!(Hello);
 - Events and actions are `plugin_api`'s types; `marquee_plugin::ui` has short ways to make a
   page's nodes (`section`, `text`, `button`).
 - `log` (and `error`, `warn`, `info`, `debug`), `now`, `random` and `storage::{get, set,
-  remove}` call the app's functions. They keep within its limits, so a long line is cut and a
-  key that is not plain is refused rather than stopping the module.
+  remove}` call the app's functions. `storage::set` answers `Err(Refused)` for what the app
+  would not keep, checked before it is sent.
 - A panic is logged as an error, and the module then stops. An event of a later app than the
   plugin was built for comes to it as `Event::Unknown`, so a `match` needs a `_` arm.
 - Built for anything but `wasm32`, the app's functions are stand-ins (standard error, the
