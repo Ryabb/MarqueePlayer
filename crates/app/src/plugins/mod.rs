@@ -94,7 +94,18 @@ thread_local! {
 
 /// At start: the plugins folder read, and the plugins the user allowed started.
 pub fn install(st: &Rc<State>) {
-    let (found, skipped) = catalog::scan(&st.paths.plugins());
+    let dir = st.paths.plugins();
+    let (found, skipped) = catalog::scan(&dir);
+    // A folder gone takes what it was allowed with it: another plugin put there later under its
+    // ID is not allowed for it. Not when the folder cannot be read at all.
+    if std::fs::read_dir(&dir).map_or_else(|e| e.kind() == std::io::ErrorKind::NotFound, |_| true) {
+        let gone: Vec<String> = st.settings.borrow().plugins.keys().filter(|id| !found.iter().any(|f| f.manifest.id == **id) && !skipped.iter().any(|(n, _)| n == *id)).cloned().collect();
+        if !gone.is_empty() {
+            log::info!("plugins: no longer in the plugins folder, so no longer allowed: {}", gone.join(", "));
+            st.settings.borrow_mut().plugins.retain(|id, _| !gone.contains(id));
+            st.save_settings_soon();
+        }
+    }
     for (folder, why) in skipped {
         log::warn!("plugins: {folder} left out: {why}");
     }

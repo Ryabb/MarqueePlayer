@@ -18,7 +18,8 @@ its switch on, and turning it off stops it at once. You can also search Settings
 4. Read what it asks for, then turn its switch on.
 
 To update a plugin, replace the files in its folder and start the app again. To uninstall it,
-turn it off and delete its folder. What it stored stays in `plugin-data/<id>.json` in the data
+turn it off and delete its folder; a plugin whose folder is gone is no longer allowed once the
+app starts again, so one put there later under its ID starts turned off. What it stored stays in `plugin-data/<id>.json` in the data
 folder ([where](../architecture.md#files)) until you delete that too.
 
 ### Folder locations

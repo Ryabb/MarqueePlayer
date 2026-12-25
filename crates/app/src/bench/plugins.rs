@@ -4,7 +4,8 @@
 //! another's pictures come from a stand-in on a loopback port.
 //! `bench-plugins.txt` and `plugins-*.png`:
 //!
-//! - the list: each plugin with what it asks for, none allowed, nothing running; Find a setting;
+//! - the list: each plugin with what it asks for, none allowed, nothing running, one allowed
+//!   whose folder is gone forgotten; Find a setting;
 //! - one allowed: settings.json keeps what it was allowed; it starts, shows its notice, keeps a
 //!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed,
 //!   Enter in its field, its switch turned, shown again as a busy notice; told what plays,
@@ -216,9 +217,12 @@ pub fn run() {
         install(&dir, "bench-hello", HELLO, &module());
         install(&dir, "bench-broken", "", b"\0asm not a module");
         st.settings.borrow_mut().plugins.clear();
+        // Allowed once, its folder since deleted.
+        st.settings.borrow_mut().plugins.insert("bench-gone".into(), crate::plugins::Grant { listening: true, ..Default::default() });
         crate::plugins::install(st);
         let list = rows(app);
         line(r, format!("[start] {list:?}"));
+        check(r, "one allowed whose folder is gone is no longer allowed", !st.settings.borrow().plugins.contains_key("bench-gone"), String::new());
         check(r, "both listed, by ID, none allowed", list.iter().map(|r| (r.0.as_str(), r.1)).eq([("bench-broken", false), ("bench-hello", false)]), String::new());
         let more = row(app, "bench-hello").map(|r| r.2).unwrap_or_default();
         check(r, "what it asks for is shown: the host and listening", more.contains("api.example.test") && more.contains("what you play"), more);
