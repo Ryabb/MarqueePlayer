@@ -22,7 +22,8 @@ pub const MAX_DEPTH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
-    /// The plugin's name for it, which a press reports ([`Event::Pressed`](crate::Event)).
+    /// The plugin's name for it, which a press reports ([`Event::Pressed`](crate::Event)), and
+    /// a field's Enter or a switch's turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[serde(flatten)]
@@ -64,7 +65,31 @@ pub enum Body {
         #[serde(default)]
         buttons: Vec<RowButton>,
     },
+    /// A one-line text box, its `label` over it and a `placeholder` in it while it is empty.
+    /// Enter reports what it holds ([`Event::Submitted`](crate::Event)), by its `id`. It shows
+    /// `value` each time the page is drawn, in place of what was typed.
+    Field {
+        #[serde(default)]
+        label: String,
+        #[serde(default)]
+        value: String,
+        #[serde(default)]
+        placeholder: String,
+    },
+    /// A setting: its `label`, a quieter `hint` under it, and a switch at its right. A turn
+    /// reports where it is now ([`Event::Toggled`](crate::Event)), by its `id`. Switches one
+    /// after another stand together, as in Settings.
+    Switch {
+        label: String,
+        #[serde(default)]
+        hint: String,
+        #[serde(default)]
+        on: bool,
+    },
 }
+
+/// The most a field holds, in characters: its `value`, and what `submitted` reports.
+pub const MAX_VALUE: usize = 1000;
 
 /// A row's button: a press reports its `id`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -88,7 +113,7 @@ pub enum Tone {
 }
 
 /// A tree as the app may draw it: at most [`MAX_NODES`] nodes and [`MAX_DEPTH`] deep, IDs that
-/// are keys, a button with an ID; its text as [`label`] has it.
+/// are keys, a button, field or switch with an ID; its text as [`label`] has it.
 pub fn prepare(nodes: &mut [Node]) -> Result<(), String> {
     let mut count = 0;
     walk(nodes, 1, &mut count)
@@ -134,6 +159,21 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
                     }
                     b.label = label(&b.label, 40);
                 }
+            }
+            Body::Field { label: l, value, placeholder } => {
+                if node.id.is_none() {
+                    return Err("a field without an id".into());
+                }
+                *l = label(l, 120);
+                *value = value.chars().filter(|c| !c.is_control()).take(MAX_VALUE).collect();
+                *placeholder = label(placeholder, 120);
+            }
+            Body::Switch { label: l, hint, .. } => {
+                if node.id.is_none() {
+                    return Err("a switch without an id".into());
+                }
+                *l = label(l, 120);
+                *hint = label(hint, 500);
             }
         }
     }
@@ -186,6 +226,18 @@ mod tests {
         prepare(&mut tree).unwrap();
         let Body::Row { status, buttons, tone, .. } = &tree[0].body else { panic!() };
         assert_eq!((status.as_str(), *tone, buttons[1].id.as_str()), ("Requested", Tone::Attention, "decline:7"));
+    }
+
+    #[test]
+    fn a_field_and_a_switch_need_an_id_and_keep_their_text_short() {
+        let mut tree = nodes(&format!(r#"[{{"id": "find", "kind": "field", "label": "Look for", "value": " {}\u0007", "placeholder": "An artist"}},
+            {{"id": "new-only", "kind": "switch", "label": "Only new", "hint": "Leave out what you have", "on": true}}]"#, "x".repeat(MAX_VALUE)));
+        prepare(&mut tree).unwrap();
+        let Body::Field { label, value, placeholder } = &tree[0].body else { panic!() };
+        assert_eq!((label.as_str(), value.chars().count(), value.starts_with(" x"), placeholder.as_str()), ("Look for", MAX_VALUE, true, "An artist"));
+        assert_eq!(tree[1].body, Body::Switch { label: "Only new".into(), hint: "Leave out what you have".into(), on: true });
+        assert!(prepare(&mut nodes(r#"[{"kind": "field"}]"#)).unwrap_err().contains("field"));
+        assert!(prepare(&mut nodes(r#"[{"kind": "switch", "label": "x"}]"#)).unwrap_err().contains("switch"));
     }
 
     #[test]

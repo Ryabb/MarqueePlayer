@@ -34,6 +34,11 @@ pub enum Event {
     PageOpened { page: String },
     /// A button of a page was pressed.
     Pressed { page: String, id: String },
+    /// Enter was pressed in a field of a page: what it held, at most
+    /// [`MAX_VALUE`](crate::ui::MAX_VALUE) characters.
+    Submitted { page: String, id: String, value: String },
+    /// A switch of a page was turned, to `on`.
+    Toggled { page: String, id: String, on: bool },
 }
 
 impl Event {
@@ -176,6 +181,8 @@ mod tests {
     fn events_are_tagged_by_type() {
         assert_eq!(serde_json::to_string(&Event::Started { api: 1 }).unwrap(), r#"{"type":"started","api":1}"#);
         assert_eq!(serde_json::to_string(&Event::Stopping).unwrap(), r#"{"type":"stopping"}"#);
+        let toggled = Event::Toggled { page: "picks".into(), id: "new-only".into(), on: true };
+        assert_eq!(serde_json::to_string(&toggled).unwrap(), r#"{"type":"toggled","page":"picks","id":"new-only","on":true}"#);
     }
 
     #[test]

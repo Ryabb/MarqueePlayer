@@ -5,7 +5,7 @@
 import { Theme } from "../theme.slint";
 import { Nav, Actions, Plugins } from "../stores.slint";
 import { AutoFlickable } from "../autoscroll.slint";
-import { TextButton } from "../widgets.slint";
+import { TextButton, LineField, SwitchRow } from "../widgets.slint";
 
 // A row's status.
 component StatusPill inherits Rectangle {
@@ -35,7 +35,8 @@ export component PluginPage inherits Rectangle {
                 Text { text: @tr("Nothing to show yet."); font-size: Theme.font-body; color: Theme.text-dim; }
             }
             for b in Plugins.blocks: VerticalLayout {
-                // A section stands apart from what came before it; a row of a list joins it.
+                // A section stands apart from what came before it; a row of a list joins it, and a
+                // switch the switch before it.
                 padding-top: b.kind == 0 ? 26px : b.joined ? 0px : 12px;
                 spacing: 3px;
                 if b.kind == 0: Text {
@@ -83,6 +84,35 @@ export component PluginPage inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                         text: btn.label;
                         clicked => { Actions.plugin-pressed(btn.id); }
+                    }
+                }
+                // What it holds is the plugin's `value` each time the page is drawn.
+                if b.kind == 4: VerticalLayout {
+                    spacing: 6px;
+                    if b.text != "": Text { text: b.text; font-size: Theme.font-body; font-weight: 600; color: Theme.text; wrap: word-wrap; accessible-role: none; }
+                    HorizontalLayout {
+                        alignment: start;
+                        LineField {
+                            preferred-width: 420px;
+                            text: b.value;
+                            placeholder: b.note;
+                            label: b.text;
+                            accepted(text) => { Actions.plugin-submitted(b.id, text); }
+                        }
+                    }
+                }
+                // A setting's row, as in Settings: its words in line with the page's, its hover
+                // reaching into the margin.
+                if b.kind == 5: Rectangle {
+                    height: sw.height;
+                    sw := SwitchRow {
+                        x: -20px;
+                        width: parent.width + 40px;
+                        label: b.text;
+                        hint: b.note;
+                        checked: b.on;
+                        divider: b.joined;
+                        toggled => { Actions.plugin-toggled(b.id, !b.on); }
                     }
                 }
             }

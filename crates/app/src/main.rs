@@ -1280,6 +1280,10 @@ fn wire(app: &AppWindow) {
         state::with(|st| plugins::pages::open(st, &entry));
     });
     a.on_plugin_pressed(|id| plugins::pages::pressed(&id));
+    a.on_plugin_submitted(|id, value| plugins::pages::submitted(&id, &value));
+    a.on_plugin_toggled(|id, on| {
+        state::with(|st| plugins::pages::toggled(st, &id, on));
+    });
     a.on_discord_set(|enabled, id| {
         state::with(|st| connections::presence::set(st, enabled, &id));
     });
