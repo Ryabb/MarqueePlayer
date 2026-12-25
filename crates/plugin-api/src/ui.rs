@@ -128,8 +128,9 @@ pub struct Tile {
     pub round: bool,
 }
 
-/// The most a field holds, in characters: its `value`, and what `submitted` reports.
-pub const MAX_VALUE: usize = 1000;
+/// The most a field holds, in characters: its `value`, and what `submitted` reports. Room for an
+/// address pasted from a browser, which for a sign-in can run to a few thousand.
+pub const MAX_VALUE: usize = 8192;
 
 /// A row's or a notice's button: a press reports its `id`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
