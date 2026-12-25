@@ -5480,6 +5480,14 @@ msgstr "테마 폴더 열기"
 msgid "Open plugins folder"
 msgstr "플러그인 폴더 열기"
 
+#: crates/app/src/sidebar.rs
+msgid "LIBRARY"
+msgstr "라이브러리"
+
+#: crates/app/src/sidebar.rs
+msgid "LISTEN"
+msgstr "듣기"
+
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "연결 안 됨"
@@ -6460,12 +6468,12 @@ msgid "Always shown."
 msgstr "항상 표시."
 
 #: crates/app/ui/chrome.slint
-msgid "Only this page lists them."
-msgstr "이 페이지에서만 목록을 보여 줍니다."
-
-#: crates/app/ui/chrome.slint
 msgid "Left out, its key still opens it."
 msgstr "숨김. 키로는 여전히 열 수 있습니다."
+
+#: crates/app/ui/chrome.slint
+msgid "Only this page lists them."
+msgstr "이 페이지에서만 목록을 보여 줍니다."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."

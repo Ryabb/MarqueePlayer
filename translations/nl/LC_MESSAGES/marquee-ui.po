@@ -5525,6 +5525,14 @@ msgstr "Themamap openen"
 msgid "Open plugins folder"
 msgstr "Pluginmap openen"
 
+#: crates/app/src/sidebar.rs
+msgid "LIBRARY"
+msgstr "BIBLIOTHEEK"
+
+#: crates/app/src/sidebar.rs
+msgid "LISTEN"
+msgstr "LUISTEREN"
+
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "niet verbonden"
@@ -6517,12 +6525,12 @@ msgid "Always shown."
 msgstr "Altijd getoond."
 
 #: crates/app/ui/chrome.slint
-msgid "Only this page lists them."
-msgstr "Alleen deze pagina toont ze."
-
-#: crates/app/ui/chrome.slint
 msgid "Left out, its key still opens it."
 msgstr "Weggelaten, de sneltoets opent hem nog."
+
+#: crates/app/ui/chrome.slint
+msgid "Only this page lists them."
+msgstr "Alleen deze pagina toont ze."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."

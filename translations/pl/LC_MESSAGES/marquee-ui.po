@@ -5570,6 +5570,14 @@ msgstr "Otwórz folder motywów"
 msgid "Open plugins folder"
 msgstr "Otwórz folder wtyczek"
 
+#: crates/app/src/sidebar.rs
+msgid "LIBRARY"
+msgstr "BIBLIOTEKA"
+
+#: crates/app/src/sidebar.rs
+msgid "LISTEN"
+msgstr "SŁUCHAJ"
+
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "niepołączone"
@@ -6574,12 +6582,12 @@ msgid "Always shown."
 msgstr "Zawsze widoczne."
 
 #: crates/app/ui/chrome.slint
-msgid "Only this page lists them."
-msgstr "Tylko ta strona je wyświetla."
-
-#: crates/app/ui/chrome.slint
 msgid "Left out, its key still opens it."
 msgstr "Pominięte, jego klawisz nadal je otwiera."
+
+#: crates/app/ui/chrome.slint
+msgid "Only this page lists them."
+msgstr "Tylko ta strona je wyświetla."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."

@@ -5480,6 +5480,14 @@ msgstr "開啟主題資料夾"
 msgid "Open plugins folder"
 msgstr "開啟外掛程式資料夾"
 
+#: crates/app/src/sidebar.rs
+msgid "LIBRARY"
+msgstr "音樂庫"
+
+#: crates/app/src/sidebar.rs
+msgid "LISTEN"
+msgstr "收聽"
+
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "未連線"
@@ -6460,12 +6468,12 @@ msgid "Always shown."
 msgstr "一律顯示。"
 
 #: crates/app/ui/chrome.slint
-msgid "Only this page lists them."
-msgstr "只有此頁面會列出。"
-
-#: crates/app/ui/chrome.slint
 msgid "Left out, its key still opens it."
 msgstr "已隱藏，快速鍵仍可開啟。"
+
+#: crates/app/ui/chrome.slint
+msgid "Only this page lists them."
+msgstr "只有此頁面會列出。"
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."

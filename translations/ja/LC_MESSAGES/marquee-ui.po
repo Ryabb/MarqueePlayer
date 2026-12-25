@@ -5480,6 +5480,14 @@ msgstr "テーマフォルダを開く"
 msgid "Open plugins folder"
 msgstr "プラグインフォルダを開く"
 
+#: crates/app/src/sidebar.rs
+msgid "LIBRARY"
+msgstr "ライブラリ"
+
+#: crates/app/src/sidebar.rs
+msgid "LISTEN"
+msgstr "聴く"
+
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "未接続"
@@ -6460,12 +6468,12 @@ msgid "Always shown."
 msgstr "常に表示。"
 
 #: crates/app/ui/chrome.slint
-msgid "Only this page lists them."
-msgstr "このページにだけ一覧表示されます。"
-
-#: crates/app/ui/chrome.slint
 msgid "Left out, its key still opens it."
 msgstr "非表示。キーでは開けます。"
+
+#: crates/app/ui/chrome.slint
+msgid "Only this page lists them."
+msgstr "このページにだけ一覧表示されます。"
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."

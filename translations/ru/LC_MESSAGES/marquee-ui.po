@@ -5570,6 +5570,14 @@ msgstr "Открыть папку тем"
 msgid "Open plugins folder"
 msgstr "Открыть папку плагинов"
 
+#: crates/app/src/sidebar.rs
+msgid "LIBRARY"
+msgstr "МЕДИАТЕКА"
+
+#: crates/app/src/sidebar.rs
+msgid "LISTEN"
+msgstr "СЛУШАТЬ"
+
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "не подключено"
@@ -6574,12 +6582,12 @@ msgid "Always shown."
 msgstr "Всегда показан."
 
 #: crates/app/ui/chrome.slint
-msgid "Only this page lists them."
-msgstr "Их показывает только эта страница."
-
-#: crates/app/ui/chrome.slint
 msgid "Left out, its key still opens it."
 msgstr "Скрыт, его клавиша всё ещё открывает его."
+
+#: crates/app/ui/chrome.slint
+msgid "Only this page lists them."
+msgstr "Их показывает только эта страница."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."
