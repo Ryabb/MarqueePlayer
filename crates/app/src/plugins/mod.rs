@@ -261,6 +261,9 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
                 if m.permissions.user_network.is_some() {
                     w.send(Event::HostsChanged { hosts: typed });
                 }
+                // What it would have been told had it run already (its worker leaves out what
+                // it is not allowed).
+                search::told().into_iter().chain(artist::on_screen(st)).for_each(|e| w.send(e));
                 e.worker = Some(w);
                 e.problem = None;
             }

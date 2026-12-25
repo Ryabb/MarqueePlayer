@@ -37,6 +37,11 @@ fn told_as(query: &str, operators: bool) -> String {
     if operators || !(2..=MAX_QUERY).contains(&n) { String::new() } else { q.to_string() }
 }
 
+/// What was last told, as a plugin that starts after it is told it.
+pub(super) fn told() -> Option<Event> {
+    TOLD.with(|t| t.borrow().clone()).filter(|q| !q.is_empty()).map(|query| Event::Searched { query })
+}
+
 /// Search's results for `query` were shown (`views::show_search`). The plugins' sections, for
 /// what was searched before, go at once; the plugins are told once typing stops.
 pub fn searched(st: &Rc<State>, query: &str, operators: bool) {
