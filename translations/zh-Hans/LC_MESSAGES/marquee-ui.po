@@ -4123,6 +4123,10 @@ msgid "Reads your library."
 msgstr "读取你的音乐库。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what you search for."
+msgstr "会得知你在搜索什么。"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
 msgstr "不再要求其他权限。"
 
