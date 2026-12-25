@@ -327,6 +327,7 @@ fn forget(st: &Rc<State>, id: &str) {
     artist::forget(st, id);
     images::forget(id);
     search::forget(st, id);
+    net::set_typed(id, Vec::new());
 }
 
 /// The plugin `id`, changed in its folder (updated): read again, what it showed forgotten, and

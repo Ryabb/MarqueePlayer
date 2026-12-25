@@ -6,12 +6,13 @@
 //! session, in memory only, the last `MAX_KEPT` of them. One that cannot be had is not asked
 //! for again this session: its tile keeps its placeholder. A plugin's pictures wait their turn
 //! (`MAX_ASKED` of its own at a time, `QUEUE` of all plugins'): one not asked for yet is asked
-//! for when another of its plugin's comes in. A plugin turned off is forgotten, and what comes
-//! for it after is let go.
+//! for when another of its plugin's comes in. A plugin turned off is forgotten: what it asked
+//! for that is still waiting is not fetched (`GONE`), and what comes for it after is let go.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
+use std::sync::{Mutex, PoisonError};
 
 use crossbeam_channel::{Sender, bounded};
 
@@ -45,6 +46,9 @@ thread_local! {
     static WORKER: RefCell<Option<Sender<Key>>> = const { RefCell::new(None) };
 }
 
+/// Plugins forgotten since they last asked for a picture: the workers fetch none of theirs.
+static GONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// The picture at `url` for a tile of `plugin`'s, if it has come; otherwise `None` (the
 /// placeholder), and it is asked for, once a session, when the plugin may reach its host:
 /// `pages::pictures_came` is called when it has come. Never blocks.
@@ -64,6 +68,7 @@ pub fn get(plugin: &str, url: &str) -> Option<slint::Image> {
         !a.contains(&key) && a.iter().filter(|(p, _)| p == plugin).count() < MAX_ASKED && a.insert(key.clone())
     });
     if ask {
+        GONE.lock().unwrap_or_else(PoisonError::into_inner).retain(|p| p != plugin);
         let tx = WORKER.with(|w| w.borrow_mut().get_or_insert_with(spawn_workers).clone());
         if tx.try_send(key.clone()).is_err() {
             ASKED.with(|a| a.borrow_mut().remove(&key));
@@ -77,6 +82,7 @@ pub fn forget(plugin: &str) {
     LOADED.with(|l| l.borrow_mut().retain(|(p, _), _| p != plugin));
     ORDER.with(|o| o.borrow_mut().retain(|(p, _)| p != plugin));
     ASKED.with(|a| a.borrow_mut().retain(|(p, _)| p != plugin));
+    GONE.lock().unwrap_or_else(PoisonError::into_inner).push(plugin.into());
 }
 
 fn spawn_workers() -> Sender<Key> {
@@ -86,7 +92,8 @@ fn spawn_workers() -> Sender<Key> {
         let _ = std::thread::Builder::new().name("mp-plugin-images".into()).spawn(move || {
             // Ends when the app's side is gone.
             while let Ok(key) = rx.recv() {
-                let pixels = if super::net::inside(&key.0, &key.1).is_some() { None } else { crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b)) };
+                let gone = GONE.lock().unwrap_or_else(PoisonError::into_inner).contains(&key.0);
+                let pixels = if gone || super::net::inside(&key.0, &key.1).is_some() { None } else { crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b)) };
                 crate::state::post(move |st| settled(st, key, pixels));
             }
         });
