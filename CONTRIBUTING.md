@@ -113,6 +113,8 @@ modes, the fixtures and every environment variable are in [docs/testing.md](docs
   asks radio-browser.info when opened; Plex (plex.tv and the server), the Navidrome server, Last.fm,
   ListenBrainz and LRCLIB (off by default; the Lyrics tab offers it once, and sends nothing before
   a yes) are reached only once the user has connected or turned them on; Discord is a local pipe.
+  A plugin reaches only the hosts its `plugin.toml` lists, and only once the user has turned it
+  on ([docs/features/plugins.md](docs/features/plugins.md)).
   GitHub is asked for the latest release (and nothing else) when the user clicks Check now, and
   at each start and once a day with Check for updates automatically on (off by default);
   nothing is downloaded. The API overrides (`MP_LASTFM_API`, `MP_LISTENBRAINZ_API`,
