@@ -111,12 +111,17 @@ pub struct AlbumGroup {
 
 /// An artist page has at most this many sections.
 pub const MAX_GROUPS: usize = 16;
+/// Its sections name at most this many albums, all together.
+pub const MAX_ARRANGED: usize = 2000;
 
-/// Sections as the app may draw them: at most [`MAX_GROUPS`], each titled; their titles as
-/// [`label`](crate::label) has them.
+/// Sections as the app may draw them: at most [`MAX_GROUPS`], naming at most [`MAX_ARRANGED`]
+/// albums, each titled; their titles as [`label`](crate::label) has them.
 pub fn prepare_groups(groups: &mut [AlbumGroup]) -> Result<(), String> {
     if groups.len() > MAX_GROUPS {
         return Err(format!("more than {MAX_GROUPS} sections"));
+    }
+    if groups.iter().map(|g| g.albums.len()).sum::<usize>() > MAX_ARRANGED {
+        return Err(format!("more than {MAX_ARRANGED} albums"));
     }
     for g in groups {
         g.title = crate::label(&g.title, 60);
@@ -313,6 +318,8 @@ mod tests {
         assert_eq!(sections[0], AlbumGroup { title: "Singles".into(), albums: vec![4, 9] });
         assert!(prepare_groups(&mut [AlbumGroup { title: " ".into(), albums: vec![] }]).is_err());
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![] }; MAX_GROUPS + 1]).is_err());
+        assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2] }; 2]).is_ok());
+        assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2 + 1] }; 2]).is_err());
     }
 
     #[test]

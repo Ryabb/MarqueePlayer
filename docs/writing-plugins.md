@@ -274,7 +274,7 @@ shown, the plugin is told with `refused`, and the page keeps what it showed.
 
 A plugin allowed `library` is told each artist page the user opens (`artist_opened`), with its
 albums, and may arrange them in sections of its own: up to 16, each with a `title` and the
-`id`s of its albums, in order.
+`id`s of its albums, in order, naming up to 2000 albums in all.
 
 ```json
 {"type": "arrange_artist", "artist": "n:atomic tides", "sections": [
