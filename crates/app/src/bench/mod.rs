@@ -12,7 +12,9 @@
 //! - `MP_BENCH=sidebar`: slide the sidebar in and out 10 times; report frame times
 //!   during the slides, and compare snapshots with it open and closed to check that
 //!   the content does not reflow. First, the playlists and the stations under the entries left
-//!   out and back (`sidebar-no-*` snapshots).
+//!   out and back (`sidebar-no-*` snapshots); its groups, one folded and kept, and unfolded
+//!   from the keyboard; a short window (1024 x 600), where what does not fit scrolls, Tab
+//!   scrolls to STATIONS and Space folds it (`sidebar-folded`, `sidebar-short*`).
 //! - `MP_BENCH=tour`: visit each page and save a snapshot of it.
 //! - `MP_BENCH=skip`: play an album whose second track cannot be played (the first
 //!   album of 4 or more tracks), from its first track and then from the bad one, and
@@ -551,6 +553,50 @@ fn grid(frames: Rc<RefCell<Frames>>, scroller: Rc<Timer>) {
     run_steps(steps);
 }
 
+fn sidebar_verdict(ok: bool, what: &str) {
+    log::info!("sidebar bench: [{}] {what}", if ok { "ok" } else { "FAIL" });
+    if !ok {
+        count_fail();
+    }
+}
+
+/// The group `id` of the sidebar: whether it is folded, and its entries shown.
+fn sidebar_group(app: &AppWindow, id: &str) -> Option<(bool, usize)> {
+    app.global::<crate::SidebarEntries>().get_groups().iter().find(|g| g.id == id).map(|g| (g.folded, g.entries.row_count()))
+}
+
+/// The sidebar's groups as the settings have them by default: Home, Search and Now playing
+/// without a heading, LIBRARY, LISTEN; Settings at the foot.
+fn sidebar_groups(st: &Rc<State>, app: &AppWindow) {
+    let g = app.global::<crate::SidebarEntries>();
+    let groups: Vec<(String, String, Vec<String>)> = g.get_groups().iter().map(|g| (g.id.to_string(), g.title.to_string(), g.entries.iter().map(|e| e.id.to_string()).collect())).collect();
+    let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let want = [
+        ("top".to_string(), String::new(), s(&["home", "search", "now_playing"])),
+        ("library".into(), "LIBRARY".into(), s(&["albums", "artists", "genres", "playlists"])),
+        ("listen".into(), "LISTEN".into(), s(&["radio", "listening"])),
+    ];
+    let foot: Vec<String> = g.get_foot().iter().map(|e| e.id.to_string()).collect();
+    sidebar_verdict(groups == want && foot == ["settings"] && st.settings.borrow().sidebar_folded.is_empty(), &format!("the groups: {groups:?}, at the foot {foot:?}"));
+}
+
+/// From the window's keys, Tab, then Space, until `done` (a heading folded or unfolded), at
+/// most `n` times: how many. What Space did elsewhere (playing, pinning) is put back.
+fn space_until(app: &AppWindow, done: impl Fn() -> bool, n: usize) -> Option<usize> {
+    let (playing, pinned) = (app.global::<crate::Player>().get_playing(), app.global::<Nav>().get_sidebar_pinned());
+    app.invoke_focus_shortcuts();
+    let found = (1..=n).find(|_| {
+        tabs(app, 1);
+        type_text(app, " ");
+        done()
+    });
+    app.global::<Nav>().set_sidebar_pinned(pinned);
+    if app.global::<crate::Player>().get_playing() != playing {
+        crate::state::with(crate::playback::toggle_play);
+    }
+    found
+}
+
 fn sidebar(frames: Rc<RefCell<Frames>>, keepalive: Rc<Timer>) {
     let mut steps: Vec<Step> = vec![(1500, Box::new(|st, _| views::go(st, Page::Home)))];
     let shots: Rc<RefCell<Vec<image::RgbaImage>>> = Rc::default();
@@ -601,6 +647,49 @@ fn sidebar(frames: Rc<RefCell<Frames>>, keepalive: Rc<Timer>) {
             count_fail();
         }
         let _ = snapshot(app, "sidebar-lists-back");
+        sidebar_groups(st, app);
+        app.global::<crate::Actions>().invoke_sidebar_fold("library".into());
+    })));
+    // A heading folds its group, kept in settings.json; Space on it from the keyboard (Tab to
+    // it) unfolds it.
+    let size: Rc<std::cell::Cell<Option<slint::PhysicalSize>>> = Rc::default();
+    let was = size.clone();
+    steps.push((600, Box::new(move |st, app| {
+        let library = sidebar_group(app, "library");
+        let ok = library == Some((true, 0)) && st.settings.borrow().sidebar_folded == ["library"];
+        sidebar_verdict(ok, &format!("LIBRARY folded: its entries gone, kept in settings.json: {library:?} {:?}", st.settings.borrow().sidebar_folded));
+        let _ = snapshot(app, "sidebar-folded");
+        // A page with few stops of its own before the sidebar's.
+        views::go(st, Page::NowPlaying);
+        let tabs = space_until(app, || st.settings.borrow().sidebar_folded.is_empty(), 150);
+        let library = sidebar_group(app, "library");
+        sidebar_verdict(library == Some((false, 4)) && tabs.is_some(), &format!("Tab to its heading, Space: unfolded ({tabs:?} tabs): {library:?}"));
+        // A short window: what does not fit scrolls, Settings stays at the foot.
+        was.set(Some(app.window().size()));
+        app.window().set_size(slint::LogicalSize::new(1024.0, 600.0));
+    })));
+    steps.push((900, Box::new(|st, app| {
+        let _ = snapshot(app, "sidebar-short");
+        // Tab down to STATIONS, out of view below: scrolled to it, and Space folds it. A heading
+        // folded on the way there is unfolded again at once, so all the rest stays in the way.
+        let tabs = space_until(app, || {
+            for id in ["library", "listen", crate::sidebar::PLAYLISTS_LIST] {
+                if st.settings.borrow().sidebar_folded.iter().any(|f| f == id) {
+                    crate::sidebar::fold(st, id);
+                }
+            }
+            app.global::<crate::SidebarEntries>().get_stations_folded()
+        }, 150);
+        sidebar_verdict(tabs.is_some() && st.settings.borrow().sidebar_folded.iter().any(|f| f == crate::sidebar::STATIONS_LIST), &format!("a short window: Tab to STATIONS, Space folds it ({tabs:?} tabs)"));
+    })));
+    steps.push((600, Box::new(move |st, app| {
+        let _ = snapshot(app, "sidebar-short-stations");
+        crate::sidebar::fold(st, crate::sidebar::STATIONS_LIST);
+        if let Some(s) = size.take() {
+            app.window().set_size(s);
+        }
+        views::go(st, Page::Home);
+        app.invoke_focus_shortcuts();
         app.global::<Nav>().set_sidebar_forced(false);
     })));
     {

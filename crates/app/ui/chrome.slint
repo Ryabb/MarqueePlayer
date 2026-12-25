@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Page, SidebarEntry, SoundChoice } from "types.slint";
+import { Page, SidebarEntry, SidebarGroup, SoundChoice } from "types.slint";
 import { Nav, Player, Queue, Playlists, Backdrop, Actions, AboutView, Chrome, Library, Server, Focus, Keys, Equalizer, Visualizer, Radio, Sound, Output, Plugins } from "stores.slint";
 import { Icon, Icons, IconButton, Cover, Slider, ArtistLinks, LinkText, FocusRing, FocusTarget, MarqueeText, TipAbove, TextButton, Segmented, Switch } from "widgets.slint";
 import { StationLogo, LivePill, LiveCard } from "radio.slint";
@@ -16,6 +16,8 @@ component NavItem inherits Rectangle {
     in property <int> drop-playlist: -1;
     // A playlist: Play and Shuffle at its right while the pointer is on it.
     in property <bool> playable;
+    // In the sidebar's scrolling part (all but Settings, at its foot).
+    in property <bool> scrolls: true;
     callback play();
     callback shuffle();
     private property <bool> hovered: ta.has-hover || play-btn.has-hover || shuffle-btn.has-hover;
@@ -33,6 +35,7 @@ component NavItem inherits Rectangle {
     fs := FocusTarget {
         enabled: root.tabbable;
         zone: "sidebar";
+        sidebar-scrolls: root.scrolls;
         activated => { root.clicked(); }
     }
     drop := DropArea {
@@ -115,32 +118,117 @@ component NavItem inherits Rectangle {
     FocusRing { shown: fs.has-focus; radius: Theme.radius-control; inset: true; }
 }
 
-// The sidebar's entries, in order. Settings > Interface lists the same, with a switch for each one
-// not fixed; `hidden` and `shown` follow the settings (views.rs, `refresh_sidebar`). A new
-// page's entry is one line here: its id (its name in settings.json), glyph, name, page, and
-// where else the page opens from (said beside its switch). The sidebar marks an entry as the
-// current page by `Sidebar.family`.
+// The sidebar's entries, in order, by group. Settings > Interface lists the same, with a switch
+// for each one not fixed; `hidden`, `shown` and the groups follow the settings (sidebar.rs). A
+// new page's entry is one line here, beside the others of its group: its id (its name in
+// settings.json), group, glyph, name, page, and where else the page opens from (said beside its
+// switch). The sidebar marks an entry as the current page by `Sidebar.family`.
 export global SidebarEntries {
     in-out property <[SidebarEntry]> all: [
-        { id: "home", glyph: Icons.home, text: @tr("Home"), page: Page.home, fixed: true, hint: @tr("Always shown.") },
-        { id: "albums", glyph: Icons.albums, text: @tr("Albums"), page: Page.albums, hint: "" },
-        { id: "artists", glyph: Icons.person, text: @tr("Artists"), page: Page.artists, hint: "" },
-        { id: "genres", glyph: Icons.tag, text: @tr("Genres"), page: Page.genres, hint: @tr("Only this page lists them.") },
-        { id: "search", glyph: Icons.search, text: @tr("Search"), page: Page.search, hint: @tr("Left out, its key still opens it.") },
-        { id: "playlists", glyph: Icons.playlist, text: @tr("Playlists"), page: Page.playlists, hint: "" },
-        { id: "radio", glyph: Icons.radio, text: @tr("Radio"), page: Page.radio, hint: "" },
-        { id: "listening", glyph: Icons.bar-chart, text: @tr("Listening"), page: Page.listening, hint: @tr("Only the sidebar opens it.") },
-        { id: "now_playing", glyph: Icons.expand, text: @tr("Now playing"), page: Page.now-playing, hint: "" },
-        { id: "settings", glyph: Icons.settings, text: @tr("Settings"), page: Page.settings, fixed: true, hint: @tr("Always shown.") },
+        { id: "home", group: "top", glyph: Icons.home, text: @tr("Home"), page: Page.home, fixed: true, hint: @tr("Always shown.") },
+        { id: "search", group: "top", glyph: Icons.search, text: @tr("Search"), page: Page.search, hint: @tr("Left out, its key still opens it.") },
+        { id: "now_playing", group: "top", glyph: Icons.expand, text: @tr("Now playing"), page: Page.now-playing, hint: "" },
+        { id: "albums", group: "library", glyph: Icons.albums, text: @tr("Albums"), page: Page.albums, hint: "" },
+        { id: "artists", group: "library", glyph: Icons.person, text: @tr("Artists"), page: Page.artists, hint: "" },
+        { id: "genres", group: "library", glyph: Icons.tag, text: @tr("Genres"), page: Page.genres, hint: @tr("Only this page lists them.") },
+        { id: "playlists", group: "library", glyph: Icons.playlist, text: @tr("Playlists"), page: Page.playlists, hint: "" },
+        { id: "radio", group: "listen", glyph: Icons.radio, text: @tr("Radio"), page: Page.radio, hint: "" },
+        { id: "listening", group: "listen", glyph: Icons.bar-chart, text: @tr("Listening"), page: Page.listening, hint: @tr("Only the sidebar opens it.") },
+        { id: "settings", group: "foot", glyph: Icons.settings, text: @tr("Settings"), page: Page.settings, fixed: true, hint: @tr("Always shown.") },
     ];
     // The entries the sidebar shows: all of them until the settings are read.
     in-out property <[SidebarEntry]> shown: all;
+    // The same by group under their headings, those with nothing to show left out, and the
+    // foot's (Settings), under what scrolls (sidebar.rs).
+    in-out property <[SidebarGroup]> groups;
+    in-out property <[SidebarEntry]> foot;
+    // The playlists and the stations folded away under their headings.
+    in-out property <bool> playlists-folded;
+    in-out property <bool> stations-folded;
     // The playlists listed under the entries (and the heading over them), or left out
     // (Settings > Interface: `sidebar_hidden` has "playlists_list"; sidebar.rs).
     in-out property <bool> playlists-list: true;
     // Your radio stations under the playlists (and the STATIONS heading over them), or left
     // out (Settings > Interface: `sidebar_hidden` has "stations_list").
     in-out property <bool> stations-list: true;
+}
+
+// A heading of the sidebar over its group: a click, Enter or Space folds the group away, or back.
+// A screen reader hears it as a button, expanded or not.
+component SidebarHead inherits Rectangle {
+    in property <string> text;
+    in property <bool> folded;
+    in property <bool> tabbable: true;
+    // A drag the group takes is over it (the playlists').
+    in property <bool> drag;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.dur-hover; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-expandable: true;
+    accessible-expanded: !root.folded;
+    accessible-action-default => { root.clicked(); }
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        enabled: root.tabbable;
+        focus-on-click: false;
+        key-pressed(ev) => {
+            if (ev.text == Key.Return || ev.text == " ") && !ev.modifiers.control && !ev.modifiers.alt {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        focus-gained(reason) => {
+            Focus.zone = "sidebar";
+            if reason == FocusReason.tab-navigation {
+                Focus.sidebar-tab-y = self.absolute-position.y;
+                Focus.sidebar-tab-height = self.height;
+                Focus.sidebar-tabs += 1;
+            }
+        }
+        focus-lost => {
+            if Focus.zone == "sidebar" { Focus.zone = ""; }
+        }
+    }
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            font-size: Theme.font-small;
+            font-weight: 700;
+            color: root.drag ? Theme.accent : ta.has-hover ? Theme.text : Theme.text-dim;
+            letter-spacing: 1px;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 16px;
+            glyph: root.folded ? Icons.chevron-right : Icons.chevron-down;
+            color: Theme.text-faint;
+            // Quiet until pointed at, but a folded group says that it is one.
+            opacity: root.folded || ta.has-hover || fs.has-focus ? 1 : 0;
+            animate opacity { duration: Theme.dur-hover; }
+        }
+    }
+    FocusRing { shown: fs.has-focus; radius: Theme.radius-control; inset: true; }
 }
 
 // One of your stations in the sidebar: a click plays it; a red dot while it is on air.
@@ -163,6 +251,7 @@ component StationItem inherits Rectangle {
     fs := FocusTarget {
         enabled: root.tabbable;
         zone: "sidebar";
+        sidebar-scrolls: true;
         activated => { root.clicked(); }
     }
     ta := TouchArea {
@@ -285,21 +374,6 @@ export component Sidebar inherits Rectangle {
                 height: Theme.caption-height;
                 TouchArea { double-clicked => { Chrome.toggle-maximize(); } }
             }
-            // Albums or tracks dropped on the Playlists heading, or the empty space under the
-            // playlists: a new playlist for them. Behind the playlists, which take a drop
-            // on themselves.
-            drop-new := DropArea {
-                visible: SidebarEntries.playlists-list;
-                x: 0;
-                y: pl-head.y - 6px;
-                width: parent.width;
-                height: max(0px, playlists.y + playlists.height - pl-head.y + 6px);
-                can-drop(ev) => { Actions.accepts(ev.data) ? DragAction.copy : DragAction.none }
-                dropped(ev) => {
-                    Actions.playlist-drop-new(ev.data, self.absolute-position.x + ev.position.x, self.absolute-position.y + ev.position.y);
-                    return DragAction.copy;
-                }
-            }
             VerticalLayout {
                 padding-top: 14px;
                 padding-bottom: 14px;
@@ -335,88 +409,161 @@ export component Sidebar inherits Rectangle {
                         clicked => { Nav.sidebar-pinned = !Nav.sidebar-pinned; Nav.pins-changed(); }
                     }
                 }
-                // Left out (Settings > Interface), an entry is not there at all: Tab never stops on it.
-                // A plugin's page (Page.plugin) is told apart by its entry's id.
-                for e in SidebarEntries.shown: NavItem {
+                // Everything between the name and Settings scrolls together, so a short window
+                // still reaches all of it.
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    playlists := AutoFlickable {
+                        width: parent.width;
+                        height: parent.height;
+                        autoscroll-layer: 2;
+                        content-width: self.width;
+                        content-height: max(self.height, content.preferred-height);
+                        // Albums or tracks dropped on the PLAYLISTS heading, or the empty space
+                        // under the playlists: a new playlist for them. Behind the playlists,
+                        // which take a drop on themselves.
+                        drop-new := DropArea {
+                            visible: SidebarEntries.playlists-list;
+                            x: 0;
+                            y: pl.y - 6px;
+                            width: parent.width;
+                            height: max(0px, playlists.content-height - self.y);
+                            can-drop(ev) => { Actions.accepts(ev.data) ? DragAction.copy : DragAction.none }
+                            dropped(ev) => {
+                                Actions.playlist-drop-new(ev.data, self.absolute-position.x + ev.position.x, self.absolute-position.y + ev.position.y);
+                                return DragAction.copy;
+                            }
+                        }
+                        content := VerticalLayout {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            alignment: start;
+                            padding-bottom: 8px;
+                            spacing: 2px;
+                            for g in SidebarEntries.groups: VerticalLayout {
+                                spacing: 2px;
+                                padding-top: g.title != "" ? 10px : 0px;
+                                if g.title != "": SidebarHead {
+                                    text: g.title;
+                                    folded: g.folded;
+                                    tabbable: root.open;
+                                    clicked => { Actions.sidebar-fold(g.id); }
+                                }
+                                // Left out (Settings > Interface) or folded away, an entry is not
+                                // there at all: Tab never stops on it. A plugin's page
+                                // (Page.plugin) is told apart by its entry's id.
+                                for e in g.entries: NavItem {
+                                    glyph: e.glyph;
+                                    text: e.text;
+                                    tabbable: root.open;
+                                    current: root.family(Nav.page) == e.page && (e.page != Page.plugin || Plugins.open == e.id);
+                                    clicked => {
+                                        Nav.sidebar-forced = false;
+                                        if e.page == Page.plugin { Actions.plugin-page-open(e.id); } else { Nav.go(e.page); }
+                                    }
+                                }
+                            }
+                            // Left out (Settings > Interface), the heading and the playlists go;
+                            // the stations stay.
+                            pl := VerticalLayout {
+                                spacing: 2px;
+                                padding-top: SidebarEntries.playlists-list ? 10px : 0px;
+                                if SidebarEntries.playlists-list: SidebarHead {
+                                    text: @tr("PLAYLISTS");
+                                    folded: SidebarEntries.playlists-folded;
+                                    drag: drop-new.has-drag;
+                                    tabbable: root.open;
+                                    clicked => { Actions.sidebar-fold("playlists_list"); }
+                                }
+                                if SidebarEntries.playlists-list && !SidebarEntries.playlists-folded: VerticalLayout {
+                                    spacing: 2px;
+                                    for p in Playlists.list: NavItem {
+                                        glyph: p.smart ? Icons.smart : Icons.note;
+                                        text: p.name;
+                                        tabbable: root.open;
+                                        // A smart playlist takes no drops: its tracks come from its rules.
+                                        drop-playlist: p.smart ? -1 : p.id;
+                                        playable: true;
+                                        play => { Actions.play-playlist(p.id, false); }
+                                        shuffle => { Actions.play-playlist(p.id, true); }
+                                        current: (Nav.page == Page.playlist || Nav.page == Page.smart || Nav.page == Page.smart-edit) && Playlists.current-id == p.id;
+                                        clicked => { Nav.sidebar-forced = false; Actions.open-playlist(p.id); }
+                                        context-requested(x, y) => { Actions.menu-request("playlist", "", 0, p.id, x, y); }
+                                    }
+                                }
+                            }
+                            // Your radio stations, under the playlists. Left out (Settings >
+                            // Interface), the heading and the stations go; the Radio page still
+                            // lists them.
+                            if SidebarEntries.stations-list: VerticalLayout {
+                                spacing: 2px;
+                                padding-top: 10px;
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    SidebarHead {
+                                        horizontal-stretch: 1;
+                                        text: @tr("STATIONS");
+                                        folded: SidebarEntries.stations-folded;
+                                        tabbable: root.open;
+                                        clicked => { Actions.sidebar-fold("stations_list"); }
+                                    }
+                                    IconButton {
+                                        horizontal-stretch: 0;
+                                        glyph: Icons.plus;
+                                        size: 28px;
+                                        icon-size: 16px;
+                                        tabbable: root.open;
+                                        zone: "sidebar";
+                                        tooltip: @tr("Add a stream URL");
+                                        clicked => { Nav.sidebar-forced = false; Radio.open-add(); }
+                                    }
+                                }
+                                if !SidebarEntries.stations-folded: VerticalLayout {
+                                    spacing: 2px;
+                                    for s in Radio.stations: StationItem {
+                                        name: s.name;
+                                        logo: s.logo;
+                                        has-logo: s.has-logo;
+                                        hue: s.hue;
+                                        initials: s.initials;
+                                        on-air: s.on-air;
+                                        tabbable: root.open;
+                                        clicked => { Radio.play-station(s.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Tab to something scrolled out of view: scrolled to it.
+                    property <int> tabs: Focus.sidebar-tabs;
+                    changed tabs => {
+                        if Focus.sidebar-tab-y < playlists.absolute-position.y {
+                            playlists.content-y = min(0px, playlists.content-y + (playlists.absolute-position.y - Focus.sidebar-tab-y) + 6px);
+                        } else if Focus.sidebar-tab-y + Focus.sidebar-tab-height > playlists.absolute-position.y + playlists.height {
+                            playlists.content-y = max(playlists.height - playlists.content-height, playlists.content-y - (Focus.sidebar-tab-y + Focus.sidebar-tab-height - playlists.absolute-position.y - playlists.height) - 6px);
+                        }
+                    }
+                    // A group folded, or the window made taller, with the list scrolled down: no
+                    // gap is left at its end.
+                    property <length> over: playlists.content-height - playlists.height;
+                    changed over => { playlists.content-y = max(min(0px, -self.over), playlists.content-y); }
+                    // More above or below: a hairline at that edge.
+                    Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: Theme.border; visible: playlists.content-y < -1px; }
+                    Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; visible: parent.over + playlists.content-y > 1px; }
+                }
+                // Settings, at the foot, whatever is scrolled above it.
+                for e in SidebarEntries.foot: NavItem {
                     glyph: e.glyph;
                     text: e.text;
                     tabbable: root.open;
-                    current: root.family(Nav.page) == e.page && (e.page != Page.plugin || Plugins.open == e.id);
+                    scrolls: false;
+                    current: root.family(Nav.page) == e.page;
                     clicked => {
                         Nav.sidebar-forced = false;
-                        if e.page == Page.plugin { Actions.plugin-page-open(e.id); } else { Nav.go(e.page); }
-                    }
-                }
-                Rectangle { height: 14px; }
-                // Left out (Settings > Interface), the heading and the list take no room: the space
-                // under the entries goes to the filler after them.
-                pl-head := HorizontalLayout {
-                    visible: SidebarEntries.playlists-list;
-                    max-height: SidebarEntries.playlists-list ? 1000px : 0px;
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    Text { text: @tr("PLAYLISTS"); font-size: Theme.font-small; font-weight: 700; color: drop-new.has-drag ? Theme.accent : Theme.text-dim; letter-spacing: 1px; }
-                }
-                playlists := AutoFlickable {
-                    vertical-stretch: 1;
-                    autoscroll-layer: 2;
-                    content-height: pl.preferred-height;
-                    pl := VerticalLayout {
-                        x: 0;
-                        y: 0;
-                        width: parent.width;
-                        alignment: start;
-                        spacing: 2px;
-                        // Left out (Settings > Interface), the playlists go; the stations stay.
-                        if SidebarEntries.playlists-list: VerticalLayout {
-                            spacing: 2px;
-                            for p in Playlists.list: NavItem {
-                                glyph: p.smart ? Icons.smart : Icons.note;
-                                text: p.name;
-                                tabbable: root.open;
-                                // A smart playlist takes no drops: its tracks come from its rules.
-                                drop-playlist: p.smart ? -1 : p.id;
-                                playable: true;
-                                play => { Actions.play-playlist(p.id, false); }
-                                shuffle => { Actions.play-playlist(p.id, true); }
-                                current: (Nav.page == Page.playlist || Nav.page == Page.smart || Nav.page == Page.smart-edit) && Playlists.current-id == p.id;
-                                clicked => { Nav.sidebar-forced = false; Actions.open-playlist(p.id); }
-                                context-requested(x, y) => { Actions.menu-request("playlist", "", 0, p.id, x, y); }
-                            }
-                        }
-                        // Your radio stations, under the playlists (sharing their scroll). Left
-                        // out (Settings > Interface), the heading and the stations go; the Radio
-                        // page still lists them.
-                        if SidebarEntries.stations-list: VerticalLayout {
-                            spacing: 2px;
-                            HorizontalLayout {
-                                padding-left: 10px;
-                                padding-right: 2px;
-                                padding-top: 14px;
-                                height: 46px;
-                                Text { text: @tr("STATIONS"); font-size: Theme.font-small; font-weight: 700; color: Theme.text-dim; letter-spacing: 1px; vertical-alignment: center; }
-                                IconButton {
-                                    horizontal-stretch: 0;
-                                    glyph: Icons.plus;
-                                    size: 28px;
-                                    icon-size: 16px;
-                                    tabbable: root.open;
-                                    zone: "sidebar";
-                                    tooltip: @tr("Add a stream URL");
-                                    clicked => { Nav.sidebar-forced = false; Radio.open-add(); }
-                                }
-                            }
-                            for s in Radio.stations: StationItem {
-                                name: s.name;
-                                logo: s.logo;
-                                has-logo: s.has-logo;
-                                hue: s.hue;
-                                initials: s.initials;
-                                on-air: s.on-air;
-                                tabbable: root.open;
-                                clicked => { Radio.play-station(s.id); }
-                            }
-                        }
+                        Nav.go(e.page);
                     }
                 }
                 // A sync with the server (no scan running): the same line (server/mod.rs).

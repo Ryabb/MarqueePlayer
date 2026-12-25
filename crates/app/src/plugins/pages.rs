@@ -52,12 +52,14 @@ fn glyph(app: &AppWindow, name: &str) -> SharedString {
     }
 }
 
-/// The sidebar entries of the running plugins' pages, in order (`sidebar::refresh`).
-pub fn sidebar_entries(app: &AppWindow) -> Vec<SidebarEntry> {
+/// The sidebar entries of the running plugins' pages, in order, each with its plugin's name
+/// (`sidebar::refresh`): a group of the sidebar for each plugin, `plugin:<id>`.
+pub fn sidebar_entries(app: &AppWindow) -> Vec<(String, SidebarEntry)> {
     let mut out = Vec::new();
     super::each_running(|m| {
         for p in m.pages.iter().filter(|p| p.sidebar) {
-            out.push(SidebarEntry { id: entry_id(&m.id, &p.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, hint: tr!("A page of {}.", m.name).into(), ..Default::default() });
+            let entry = SidebarEntry { id: entry_id(&m.id, &p.id).into(), group: format!("plugin:{}", m.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, hint: tr!("A page of {}.", m.name).into(), ..Default::default() };
+            out.push((m.name.clone(), entry));
         }
     });
     out

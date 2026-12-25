@@ -1014,6 +1014,9 @@ fn wire(app: &AppWindow) {
     a.on_sidebar_toggle(|id| {
         state::with(|st| sidebar::toggle(st, &id));
     });
+    a.on_sidebar_fold(|id| {
+        state::with(|st| sidebar::fold(st, &id));
+    });
     a.on_open_artist_at(|i| {
         state::with(|st| views::open_artist_at(st, i.max(0) as usize));
     });

@@ -78,11 +78,18 @@ fn sidebar_shuffle_at(app: &AppWindow) -> (f32, f32) {
     (232.0 - 8.0 - 31.0 + 14.0, first_playlist_y(app))
 }
 
-/// The middle of the sidebar's first playlist row: 478 px under eight entries, 44 px lower for
-/// each entry more (Settings > Interface chooses them: `SidebarEntries.shown`).
+/// The middle of the sidebar's first playlist row (chrome.slint): under the panel's head (66 px
+/// down), each group of entries (`SidebarEntries.groups`: 40 px rows 2 px apart, under a 28 px
+/// heading 10 px below the group before, when it has one; 2 px between groups), and the
+/// PLAYLISTS heading.
 fn first_playlist_y(app: &AppWindow) -> f32 {
-    let entries = app.global::<crate::SidebarEntries>().get_shown().row_count();
-    478.0 + 44.0 * (entries as f32 - 8.0)
+    let groups: f32 = app.global::<crate::SidebarEntries>().get_groups().iter().map(|g| {
+        let n = g.entries.row_count() as f32;
+        let rows = if n > 0.0 { n * 40.0 + (n - 1.0) * 2.0 } else { 0.0 };
+        let head = if g.title.is_empty() { 0.0 } else if n > 0.0 { 40.0 } else { 38.0 };
+        head + rows + 2.0
+    }).sum();
+    66.0 + groups + 10.0 + 28.0 + 2.0 + 20.0
 }
 
 /// Pixels inside a logical rectangle of the window (for checking whether a scrolling

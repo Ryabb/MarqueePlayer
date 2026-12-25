@@ -265,8 +265,8 @@ again until the app starts again.
 
 ## Pages
 
-Each page in a running plugin's manifest has an entry in the sidebar, after the app's own and
-before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, `clock`,
+Each page in a running plugin's manifest has an entry in the sidebar, in a group of the
+plugin's own headed by its `name`, after the app's own groups, with the icon it names: `albums`, `bar-chart`, `clock`,
 `cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
 `sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
 plugin hears `page_opened` each time it is opened. Turned off, or stopped with an error, its

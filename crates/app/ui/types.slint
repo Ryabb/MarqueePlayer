@@ -434,6 +434,9 @@ export enum Page { home, albums, album, artist, search, playlists, playlist, now
 export struct SidebarEntry {
     // Its name in settings.json (`sidebar_hidden`).
     id: string,
+    // The group it is listed in (sidebar.rs): "top", "library", "listen", "plugin:<id>", or
+    // "foot" for Settings.
+    group: string,
     glyph: string,
     text: string,
     page: Page,
@@ -443,6 +446,14 @@ export struct SidebarEntry {
     hidden: bool,
     // Settings > Interface: where else the page opens from.
     hint: string,
+}
+// A group of the sidebar's entries under its heading (sidebar.rs): "" for none, which never
+// folds. Folded, it has no entries.
+export struct SidebarGroup {
+    id: string,
+    title: string,
+    folded: bool,
+    entries: [SidebarEntry],
 }
 // A radio station (radio/mod.rs): one of your stations, or a directory result.
 export struct StationRow {

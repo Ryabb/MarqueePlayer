@@ -554,10 +554,17 @@ pub fn run() {
         check(r, "its page with sidebar = false: no entry, the other one has; Open on its row", sidebar_has(app, "plugin:bench-account/main") && !sidebar_has(app, "plugin:bench-account/account") && row == Some(("plugin:bench-account/account".into(), "Account".into())), format!("{row:?}"));
         let listed = app.global::<crate::SidebarEntries>().get_all().iter().any(|e| e.id == "plugin:bench-account/main" && e.hint.contains("bench-account"));
         check(r, "Settings > Interface > Sidebar lists its entry", listed, String::new());
+        let group = app.global::<crate::SidebarEntries>().get_groups().iter().find(|g| g.id == "plugin:bench-account").map(|g| (g.title.to_string(), g.entries.iter().map(|e| e.id.to_string()).collect::<Vec<_>>()));
+        check(r, "a group of its own in the sidebar, headed by its name", group == Some(("BENCH-ACCOUNT".into(), vec!["plugin:bench-account/main".into()])), format!("{group:?}"));
+        app.global::<Nav>().set_sidebar_forced(true);
         app.global::<Actions>().invoke_sidebar_toggle("plugin:bench-account/main".into());
         let hidden = !sidebar_has(app, "plugin:bench-account/main") && st.settings.borrow().sidebar_hidden.iter().any(|h| h == "plugin:bench-account/main");
         app.global::<Actions>().invoke_sidebar_toggle("plugin:bench-account/main".into());
         check(r, "its switch there leaves the entry out, kept in sidebar_hidden, and back", hidden && sidebar_has(app, "plugin:bench-account/main"), String::new());
+    });
+    step!(800, |st, app, _r| {
+        snapshot(app, "plugins-07-sidebar");
+        app.global::<Nav>().set_sidebar_forced(false);
         views::go(st, Page::Settings);
         views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
     });

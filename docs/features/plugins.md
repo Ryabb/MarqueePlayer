@@ -67,8 +67,8 @@ plugin stores, and one that goes wrong is stopped without taking the app with it
 
 ## A plugin's pages
 
-A plugin's pages have entries in the sidebar, after the app's own, and Back and Forward return
-to them like any page. Settings > Interface > Sidebar lists them with the app's own, so you can
+A plugin's pages have entries in the sidebar, in a group headed by the plugin's name after the
+app's own, and Back and Forward return to them like any page. Settings > Interface > Sidebar lists them with the app's own, so you can
 leave any of them out. A plugin can keep a page out of the sidebar itself, one for signing in
 say: **Open** on its row in Settings > Connections > Plugins opens it, and so can a button on
 its other pages. The app draws them with its own lists, buttons, switches and tiles, so

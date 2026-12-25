@@ -145,6 +145,11 @@ export global Focus {
     in-out property <string> zone;
     // A sidebar playlist a drag is over (it stays open while one is), or -1.
     in-out property <int> drop-playlist: -1;
+    // Tab came to a control in the sidebar's scrolling part: its y in the window and height,
+    // and a count that changes each time, so the sidebar scrolls it into view.
+    in-out property <length> sidebar-tab-y;
+    in-out property <length> sidebar-tab-height;
+    in-out property <int> sidebar-tabs;
     // A text field has the keyboard (its TextInput sets it). Read on macOS only: the menu bar
     // then leaves the keys that edit text to the field (platform/macos/menus.rs).
     in-out property <bool> typing;
@@ -1224,6 +1229,9 @@ export global Actions {
     callback hero-select(int, int);
     // Settings > Interface > Sidebar: an entry (its id) shown or left out.
     callback sidebar-toggle(string);
+    // A heading of the sidebar pressed: its group (or "playlists_list", "stations_list") folded
+    // away, or back.
+    callback sidebar-fold(string);
     callback open-playlist(int);
     // A playlist in the sidebar, ordinary or smart: play it from its first track, or shuffled.
     callback play-playlist(int, bool /* shuffled */);
