@@ -2,7 +2,7 @@
 //! certificate store), so the exe carries no HTTP or TLS library. Synchronous calls on the
 //! caller's thread; redirects followed (WinHTTP's default policy: never from https to http)
 //! unless the caller follows them itself;
-//! no decompression asked for, so a body comes as the server sent it.
+//! no decompression asked for, so a body comes as the server sent it; no cookies kept.
 //!
 //! One WinHTTP session per process (per user agent, which a session carries: the few callers
 //! each have their own), opened at the first request and kept: its proxy settings found once,
@@ -133,6 +133,12 @@ pub(super) fn download(req: &Request, sink: &mut dyn Sink, follow: bool) -> Resu
         // wait for the response and each read of the body, not the whole download.
         let t = req.timeout_ms as i32;
         WinHttpSetTimeouts(request.0, t, t, t, t);
+        // No cookies from the session's store, which every caller shares, and none kept from
+        // the answer, as with ureq: a request carries only the headers its caller gives.
+        let cookies = WINHTTP_DISABLE_COOKIES;
+        if WinHttpSetOption(request.0, WINHTTP_OPTION_DISABLE_FEATURE, &cookies as *const u32 as _, 4) == 0 {
+            return Err(last("cookies"));
+        }
         if !follow {
             let never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
             if WinHttpSetOption(request.0, WINHTTP_OPTION_REDIRECT_POLICY, &never as *const u32 as _, 4) == 0 {
