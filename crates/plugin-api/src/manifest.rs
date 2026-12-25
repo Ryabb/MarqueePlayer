@@ -41,8 +41,8 @@ pub struct Permissions {
     pub network: Vec<Network>,
     /// What is played: each track as it starts and once it counts as a play, pause and resume.
     pub listening: bool,
-    /// `library = "read"`: what the library holds; so far, the albums of each artist page
-    /// opened, which it may arrange.
+    /// `library = "read"`: what the library holds: the albums of each artist page opened, which
+    /// it may arrange.
     pub library: bool,
     /// `search = true`: what is searched for, to add a section of its own to Search's results.
     pub search: bool,
@@ -54,7 +54,7 @@ pub struct PageDecl {
     /// A key ([`valid_key`]), unique among its pages.
     pub id: String,
     pub title: String,
-    /// A name from the app's own icons (`star`, `radio`); a plain one for a name it lacks.
+    /// A name from the app's own icons (`sparkle`, `radio`); a plain one for a name it lacks.
     pub icon: String,
 }
 

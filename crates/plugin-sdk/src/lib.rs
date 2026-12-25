@@ -218,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn random_fills_more_than_one_call_takes() {
+    fn random_fills_all_it_is_given_and_now_is_the_clock() {
         let mut buf = [0; 5000];
         random(&mut buf);
         assert!(buf[4096..].iter().any(|&b| b != 0));
