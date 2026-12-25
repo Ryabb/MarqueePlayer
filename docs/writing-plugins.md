@@ -125,7 +125,7 @@ It may import these from module `marquee`, and nothing else:
 
 | Function | What |
 | --- | --- |
-| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute |
+| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute. The log goes into Copy diagnostics, so never log a token, a password or what a secret field held |
 | `now() -> i64` | Milliseconds since 1970 |
 | `random(ptr: i32, len: i32)` | Fills the buffer from the system's secure random source |
 | `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none, or the key is not one |
@@ -295,8 +295,10 @@ until the plugin shows the page again.
 
 A plugin that signs in to a service of its own asks for the password in a `secret` field, and
 keeps what the service gives back (a token, a cookie) rather than the password: what it stores
-is a plain file in the data folder, not encrypted, that only the user's account can read. A secret field is best
-shown with an empty `value`, and the app writes what is typed in it nowhere.
+is a plain file in the data folder, not encrypted, that only the user's account can read. A
+secret field is best shown with an empty `value`, and the app writes what is typed in it
+nowhere. The plugin should not log it, nor a token: its log lines go into `marquee-player.log`,
+and so into what the user pastes from Copy diagnostics.
 
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
 know, with an ID that is not plain, or with a button, field or switch without one is not
