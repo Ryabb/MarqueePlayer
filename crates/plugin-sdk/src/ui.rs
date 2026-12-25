@@ -1,4 +1,4 @@
-//! What a page holds (docs/features/plugins.md, "Pages"): [`plugin_api::ui`]'s nodes, and
+//! What a page holds (docs/writing-plugins.md, "Pages"): [`plugin_api::ui`]'s nodes, and
 //! short ways to make the common ones.
 
 pub use plugin_api::ui::{Body, MAX_DEPTH, MAX_NODES, MAX_ROW_BUTTONS, Node, RowButton, Tone};

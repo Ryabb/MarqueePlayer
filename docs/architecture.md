@@ -13,9 +13,9 @@
 | `crates/lrclib` | LRCLIB lookups, their cache and thread |
 | `crates/discord-ipc` | The Discord app's local IPC pipe, no network |
 | `crates/md5` | MD5, for Last.fm signatures and Subsonic tokens |
-| `crates/plugin-api` | What a plugin and the app say to each other: the `plugin.toml` manifest, the events and actions ([Plugins](features/plugins.md)) |
+| `crates/plugin-api` | What a plugin and the app say to each other: the `plugin.toml` manifest, the events and actions ([Writing a plugin](writing-plugins.md)) |
 | `crates/plugin-host` | Runs a plugin's WebAssembly (wasmi): loads and checks the module, calls it within a time and memory budget, one worker thread per plugin with its timers, its requests only to the hosts it was allowed |
-| `crates/plugin-sdk` | `marquee-plugin`, for writing a plugin in Rust: a trait, the macro that exports it, the app's functions as safe calls ([Plugins](features/plugins.md#writing-a-plugin-in-rust)). Not part of the app |
+| `crates/plugin-sdk` | `marquee-plugin`, for writing a plugin in Rust: a trait, the macro that exports it, the app's functions as safe calls ([Writing it in Rust](writing-plugins.md#writing-it-in-rust)). Not part of the app |
 | `crates/ui` | Compiles `crates/app/ui/*.slint` to Rust, in a crate of its own so it can be optimized for size ([Exe size](releases.md#exe-size)) |
 | `crates/app` | The app: `src/` the wiring, `ui/` the Slint markup |
 | `crates/bench-runner` | Runs every bench mode on fresh fixtures ([Testing](testing.md#the-bench-runner)) |

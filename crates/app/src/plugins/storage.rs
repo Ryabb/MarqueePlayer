@@ -1,5 +1,5 @@
-//! A plugin's own keys and values (docs/features/plugins.md, "How a plugin is built"), in a
-//! JSON file of its own in the data folder, written whole and durably at each change. One that
+//! A plugin's own keys and values (docs/writing-plugins.md, "How a module talks to the app"), in
+//! a JSON file of its own in the data folder, written whole and durably at each change. One that
 //! does not read is kept as `<id>.json.bad` and the plugin starts with none.
 
 use std::collections::BTreeMap;

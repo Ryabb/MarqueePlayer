@@ -1,263 +1,100 @@
 # Plugins
 
-A plugin adds to Marquee Player without changing it. It is a WebAssembly module with a
-`plugin.toml` beside it, and one copy works on Windows, Linux and macOS.
+A plugin adds something Marquee Player does not do itself: a page of suggestions, a list to
+work through, another way of arranging an artist's albums. Someone else writes it, and you
+choose whether it runs. One copy works on Windows, Linux and macOS; the Android app does not
+run plugins.
 
-> Work in progress: this describes the plugin API as it is being built.
+Open **Settings > Connections > Plugins**. **Installed plugins** lists each plugin in the
+plugins folder with what it asks for; **More** shows its version, its author and what it says
+it does. Nothing runs until you turn its switch on, and turning it off stops it at once. You
+can also search Settings for `plugins`.
 
-## Installing a plugin
+## Install or remove a plugin
 
-A plugin is a folder named as its ID, holding its `plugin.toml` and its module, in the
-`plugins` folder beside `settings.json`:
+1. Choose **Open plugins folder**.
+2. Copy the plugin's folder into it. Each plugin is one folder, named as the plugin's ID,
+   holding its `plugin.toml` and its module (`plugin.wasm`). Extract archives first.
+3. Start Marquee Player again. The plugin is listed, turned off.
+4. Read what it asks for, then turn its switch on.
 
-| System | Folder |
+To update a plugin, replace the files in its folder and start the app again. To uninstall it,
+turn it off and delete its folder. What it stored stays in `plugin-data/<id>.json` in the data
+folder ([where](../architecture.md#files)) until you delete that too.
+
+### Folder locations
+
+The folder sits beside `settings.json` and the themes folder. The button opens the right one
+even when the app is running from a portable drive.
+
+| Edition | Plugins folder |
 | --- | --- |
-| Windows | `%APPDATA%\MarqueePlayer\plugins` |
-| Linux | `~/.config/marquee-player/plugins` |
-| macOS | `~/Library/Application Support/MarqueePlayer/plugins` |
+| Windows | `%APPDATA%\MarqueePlayer\plugins\` |
+| Windows portable | `Data\plugins\` beside the executable |
+| Linux, including a regular AppImage | `$XDG_CONFIG_HOME/marquee-player/plugins/` or `~/.config/marquee-player/plugins/` when unset or relative |
+| Portable Linux AppImage | `<name>.AppImage.home/.config/marquee-player/plugins/` beside the AppImage. A sibling `<name>.AppImage.config/` takes precedence for configuration, giving `<name>.AppImage.config/marquee-player/plugins/` |
+| macOS | `~/Library/Application Support/MarqueePlayer/plugins/` |
+| Any edition with `MP_DATA_DIR` set | `<MP_DATA_DIR>/plugins/` takes precedence over all other locations |
 
-The portable edition keeps it in its `Data` folder. A folder that is a link, or whose
-`plugin.toml` does not read, names another ID or a module that is not there, is left out, and
-the log says why. **Open plugins folder** in Settings > Connections > Plugins opens it; a
-plugin copied there shows after Marquee Player starts again.
+## What a plugin may do
 
-A plugin runs only once you allowed it. Settings > Connections > Plugins lists each one with
-its version, its author and what it asks for (the hosts it reaches, whether it is told what
-you play or reads your library), and its switch allows all of that and starts it, or stops it. `settings.json` keeps
-what each was allowed, by ID:
+Every plugin can show its own pages, keep a little data of its own (up to 8 MiB), set timers
+and show a short message at the bottom of the window. Anything more it must ask for, and its
+row says what:
 
-```json
-"plugins": {"now-playing-file": {"network": ["api.example.com", "$server"], "listening": true, "library": false}}
-```
+- **Reaches** a list of hosts: it may send requests to those, and show pictures from them,
+  and to no others. **The server you are signed in to** means your music server, whichever
+  it is; the plugin is not given your sign-in.
+- **Is told what you play**: each track as it starts, when it counts as a play, and when you
+  pause or go on. Never a radio station.
+- **Reads your library**: it is told the albums of each artist page you open, and may arrange
+  them in sections of its own (below).
 
-A plugin whose manifest asks for more than you allowed (after an update, say) is not started,
-and its row says so until you turn it on again. One whose module does not load, or that stops
-with an error, says so too; the log says why. What a plugin stores is kept in
-`plugin-data/<id>.json` in the app's data folder, up to 8 MiB.
+Turning a plugin on allows all it asks for. If an update asks for more, it stays off, and its
+row says so until you turn it on again.
 
-## The manifest
+Whatever it was allowed, a plugin runs apart from the app, with limits on its time and
+memory. It cannot read your music files, your settings, your sign-ins and keys, or what another
+plugin stores, and one that goes wrong is stopped without taking the app with it.
 
-`plugin.toml` says who the plugin is and what it asks to be allowed:
+## A plugin's pages
 
-```toml
-[plugin]
-id = "now-playing-file"      # a-z, 0-9 and -, 3 to 48; also its folder's name
-name = "Now playing to a file"
-version = "1.0.0"
-api = 1                      # the plugin API it was written for
-author = "Someone"
-description = "Writes the playing track to a text file."
-entry = "plugin.wasm"        # the module, beside plugin.toml (this is the default)
-
-[permissions]
-network = ["api.example.com", "music.example:4600", "$server"]
-listening = true             # told what plays (below)
-library = "read"             # none (the default) or read: sees the library (below)
-
-[[pages]]                    # up to 8, each with an entry in the sidebar
-id = "picks"
-title = "Picks"
-icon = "sparkle"             # one of the app's own (below); a plain one otherwise
-```
-
-- `network` lists host names, with a port when it is not the scheme's own. `$server` means
-  whichever music server you are signed in to. Requests go nowhere else.
-- A manifest larger than 64 KiB, an `api` newer than the app speaks, or an ID, entry or host
-  that is not plain is refused, and the reason is given. Keys the app does not know are
-  listed in the log and otherwise left alone, so a plugin written for a later version still
-  loads where it can.
-
-## How a plugin is built
-
-Any language that compiles to `wasm32-unknown-unknown` works (Rust, C, Zig, TinyGo,
-AssemblyScript); a module built for WASI is refused, with that reason. The module and the app
-exchange JSON through the module's memory:
-
-- it exports `memory`, `mp_alloc(len: i32) -> i32` and `mp_event(ptr: i32, len: i32) -> i64`,
-  and may export `mp_free(ptr: i32, len: i32)`;
-- for each message the app calls `mp_alloc` for room, writes the message there (the module
-  owns it from then on), and calls `mp_event`, which answers where its reply is:
-  `ptr << 32 | len`;
-- the app copies the reply at once, then hands it to `mp_free` when there is one.
-
-It may import these from module `marquee`, and nothing else:
-
-| Function | What |
-| --- | --- |
-| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute |
-| `now() -> i64` | Milliseconds since 1970 |
-| `random(ptr: i32, len: i32)` | Fills the buffer from the system's secure random source |
-| `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none, or the key is not one |
-| `storage_set(kp: i32, kl: i32, vp: i32, vl: i32) -> i32` | Keep a value (UTF-8, up to 1 MiB) under a key (1 to 64 of `a-z 0-9 - _ . :`); 0 when kept, 1 when refused |
-| `storage_remove(ptr: i32, len: i32)` | Forget a key |
-
-A call past one of these limits is refused, and the log says why: a key or value that is not
-kept is answered 1 (or -1), and a long line is cut. Only a pointer outside the module's own
-memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
-machine; an ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with
-an error, is not called again. Its memory is capped at 64 MiB.
-
-## Events and actions
-
-Each plugin has a thread of its own. The app sends it one event at a time, each a JSON object
-with a `type`, and the plugin answers each with a list of actions:
-
-```json
-{"type": "timer", "id": "poll"}
-```
-```json
-{"actions": [{"type": "notify", "text": "Something new"}, {"type": "set_timer", "id": "poll", "after": 60000}]}
-```
-
-Nothing waits: a timer comes back later as a `timer` event and a request's answer as an
-`http_done` with the request's `id`, so a plugin never holds up the
-app. A plugin with no timer set uses no time at all until it is sent something.
-
-| Event | When |
-| --- | --- |
-| `started` | First, once the module is loaded, with the `api` the app speaks |
-| `timer` | A timer it set fired |
-| `server_changed` | You signed in to a music server, to another, or out (`null`); also after `started` when signed in. `kind` is `subsonic` or `plex`; `url` is given only to a plugin allowed `$server` |
-| `track_started` | A track started (never a radio station): its `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` and, for a server's track, `remote_id`. Only with `listening` |
-| `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by. Only with `listening` |
-| `paused`, `resumed` | Only with `listening` |
-| `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
-| `pressed` | A button on one of its pages was pressed: the `page` and the button's `id` |
-| `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 1000 characters) |
-| `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
-| `artist_opened` | An artist's page was opened, or its albums changed while it was open: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
-| `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
-| `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever you change it. A plugin's text is shown as it gives it, so this is how it writes in your language |
-| `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for `http`, which `http_done` answers, nor for the reply to a `refused`; at most 8 for one reply |
-| `stopping` | Last, before the app quits or the plugin is turned off |
-
-| Action | What |
-| --- | --- |
-| `http` | A request: an `id`, `method`, `url`, `headers`, a text `body` and a `timeout` in seconds (see [Network](#network)) |
-| `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
-| `notify` | A short message at the bottom of the window |
-| `show_page` | What one of its pages shows (see [Pages](#pages)) |
-| `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
-
-An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
-not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
-other actions still run. The other way round, a plugin should leave alone an event `type` and
-fields it does not know: a later app may send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of
-`a-z 0-9 - _ . :`.
-
-## Network
-
-A plugin reaches only the hosts its manifest's `network` lists and you allowed, over
-`http://` or `https://`; `$server` follows the server you are signed in to and reaches nothing
-while you are signed out. A request with a user name or password in its address, a `Host` or
-`Content-Length` header, a body over 8 MiB, or to any other host is not sent; it is logged and
-answered `refused`. The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are
-out at once, and the rest wait their turn.
-
-A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
-the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,
-up to 4 MiB; it is kept in memory for the session, and one that cannot be had is not asked for
-again until the app starts again.
-
-## Pages
-
-Each page in a running plugin's manifest has an entry in the sidebar, after the app's own and
-before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, `clock`,
-`cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
-`sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
-plugin hears `page_opened` each time it is opened. Turned off, its entries go, and a page of
-it on screen gives way to Home.
-
-A plugin's page holds what its last `show_page` for it said: a list of nodes, each with a
-`kind`, that the app draws with its own widgets, so the page follows the theme and works with
-the keyboard and a screen reader like any other. The page's title is the manifest's; until
-the plugin shows something, the page says there is nothing to show yet.
-
-```json
-{"type": "show_page", "page": "picks", "children": [
-  {"kind": "section", "title": "This week", "note": "From your plays", "children": [
-    {"kind": "text", "text": "Three albums for you.", "tone": "dim"},
-    {"id": "refresh", "kind": "button", "label": "Refresh", "primary": true}
-  ]}
-]}
-```
-
-| Kind | What |
-| --- | --- |
-| `section` | A heading (`title`), a line under it (`note`), and its `children` |
-| `text` | A paragraph; `tone` is `plain`, `dim` or `attention` |
-| `button` | A `label`, `primary` for the page's main one; it needs an `id`, which `pressed` reports |
-| `row` | A line of a list: a `title`, a quieter `line` under it (in a `tone`), a `status` pill, and up to 4 `buttons` (`id`, `label`) at its right. Rows one after another stand together |
-| `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; it needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
-| `switch` | A setting's row: a `label`, a quieter `hint` under it and a switch, `on` or not; it needs an `id`, which `toggled` reports. Switches one after another stand together, as in Settings |
-| `notice` | Where the page stands, on its own and centred, for a page that is loading, failed or empty: a `title`, a quieter `text` under it, a `tone`, `busy` for the app's own mark of work under way, and an optional `button` (`id`, `label`) under it, which `pressed` reports |
-| `tiles` | Tiles side by side, wrapping, drawn as the app's album tiles: each with a `title`, a quieter `line` under it, an `image` address, `round` for a person, and an `id`, which `pressed` reports, for one that can be pressed. Until its picture has come, or when it cannot be had, a tile shows a placeholder in a colour of its title's. Each tile counts as a node |
-
-A field shows its `value` each time the page is drawn: when the plugin shows the page again,
-or it is opened again, what was typed gives way to it, so a plugin that wants to keep what was
-typed shows it back as the `value`. A switch turns as soon as it is clicked, and stays so
-until the plugin shows the page again.
-
-A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
-know, with an ID that is not plain, or with a button, field or switch without one is not
-shown, and the page keeps what it showed.
+A plugin's pages have entries in the sidebar, after the app's own, and Back and Forward return
+to them like any page. The app draws them with its own lists, buttons, switches and tiles, so
+they follow your theme and work with the keyboard and a screen reader. Their words are the
+plugin's own: it is told the language you chose, and writes in it if it can. A tile's picture
+comes only from a host the plugin may reach; until it has come, or when it cannot be had, the
+tile shows a coloured placeholder, as an album without a cover does.
 
 ## Artist pages
 
-A plugin allowed `library` is told each artist page you open (`artist_opened`), with its
-albums, and may arrange them in sections of its own: up to 16, each with a `title` and the
-`id`s of its albums, in order.
+A plugin that reads your library may arrange an artist's albums in sections of its own, such as
+Singles and EPs or Live, before the page's own **Albums** and **Appears on**. It can only
+arrange what is there: an album it leaves out stays in the page's own sections, and it cannot
+add one. When two plugins arrange the same artist, the first in the list has it. Turn the
+plugin off and the page is as the app arranges it again.
 
-```json
-{"type": "arrange_artist", "artist": "n:atomic tides", "sections": [
-  {"title": "Albums", "albums": [12, 9]},
-  {"title": "Singles and EPs", "albums": [31]}
-]}
-```
+## What is sent where
 
-An album is shown once, in the first section that names it. The albums no section names stay
-in the page's own two, **Albums** and **Appears on**, after the plugin's; an ID that is not one
-of the page's albums is left out, so a plugin can neither hide an album nor add one. A section
-without albums is not shown. The page is shown at once, then again as the plugin arranges it;
-opened again, it is shown at once as last arranged. When two plugins arrange one artist, the
-one first in Settings > Connections > Plugins has it.
+- A plugin's requests and its tiles' pictures go only to the hosts you allowed it. Requests
+  carry what the plugin puts in them; the app adds only its name (`MarqueePlayer/<version>`).
+- A plugin that is told what you play, or reads your library, may send that to the hosts you
+  allowed it. Allow those only to a plugin you trust with them.
+- `settings.json` keeps what you allowed each plugin, by its ID. What a plugin stores is in
+  `plugin-data/<id>.json` in the data folder; a tile's pictures are kept in memory only.
 
-## Writing a plugin in Rust
+## When something goes wrong
 
-`crates/plugin-sdk` (the crate `marquee-plugin`) does the module's side of the exchange
-above: a plugin is a type that answers each event with its actions, and `export!` makes it
-the module's.
+| What happens | What to do |
+| --- | --- |
+| A plugin copied into the folder is not listed | Its folder must be named as its ID and hold a `plugin.toml` that reads, and the module it names; a link (or alias) to a folder elsewhere is not taken, so copy the folder itself. The log (`marquee-player.log`) says why one was left out, on a line starting `plugins:` |
+| **It asks for more than you allowed** | It was updated to ask for more. Read what it asks for now, and turn it on to allow that too |
+| **It stopped with an error** | The log says why, on lines starting `plugin <id>`. Turn it off and on to start it again; if it stops again, tell its author |
+| What it stored does not read | It is kept as `plugin-data/<id>.json.bad`, and the plugin starts with nothing stored |
+| A plugin does something you did not expect with what you allowed it | Turn it off, and tell its author |
+| A plugin reaches past what you allowed it | That is a security problem in Marquee Player: please report it as [SECURITY.md](../../SECURITY.md) says |
 
-```rust
-use marquee_plugin::{Action, Event, Plugin, notify};
+## Write a plugin
 
-#[derive(Default)]
-struct Hello;
-
-impl Plugin for Hello {
-    fn event(&mut self, event: Event) -> Vec<Action> {
-        match event {
-            Event::Started { .. } => vec![notify("Hello")],
-            _ => vec![],
-        }
-    }
-}
-
-marquee_plugin::export!(Hello);
-```
-
-- The crate is a `cdylib`, built with `cargo build --release --target wasm32-unknown-unknown`.
-- Events and actions are `plugin_api`'s types; `marquee_plugin::ui` has short ways to make a
-  page's nodes (`section`, `text`, `button`).
-- `log` (and `error`, `warn`, `info`, `debug`), `now`, `random` and `storage::{get, set,
-  remove}` call the app's functions. `storage::set` answers `Err(Refused)` for what the app
-  would not keep, checked before it is sent.
-- A panic is logged as an error, and the module then stops. An event of a later app than the
-  plugin was built for comes to it as `Event::Unknown`, so a `match` needs a `_` arm.
-- Built for anything but `wasm32`, the app's functions are stand-ins (standard error, the
-  clock, storage in memory for each thread), so a plugin's logic can be tested with
-  `cargo test`.
-
-[`examples/plugins/hello`](../../examples/plugins/hello) is a whole plugin built this way: a
-page with a button that counts its presses, the count kept in storage. Its README says how to
-build and install it.
+Plugins are WebAssembly modules, written in any language that builds one; Rust has a crate and
+an example to start from. See [Writing a plugin](../writing-plugins.md).

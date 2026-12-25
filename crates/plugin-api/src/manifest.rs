@@ -1,4 +1,4 @@
-//! A plugin's `plugin.toml` (docs/features/plugins.md, "The manifest"). Everything in it is
+//! A plugin's `plugin.toml` (docs/writing-plugins.md, "The manifest"). Everything in it is
 //! checked here, once: an ID that is safe as a folder name, an entry beside the manifest, hosts
 //! that are host names. Keys this app does not know are listed and otherwise left alone, as
 //! settings.json does, so a plugin written for a later version still loads where it can.

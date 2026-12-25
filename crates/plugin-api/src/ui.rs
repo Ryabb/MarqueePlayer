@@ -1,4 +1,4 @@
-//! What a plugin's pages hold (docs/features/plugins.md, "Pages"): a tree of nodes the app
+//! What a plugin's pages hold (docs/writing-plugins.md, "Pages"): a tree of nodes the app
 //! draws with its own widgets, so a plugin's page looks and reads like the rest of the app,
 //! follows the theme and works with the keyboard and a screen reader. A plugin never brings
 //! markup or code into the window.

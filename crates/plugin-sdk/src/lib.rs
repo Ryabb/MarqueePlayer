@@ -1,5 +1,5 @@
-//! Writing a Marquee Player plugin in Rust (docs/features/plugins.md, "Writing a plugin in
-//! Rust"). A plugin is a type that answers each [`Event`] with a list of [`Action`]s; [`export!`]
+//! Writing a Marquee Player plugin in Rust (docs/writing-plugins.md, "Writing it in Rust"). A
+//! plugin is a type that answers each [`Event`] with a list of [`Action`]s; [`export!`]
 //! makes it the module's, with the exports the app calls and the JSON read and written for it.
 //!
 //! ```
@@ -98,8 +98,8 @@ macro_rules! export {
     };
 }
 
-/// What [`export!`] calls: the module's side of docs/features/plugins.md, "How a plugin is
-/// built". Memory goes back and forth as boxed byte slices, so what one side allocates the
+/// What [`export!`] calls: the module's side of docs/writing-plugins.md, "How a module talks to
+/// the app". Memory goes back and forth as boxed byte slices, so what one side allocates the
 /// other can free.
 #[doc(hidden)]
 pub mod __abi {
