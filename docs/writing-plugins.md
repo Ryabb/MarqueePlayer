@@ -54,9 +54,9 @@ icon = "sparkle"             # one of the app's own (below); a plain one otherwi
 ```
 
 - `network` lists up to 16 host names, with a port when it is not the scheme's own. `$server`
-  means whichever music server you are signed in to. Requests go nowhere else. An IPv4 address
-  is written as four plain numbers (`192.0.2.1`); one written any other way (`3221225985`,
-  `0xc0.0.2.1`) is refused.
+  means whichever music server the user is signed in to. Requests go nowhere else. An IPv4
+  address is written as four plain numbers (`192.0.2.1`); one written any other way
+  (`3221225985`, `0xc0.0.2.1`) is refused.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - A manifest larger than 64 KiB, an `api` newer than the app speaks, or an ID, entry or host
