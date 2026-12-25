@@ -145,7 +145,7 @@ It may import these from module `marquee`, and nothing else:
 | `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute. The log goes into Copy diagnostics, so never log a token, a password or what a secret field held |
 | `now() -> i64` | Milliseconds since 1970 |
 | `random(ptr: i32, len: i32)` | Fills the buffer from the system's secure random source |
-| `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none, or the key is not one |
+| `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none, or the key is not one. Called from `mp_alloc` itself, it stops the module |
 | `storage_set(kp: i32, kl: i32, vp: i32, vl: i32) -> i32` | Keep a value (UTF-8, up to 1 MiB) under a key (1 to 64 of `a-z 0-9 - _ . :`); 0 when kept, 1 when refused |
 | `storage_remove(ptr: i32, len: i32)` | Forget a key |
 

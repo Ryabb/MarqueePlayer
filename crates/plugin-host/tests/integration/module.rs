@@ -236,6 +236,31 @@ fn the_apps_functions_spend_the_calls_fuel() {
 }
 
 #[test]
+fn a_value_asked_for_from_mp_alloc_stops_the_module_not_the_app() {
+    // Once it is sent something, its mp_alloc asks for "k" too, which would place the value
+    // with mp_alloc again, and so on down, until the thread's stack ran out.
+    let module = wat(r#"(module
+        (import "marquee" "storage_get" (func $get (param i32 i32) (result i64)))
+        (memory (export "memory") 4)
+        (data (i32.const 512) "k")
+        (global $bump (mut i32) (i32.const 65536))
+        (global $on (mut i32) (i32.const 0))
+        (func (export "mp_alloc") (param $n i32) (result i32) (local $p i32)
+            (if (global.get $on) (then (drop (call $get (i32.const 512) (i32.const 1)))))
+            (local.set $p (global.get $bump))
+            (global.set $bump (i32.add (global.get $bump) (local.get $n)))
+            (local.get $p))
+        (func (export "mp_event") (param i32 i32) (result i64)
+            (global.set $on (i32.const 1))
+            (drop (call $get (i32.const 512) (i32.const 1)))
+            (i64.const 0)))"#);
+    let values = Values::default();
+    values.0.lock().unwrap().insert("k".into(), "v".into());
+    let mut i = Instance::load(&module, Box::new(values), |_, _| {}).unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("mp_alloc")));
+}
+
+#[test]
 fn random_bytes_come_from_the_system_as_many_as_asked() {
     // Fills 16 bytes and logs whether any is not zero.
     let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))

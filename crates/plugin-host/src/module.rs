@@ -57,6 +57,9 @@ struct HostState {
     storage: Box<dyn Storage>,
     log: Log,
     lines: Lines,
+    /// `storage_get` is placing a value with the module's `mp_alloc`, which may not ask for
+    /// another: each would enter the module again, deeper, until the thread's stack ran out.
+    giving: bool,
 }
 
 /// Counts the lines of each minute against [`LOG_LINES`].
@@ -226,10 +229,16 @@ fn linker(engine: &Engine) -> Linker<HostState> {
                 return Ok(-1);
             }
         };
+        if caller.data().giving {
+            return Err(Error::new("storage_get called from mp_alloc"));
+        }
         let Some(value) = caller.data().storage.get(&key) else { return Ok(-1) };
         charge(&mut caller, value.len() as u64)?;
         let alloc = caller.get_export("mp_alloc").and_then(Extern::into_func).ok_or_else(|| Error::new("no mp_alloc export"))?.typed(&caller)?;
-        give(&mut caller, &memory, &alloc, value.as_bytes())
+        caller.data_mut().giving = true;
+        let given = give(&mut caller, &memory, &alloc, value.as_bytes());
+        caller.data_mut().giving = false;
+        given
     }).expect("one definition");
     // 0 when kept; 1 when refused (a key that is not plain, a value over STORAGE_VALUE or not
     // UTF-8, or no room left), which is logged.
@@ -325,7 +334,7 @@ impl Instance {
         let module = Module::new(&engine, wasm).map_err(|e| Fault::Load(short(e)))?;
         check_shape(&module).map_err(Fault::Load)?;
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).table_elements(TABLE).instances(1).memories(1).tables(4).build();
-        let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), lines: Lines::default() });
+        let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), lines: Lines::default(), giving: false });
         store.limiter(|s| &mut s.limits);
         store.set_fuel(FUEL).map_err(|e| Fault::Load(short(e)))?;
         let instance = linker(&engine).instantiate_and_start(&mut store, &module).map_err(|e| match fault(e) {
