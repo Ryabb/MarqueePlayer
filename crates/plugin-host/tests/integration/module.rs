@@ -154,7 +154,26 @@ fn a_refused_value_is_told_and_logged() {
 }
 
 #[test]
-fn random_bytes_come_from_the_system_and_not_too_many() {
+fn calls_past_a_limit_are_refused_and_the_module_goes_on() {
+    // A 65-byte key to set, get and remove, a 2 MiB value, and a log line far over the longest
+    // kept; then "kv", to show it went on.
+    let body = r#"(if (i32.ne (call $set (i32.const 0) (i32.const 65) (i32.const 513) (i32.const 1)) (i32.const 0))
+            (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+        (if (i32.ne (call $set (i32.const 512) (i32.const 1) (i32.const 0) (i32.const 2097152)) (i32.const 0))
+            (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+        (if (i64.eq (call $get (i32.const 0) (i32.const 65)) (i64.const -1))
+            (then (call $log (i32.const 3) (i32.const 1024) (i32.const 7))))
+        (call $remove (i32.const 0) (i32.const 65))
+        (call $log (i32.const 3) (i32.const 0) (i32.const 100000))
+        (call $log (i32.const 3) (i32.const 512) (i32.const 2))"#;
+    let (i, lines) = load(&guest(STORAGE, body, "refused"));
+    i.unwrap().call(b"x").unwrap();
+    let key = "storage: a key over 64 bytes";
+    assert_eq!(texts(&lines), [key, "refused", "storage: a value over 1024 KiB", "refused", key, "refused", key, "kvrefused", "kv"]);
+}
+
+#[test]
+fn random_bytes_come_from_the_system_as_many_as_asked() {
     // Fills 16 bytes and logs whether any is not zero.
     let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))
         (import "marquee" "log" (func $log (param i32 i32 i32)))"#;
@@ -164,6 +183,8 @@ fn random_bytes_come_from_the_system_and_not_too_many() {
     let (i, lines) = load(&guest(imports, body, ""));
     i.unwrap().call(b"x").unwrap();
     assert_eq!(texts(&lines), ["kv"]);
-    let mut i = load(&guest(imports, "(call $random (i32.const 2048) (i32.const 5000))", "")).0.unwrap();
-    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("random")));
+    load(&guest(imports, "(call $random (i32.const 2048) (i32.const 50000))", "")).0.unwrap().call(b"x").unwrap();
+    // Only a buffer past the end of its memory (4 pages) stops it.
+    let mut i = load(&guest(imports, "(call $random (i32.const 260000) (i32.const 5000))", "")).0.unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("outside its memory")));
 }

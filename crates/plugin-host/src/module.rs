@@ -30,7 +30,6 @@ pub const LOG_TEXT: usize = 2000;
 pub const LOG_LINES: u32 = 120;
 /// A stored value, at most; the app's [`Storage`] caps them all together.
 pub const STORAGE_VALUE: usize = 1024 * 1024;
-pub const RANDOM_MAX: usize = 4096;
 
 /// The host functions a module may import from `marquee`, with their parameters and results.
 const IMPORTS: &[(&str, &[ValType], &[ValType])] = &[
@@ -117,8 +116,17 @@ fn give(mut ctx: impl AsContextMut, memory: &Memory, alloc: &TypedFunc<i32, i32>
     Ok(pack(ptr as u32, len as u32))
 }
 
-fn key(memory: &Memory, ctx: impl AsContext, ptr: i32, len: i32) -> Result<String, Error> {
-    String::from_utf8(read(memory, ctx, ptr, len, 64)?).map_err(|_| Error::new("a key that is not UTF-8"))
+/// A storage key, or why it is not one; only a pointer outside the memory is an error.
+fn key(memory: &Memory, ctx: impl AsContext, ptr: i32, len: i32) -> Result<Result<String, String>, Error> {
+    if len as u32 as usize > 64 {
+        return Ok(Err("a key over 64 bytes".into()));
+    }
+    Ok(String::from_utf8(read(memory, ctx, ptr, len, 64)?).map_err(|_| "a key that is not UTF-8".into()))
+}
+
+/// A call past a limit is refused and logged, not a fault: the module goes on.
+fn refused(caller: &mut Caller<'_, HostState>, why: String) {
+    (caller.data_mut().log)(log::Level::Warn, format!("storage: {why}"));
 }
 
 fn now_ms() -> i64 {
@@ -128,7 +136,9 @@ fn now_ms() -> i64 {
 fn linker(engine: &Engine) -> Linker<HostState> {
     let mut l = Linker::new(engine);
     l.func_wrap("marquee", "log", |mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32| -> Result<(), Error> {
-        let bytes = read(&memory_of(&caller)?, &caller, ptr, len, 64 * 1024)?;
+        // Cut, not refused: no more is read than the longest line kept could take.
+        let len = (len as u32).min(LOG_TEXT as u32 * 4) as i32;
+        let bytes = read(&memory_of(&caller)?, &caller, ptr, len, LOG_TEXT * 4)?;
         let text: String = String::from_utf8_lossy(&bytes).chars().filter(|c| !c.is_control()).take(LOG_TEXT).collect();
         let level = match level {
             ..=1 => log::Level::Error,
@@ -151,40 +161,57 @@ fn linker(engine: &Engine) -> Linker<HostState> {
         Ok(())
     }).expect("one definition");
     l.func_wrap("marquee", "now", |_: Caller<'_, HostState>| -> i64 { now_ms() }).expect("one definition");
+    // As many bytes as asked: a buffer can be no larger than the module's memory.
     l.func_wrap("marquee", "random", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
-        let len = len as u32 as usize;
-        if len > RANDOM_MAX {
-            return Err(Error::new(format!("random: more than {RANDOM_MAX} bytes")));
+        let memory = memory_of(&caller)?;
+        let (ptr, len) = (ptr as u32 as usize, len as u32 as usize);
+        if ptr.checked_add(len).is_none_or(|end| end > memory.data_size(&caller)) {
+            return Err(Error::new("a pointer outside its memory"));
         }
         let mut buf = vec![0; len];
         getrandom::getrandom(&mut buf).map_err(|e| Error::new(format!("random: {e}")))?;
-        memory_of(&caller)?.write(&mut caller, ptr as u32 as usize, &buf).map_err(|_| Error::new("a pointer outside its memory"))
+        memory.write(&mut caller, ptr, &buf).map_err(|_| Error::new("a pointer outside its memory"))
     }).expect("one definition");
-    // -1 when there is no value; else where it was put, with the module's own mp_alloc.
+    // -1 when there is no value (or no such key can be); else where it was put, with the
+    // module's own mp_alloc.
     l.func_wrap("marquee", "storage_get", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<i64, Error> {
         let memory = memory_of(&caller)?;
-        let key = key(&memory, &caller, ptr, len)?;
+        let key = match key(&memory, &caller, ptr, len)? {
+            Ok(k) => k,
+            Err(why) => {
+                refused(&mut caller, why);
+                return Ok(-1);
+            }
+        };
         let Some(value) = caller.data().storage.get(&key) else { return Ok(-1) };
         let alloc = caller.get_export("mp_alloc").and_then(Extern::into_func).ok_or_else(|| Error::new("no mp_alloc export"))?.typed(&caller)?;
         give(&mut caller, &memory, &alloc, value.as_bytes())
     }).expect("one definition");
-    // 0 when kept; 1 when refused (a key that is not plain, or no room left), which is logged.
+    // 0 when kept; 1 when refused (a key that is not plain, a value over STORAGE_VALUE or not
+    // UTF-8, or no room left), which is logged.
     l.func_wrap("marquee", "storage_set", |mut caller: Caller<'_, HostState>, kp: i32, kl: i32, vp: i32, vl: i32| -> Result<i32, Error> {
         let memory = memory_of(&caller)?;
-        let key = key(&memory, &caller, kp, kl)?;
-        let value = String::from_utf8(read(&memory, &caller, vp, vl, STORAGE_VALUE)?).map_err(|_| Error::new("a value that is not UTF-8"))?;
-        let s = caller.data_mut();
-        match s.storage.set(&key, Some(&value)) {
+        let value = if vl as u32 as usize > STORAGE_VALUE {
+            Err(format!("a value over {} KiB", STORAGE_VALUE / 1024))
+        } else {
+            String::from_utf8(read(&memory, &caller, vp, vl, STORAGE_VALUE)?).map_err(|_| "a value that is not UTF-8".into())
+        };
+        let kept = key(&memory, &caller, kp, kl)?.and_then(|key| caller.data_mut().storage.set(&key, Some(&value?)));
+        match kept {
             Ok(()) => Ok(0),
             Err(why) => {
-                (s.log)(log::Level::Warn, format!("storage: {why}"));
+                refused(&mut caller, why);
                 Ok(1)
             }
         }
     }).expect("one definition");
     l.func_wrap("marquee", "storage_remove", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
-        let key = key(&memory_of(&caller)?, &caller, ptr, len)?;
-        let _ = caller.data_mut().storage.set(&key, None);
+        match key(&memory_of(&caller)?, &caller, ptr, len)? {
+            Ok(key) => {
+                let _ = caller.data_mut().storage.set(&key, None);
+            }
+            Err(why) => refused(&mut caller, why),
+        }
         Ok(())
     }).expect("one definition");
     l

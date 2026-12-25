@@ -1,6 +1,6 @@
-//! The app's functions (docs/features/plugins.md, "How a plugin is built"), as safe calls that
-//! keep within what the app takes: a call past one of its limits would stop the module, so
-//! these cut the text, split the buffer or refuse the key first.
+//! The app's functions (docs/features/plugins.md, "How a plugin is built"), as safe calls. The
+//! app refuses a call past one of its limits; these cut the text or refuse the key first, so a
+//! plugin hears why at once.
 //!
 //! Built for `wasm32` they are the module's `marquee` imports. Elsewhere they are stand-ins for
 //! a plugin's own tests: the log goes to standard error, the random bytes are not secure, and
@@ -8,8 +8,6 @@
 
 /// The most of a log line the app keeps, in characters.
 pub const LOG_TEXT: usize = 2000;
-/// The most bytes one `random` call takes.
-pub const RANDOM_MAX: usize = 4096;
 /// The most bytes a stored value holds.
 pub const STORAGE_VALUE: usize = 1024 * 1024;
 
@@ -51,9 +49,7 @@ pub fn now() -> i64 {
 
 /// Fills `buf` from the system's secure random source.
 pub fn random(buf: &mut [u8]) {
-    for chunk in buf.chunks_mut(RANDOM_MAX) {
-        sys::random(chunk);
-    }
+    sys::random(buf);
 }
 
 /// A value the app did not keep: a key that is not 1 to 64 of `a-z 0-9 - _ . :`, a value over
