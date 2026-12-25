@@ -1,6 +1,7 @@
 //! `MP_BENCH=plugins`: Settings > Connections > Plugins and the plugins it starts, end to end in
 //! the real app, with plugins it writes into the plugins folder itself (WAT, made into modules
-//! here). Nothing leaves the machine: the one host a plugin is allowed is never asked.
+//! here). Nothing leaves the machine: the one host a plugin is allowed is never asked, and
+//! another's pictures come from a stand-in on a loopback port.
 //! `bench-plugins.txt` and `plugins-*.png`:
 //!
 //! - the list: each plugin with what it asks for, none allowed, nothing running; Find a setting;
@@ -11,7 +12,9 @@
 //! - one whose module does not load: allowed, marked as stopped with an error;
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
 //!   the albums it left out in the page's own; turned off, the page as the app arranges it;
-//! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist;
+//! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
+//!   pictures asked only of the host it was allowed (a stand-in on this machine), a
+//!   placeholder for the one that is not there;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
@@ -96,6 +99,44 @@ fn answering(a: u8, b: u8, reply: &str) -> Vec<u8> {
 /// The artist page's sections: (title, album IDs).
 fn sections(app: &AppWindow) -> Vec<(String, Vec<i64>)> {
     app.global::<crate::ArtistPage>().get_sections().iter().map(|s| (s.title.to_string(), s.albums.iter().map(|a| a.id as i64).collect())).collect()
+}
+
+/// The paths a stand-in was asked for.
+type Asked = Rc<RefCell<Option<std::sync::Arc<std::sync::Mutex<Vec<String>>>>>>;
+
+/// A stand-in for a plugin's picture host, on a loopback port: `/cover.png` is a picture, any
+/// other path a 404. Its root, and the paths it is asked for.
+fn pictures() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let root = format!("http://{}", listener.local_addr().expect("its address"));
+    let img = image::RgbaImage::from_fn(240, 240, |x, y| image::Rgba([40 + (x / 2) as u8, 90, 60 + (y / 2) as u8, 255]));
+    let mut png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).expect("a PNG");
+    let paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = paths.clone();
+    std::thread::Builder::new()
+        .name("bench-pictures".into())
+        .spawn(move || {
+            for mut c in listener.incoming().flatten() {
+                let mut req = Vec::new();
+                let mut buf = [0u8; 4096];
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match c.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let path = String::from_utf8_lossy(&req).split(' ').nth(1).unwrap_or_default().to_owned();
+                let body: &[u8] = if path == "/cover.png" { &png } else { b"" };
+                let status = if body.is_empty() { "404 Not Found" } else { "200 OK" };
+                seen.lock().unwrap().push(path);
+                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = c.write_all(body);
+            }
+        })
+        .expect("the stand-in's thread");
+    (root, paths)
 }
 
 /// The sidebar's entry for a page of bench-hello.
@@ -301,20 +342,30 @@ pub fn run() {
     });
 
     // ---- a page of tiles -------------------------------------------------------------------
-    step!(500, |st, app, _r| {
-        let reply = r#"{"actions": [{"type": "show_page", "page": "discover", "children": [{"kind": "section", "title": "Picked for you", "children": [{"kind": "tiles", "tiles": [
-            {"id": "album:1", "title": "First Light", "line": "Aardvark Quartet"}, {"id": "album:2", "title": "Second Wind", "line": "The Example Ensemble"},
-            {"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true}]}]}]}]}"#.replace('\n', "");
-        install(&st.paths.plugins(), "bench-tiles", "\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\"", &answering(b'p', b'a', &reply));
+    // Their pictures from a stand-in on this machine, the one host the plugin is allowed: one
+    // there, one it has not, and one on a host the plugin was not allowed, never asked for.
+    let asked: Asked = Rc::default();
+    let a = asked.clone();
+    step!(500, move |st, app, _r| {
+        let (root, paths) = pictures();
+        *a.borrow_mut() = Some(paths);
+        let reply = format!(r#"{{"actions": [{{"type": "show_page", "page": "discover", "children": [{{"kind": "section", "title": "Picked for you", "children": [{{"kind": "tiles", "tiles": [
+            {{"id": "album:1", "title": "First Light", "line": "Aardvark Quartet", "image": "{root}/cover.png"}}, {{"id": "album:2", "title": "Second Wind", "line": "The Example Ensemble", "image": "{root}/missing.png"}},
+            {{"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true, "image": "https://img.example.test/a.png"}}]}}]}}]}}]}}"#).replace('\n', "");
+        let host = root.trim_start_matches("http://");
+        install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-tiles".into(), true);
         app.global::<Actions>().invoke_plugin_page_open("plugin:bench-tiles/discover".into());
     });
-    step!(1200, |_st, app, r| {
+    step!(2000, move |_st, app, r| {
         let blocks = app.global::<Plugins>().get_blocks();
         let tiles: Vec<_> = blocks.row_data(1).map(|b| b.tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.round, t.has_image)).collect()).unwrap_or_default();
-        check(r, "its tiles drawn as one block, the artist's round, each with its placeholder", blocks.row_count() == 2 && blocks.row_data(1).is_some_and(|b| b.kind == 7)
-            && tiles == [("album:1".into(), "First Light".into(), false, false), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false)], format!("{tiles:?}"));
+        check(r, "its tiles drawn as one block, the artist's round, a picture where it could be had and a placeholder where not", blocks.row_count() == 2 && blocks.row_data(1).is_some_and(|b| b.kind == 7)
+            && tiles == [("album:1".into(), "First Light".into(), false, true), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false)], format!("{tiles:?}"));
+        let mut paths = asked.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        paths.sort();
+        check(r, "pictures asked only of the host it was allowed, once each", paths == ["/cover.png", "/missing.png"], format!("{paths:?}"));
         snapshot(app, "plugins-05-tiles");
     });
 

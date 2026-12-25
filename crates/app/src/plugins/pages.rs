@@ -2,7 +2,7 @@
 //! of a running plugin, after the app's own, and the page itself (Page.plugin, plugin.slint),
 //! drawn from what the plugin last showed on it. The plugin hears `page_opened` each time it is
 //! opened, `pressed` for a button pressed on it, `submitted` for Enter in a field, and `toggled`
-//! for a switch turned.
+//! for a switch turned. A tile's picture comes from `images.rs`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -77,7 +77,7 @@ pub fn fill(st: &Rc<State>, plugin: &str, page: &str) -> bool {
     g.set_open(entry_id(plugin, page).into());
     g.set_title(title.into());
     let key = (plugin.to_string(), page.to_string());
-    g.set_blocks(SHOWN.with(|s| blocks(s.borrow().get(&key).map_or(&[][..], Vec::as_slice))));
+    g.set_blocks(SHOWN.with(|s| blocks(plugin, s.borrow().get(&key).map_or(&[][..], Vec::as_slice))));
     OPEN.with(|o| *o.borrow_mut() = Some(key));
     super::send(plugin, Event::PageOpened { page: page.into() });
     true
@@ -97,7 +97,7 @@ pub fn shown(st: &Rc<State>, plugin: &str, page: String, children: Vec<Node>) {
     if OPEN.with(|o| o.borrow().as_ref() == Some(&key))
         && let Some(app) = st.app.upgrade()
     {
-        app.global::<Plugins>().set_blocks(blocks(&children));
+        app.global::<Plugins>().set_blocks(blocks(plugin, &children));
     }
     SHOWN.with(|s| s.borrow_mut().insert(key, children));
 }
@@ -149,6 +149,24 @@ fn turn(nodes: &mut [Node], id: &str, on: bool) {
     }
 }
 
+/// Pictures of `plugin`'s came in (`images.rs`): its tiles on screen that were waiting show
+/// them, and the rest of the page stays as it is.
+pub fn pictures_came(st: &Rc<State>, plugin: &str) {
+    if OPEN.with(|o| o.borrow().as_ref().is_none_or(|(p, _)| p != plugin)) {
+        return;
+    }
+    let Some(app) = st.app.upgrade() else { return };
+    for b in app.global::<Plugins>().get_blocks().iter().filter(|b| b.kind == 7) {
+        for (i, t) in b.tiles.iter().enumerate() {
+            if !t.has_image
+                && let Some(image) = super::images::get(plugin, &t.url)
+            {
+                b.tiles.set_row_data(i, PluginTile { image, has_image: true, ..t });
+            }
+        }
+    }
+}
+
 /// A plugin stopped: what its pages showed is forgotten, and one on screen gives way to Home.
 pub fn forget(st: &Rc<State>, plugin: &str) {
     SHOWN.with(|s| s.borrow_mut().retain(|(p, _), _| p != plugin));
@@ -157,19 +175,19 @@ pub fn forget(st: &Rc<State>, plugin: &str) {
     }
 }
 
-fn blocks(nodes: &[Node]) -> ModelRc<PluginBlock> {
+fn blocks(plugin: &str, nodes: &[Node]) -> ModelRc<PluginBlock> {
     let mut out = Vec::new();
-    flatten(nodes, 0, &mut out);
+    flatten(plugin, nodes, 0, &mut out);
     ModelRc::new(VecModel::from(out))
 }
 
-fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
+fn flatten(plugin: &str, nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
     for n in nodes {
         let b = PluginBlock { depth, id: n.id.as_deref().unwrap_or("").into(), ..Default::default() };
         match &n.body {
             Body::Section { title, note, children } => {
                 out.push(PluginBlock { kind: 0, text: title.into(), note: note.into(), ..b });
-                flatten(children, depth + 1, out);
+                flatten(plugin, children, depth + 1, out);
             }
             Body::Text { text, tone } => out.push(PluginBlock { kind: 1, text: text.into(), tone: *tone as i32, ..b }),
             Body::Button { label, primary } => out.push(PluginBlock { kind: 2, text: label.into(), primary: *primary, ..b }),
@@ -185,7 +203,7 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
             Body::Notice { title, text, tone, busy, button } => {
                 out.push(PluginBlock { kind: 6, text: title.into(), note: text.into(), tone: *tone as i32, busy: *busy, buttons: plugin_buttons(button), ..b });
             }
-            Body::Tiles { tiles } => out.push(PluginBlock { kind: 7, tiles: plugin_tiles(tiles), ..b }),
+            Body::Tiles { tiles } => out.push(PluginBlock { kind: 7, tiles: plugin_tiles(plugin, tiles), ..b }),
         }
     }
 }
@@ -195,14 +213,20 @@ fn plugin_buttons<'a>(buttons: impl IntoIterator<Item = &'a RowButton>) -> Model
     ModelRc::new(VecModel::from(buttons))
 }
 
-fn plugin_tiles(tiles: &[Tile]) -> ModelRc<PluginTile> {
-    let tiles: Vec<PluginTile> = tiles.iter().map(|t| PluginTile {
-        id: t.id.as_deref().unwrap_or("").into(),
-        title: t.title.as_str().into(),
-        line: t.line.as_str().into(),
-        tint: crate::covers::tint_for(&t.title),
-        round: t.round,
-        ..Default::default()
+/// Each with its picture if it has come, else asked for (`images::get`).
+fn plugin_tiles(plugin: &str, tiles: &[Tile]) -> ModelRc<PluginTile> {
+    let tiles: Vec<PluginTile> = tiles.iter().map(|t| {
+        let image = super::images::get(plugin, &t.image);
+        PluginTile {
+            id: t.id.as_deref().unwrap_or("").into(),
+            title: t.title.as_str().into(),
+            line: t.line.as_str().into(),
+            url: t.image.as_str().into(),
+            has_image: image.is_some(),
+            image: image.unwrap_or_default(),
+            tint: crate::covers::tint_for(&t.title),
+            round: t.round,
+        }
     }).collect();
     ModelRc::new(VecModel::from(tiles))
 }
@@ -223,7 +247,7 @@ mod tests {
             {"kind": "text", "text": "after"}
         ]"#).unwrap();
         let mut out = Vec::new();
-        flatten(&tree, 0, &mut out);
+        flatten("p", &tree, 0, &mut out);
         let seen: Vec<_> = out.iter().map(|b| (b.kind, b.depth, b.text.as_str(), b.tone, b.id.as_str())).collect();
         assert_eq!(seen, [(0, 0, "A", 0, ""), (1, 1, "t", Tone::Attention as i32, ""), (0, 1, "B", 0, ""), (2, 2, "Go", 0, "go"), (1, 0, "after", 0, "")]);
         assert!(out[3].primary && out[0].note == "n");
@@ -238,7 +262,7 @@ mod tests {
             {"kind": "row", "title": "3"}
         ]"#).unwrap();
         let mut out = Vec::new();
-        flatten(&tree, 0, &mut out);
+        flatten("p", &tree, 0, &mut out);
         assert_eq!(out.iter().map(|b| b.joined).collect::<Vec<_>>(), [false, true, false, false]);
         assert_eq!((out[0].status.as_str(), out[0].buttons.row_data(0).map(|b| b.id)), ("New", Some("ok:1".into())));
     }
@@ -253,14 +277,14 @@ mod tests {
             ]}
         ]"#).unwrap();
         let mut out = Vec::new();
-        flatten(&tree, 0, &mut out);
+        flatten("p", &tree, 0, &mut out);
         assert_eq!((out[0].kind, out[0].text.as_str(), out[0].note.as_str(), out[0].value.as_str()), (4, "Look for", "An artist", "Aardvark"));
         let switches: Vec<_> = out[2..].iter().map(|b| (b.kind, b.id.as_str(), b.note.as_str(), b.on, b.joined)).collect();
         assert_eq!(switches, [(5, "a", "h", true, false), (5, "b", "", false, true)]);
         // Turned on the page: kept, for when it is drawn again.
         turn(&mut tree, "b", true);
         let mut again = Vec::new();
-        flatten(&tree, 0, &mut again);
+        flatten("p", &tree, 0, &mut again);
         assert!(again[3].on && again[2].on);
     }
 
@@ -271,7 +295,7 @@ mod tests {
             {"kind": "notice", "title": "Nothing here", "tone": "dim"}
         ]"#).unwrap();
         let mut out = Vec::new();
-        flatten(&tree, 0, &mut out);
+        flatten("p", &tree, 0, &mut out);
         let seen: Vec<_> = out.iter().map(|b| (b.kind, b.text.as_str(), b.note.as_str(), b.tone, b.busy, b.buttons.row_count())).collect();
         assert_eq!(seen, [(6, "Looking", "A moment.", 0, true, 1), (6, "Nothing here", "", Tone::Dim as i32, false, 0)]);
         assert_eq!(out[0].buttons.row_data(0).map(|b| b.id), Some("cancel".into()));
@@ -281,7 +305,7 @@ mod tests {
     fn tiles_come_as_one_block_each_with_its_placeholder() {
         let tree: Vec<Node> = serde_json::from_str(r#"[{"kind": "tiles", "tiles": [{"id": "album:1", "title": "First Light", "line": "Aardvark Quartet"}, {"title": "Aardvark Quartet", "round": true}]}]"#).unwrap();
         let mut out = Vec::new();
-        flatten(&tree, 0, &mut out);
+        flatten("p", &tree, 0, &mut out);
         let tiles: Vec<_> = out[0].tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.line.to_string(), t.round, t.has_image)).collect();
         assert_eq!((out.len(), out[0].kind), (1, 7));
         assert_eq!(tiles, [("album:1".into(), "First Light".into(), "Aardvark Quartet".into(), false, false), (String::new(), "Aardvark Quartet".into(), String::new(), true, false)]);

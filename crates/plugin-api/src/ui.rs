@@ -115,6 +115,11 @@ pub struct Tile {
     pub title: String,
     #[serde(default)]
     pub line: String,
+    /// Its picture's `https://` (or `http://`) address, on a host the plugin may reach: the app
+    /// fetches it, as it does a station's logo. The placeholder stays when there is none, or it
+    /// cannot be had.
+    #[serde(default)]
+    pub image: String,
     /// Round, for a person, as the app's artist tiles.
     #[serde(default)]
     pub round: bool,
@@ -243,6 +248,10 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize, chars: &mut usize) 
                     }
                     t.title = label(&t.title, 200);
                     t.line = label(&t.line, 200);
+                    t.image = t.image.trim().to_string();
+                    if t.image.len() > 2048 {
+                        return Err("a tile's image address over 2048 bytes".into());
+                    }
                 }
             }
         }
@@ -351,6 +360,11 @@ mod tests {
         let Body::Tiles { tiles } = &tree[0].body else { panic!() };
         assert_eq!((tiles[0].id.as_deref(), tiles[0].title.as_str(), tiles[1].id.is_none(), tiles[1].round), (Some("album:1"), "First Light", true, true));
         assert!(prepare(&mut nodes(r#"[{"kind": "tiles", "tiles": [{"id": "Album 1", "title": "x"}]}]"#)).unwrap_err().contains("tile ID"));
+        let mut pictured = nodes(r#"[{"kind": "tiles", "tiles": [{"title": "x", "image": " https://img.example.com/1.jpg "}]}]"#);
+        prepare(&mut pictured).unwrap();
+        assert!(matches!(&pictured[0].body, Body::Tiles { tiles } if tiles[0].image == "https://img.example.com/1.jpg"));
+        let far = format!(r#"[{{"kind": "tiles", "tiles": [{{"title": "x", "image": "https://img.example.com/{}"}}]}}]"#, "x".repeat(2048));
+        assert!(prepare(&mut nodes(&far)).unwrap_err().contains("image"));
         let tile = r#"{"title": "x"}"#;
         let mut big = nodes(&format!(r#"[{{"kind": "tiles", "tiles": [{}]}}]"#, vec![tile; MAX_NODES].join(",")));
         assert!(prepare(&mut big).unwrap_err().contains("nodes"), "the node holding them counts too");

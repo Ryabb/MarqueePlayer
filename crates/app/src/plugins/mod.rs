@@ -4,6 +4,7 @@
 //!
 //! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
+//! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
@@ -13,6 +14,7 @@
 
 pub mod artist;
 mod catalog;
+mod images;
 mod net;
 pub mod pages;
 mod storage;
@@ -181,6 +183,7 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
     if !on {
         pages::forget(st, id);
         artist::forget(st, id);
+        images::forget(id);
     }
     st.save_settings_soon();
     show(st);
@@ -247,6 +250,14 @@ fn show(st: &Rc<State>) {
     } else {
         app.global::<Plugins>().set_list(ModelRc::new(VecModel::from(rows)));
     }
+}
+
+/// Whether the running plugin `id` may reach `url`'s host, as its requests may
+/// (`plugin_host::policy`): a host it was allowed, or the signed-in server for `$server`.
+fn may_reach(id: &str, url: &str) -> bool {
+    let Ok(host) = plugin_host::policy::authority(url) else { return false };
+    let server = SERVER.with(|s| s.borrow().as_ref().and_then(|s| s.url.as_deref()).and_then(|u| plugin_host::policy::authority(u).ok()));
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && e.found.manifest.id == id && e.found.manifest.permissions.may_reach(&host, server.as_deref())))
 }
 
 fn current_server() -> Option<ServerInfo> {

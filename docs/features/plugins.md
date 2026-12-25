@@ -154,6 +154,11 @@ while you are signed out. A request with a user name or password in its address,
 answered `refused`. The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are
 out at once, and the rest wait their turn.
 
+A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
+the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,
+up to 4 MiB; it is kept in memory for the session, and one that cannot be had is not asked for
+again until the app starts again.
+
 ## Pages
 
 Each page in a running plugin's manifest has an entry in the sidebar, after the app's own and
@@ -186,7 +191,7 @@ the plugin shows something, the page says there is nothing to show yet.
 | `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; it needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
 | `switch` | A setting's row: a `label`, a quieter `hint` under it and a switch, `on` or not; it needs an `id`, which `toggled` reports. Switches one after another stand together, as in Settings |
 | `notice` | Where the page stands, on its own and centred, for a page that is loading, failed or empty: a `title`, a quieter `text` under it, a `tone`, `busy` for the app's own mark of work under way, and an optional `button` (`id`, `label`) under it, which `pressed` reports |
-| `tiles` | Tiles side by side, wrapping, drawn as the app's album tiles: each with a `title`, a quieter `line` under it, `round` for a person, and an `id`, which `pressed` reports, for one that can be pressed. Until it has a picture, a tile shows a placeholder in a colour of its title's. Each tile counts as a node |
+| `tiles` | Tiles side by side, wrapping, drawn as the app's album tiles: each with a `title`, a quieter `line` under it, an `image` address, `round` for a person, and an `id`, which `pressed` reports, for one that can be pressed. Until its picture has come, or when it cannot be had, a tile shows a placeholder in a colour of its title's. Each tile counts as a node |
 
 A field shows its `value` each time the page is drawn: when the plugin shows the page again,
 or it is opened again, what was typed gives way to it, so a plugin that wants to keep what was
