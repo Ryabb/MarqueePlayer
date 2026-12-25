@@ -53,7 +53,8 @@ pub enum Event {
     /// ([`Action::ShowSearch`]). Only with the `search` permission.
     Searched { query: String },
     /// An action of the plugin's last reply was not carried out: its `type`, and why. Not sent
-    /// for `http`, which `http_done` answers, nor for the reply to a `refused`.
+    /// for a request `http_done` answers (only for an `http` action that cannot be read), nor
+    /// for the reply to a `refused`.
     Refused { action: String, why: String },
     /// An event of a later app than the plugin was built for, which it may leave unanswered.
     /// The app never sends this one; it is what any other `type` reads as.

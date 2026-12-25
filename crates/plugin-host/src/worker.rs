@@ -185,13 +185,15 @@ impl Run {
         }
     }
 
-    /// Logged, and kept to tell the plugin once its reply is carried out; `http` is answered
-    /// with `http_done` instead.
+    /// Logged, and kept to tell the plugin once its reply is carried out.
     fn refuse(&mut self, action: &str, why: String) {
-        (self.out)(Output::Refused { action: action.into(), why: why.clone() });
-        if action != "http" {
-            self.refusals.push((action.into(), why));
-        }
+        self.note(action, &why);
+        self.refusals.push((action.into(), why));
+    }
+
+    /// Logged only: a request, which `http_done` answers.
+    fn note(&mut self, action: &str, why: &str) {
+        (self.out)(Output::Refused { action: action.into(), why: why.into() });
     }
 
     fn act(&mut self, actions: Vec<Action>) {
@@ -235,7 +237,7 @@ impl Run {
             Ok(_) => format!("more than {MAX_QUEUED} requests waiting"),
             Err(why) => why,
         };
-        self.refuse("http", refused.clone());
+        self.note("http", &refused);
         // Answered too, so the plugin is not left waiting.
         self.in_flight += 1;
         let _ = self.tx.send(Msg::HttpDone(id, HttpResult::Refused { why: refused }));

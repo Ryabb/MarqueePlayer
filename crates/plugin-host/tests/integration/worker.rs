@@ -179,6 +179,15 @@ fn requests_go_out_through_the_apps_net_and_come_back_as_events() {
 }
 
 #[test]
+fn a_request_that_cannot_be_read_is_told_as_refused() {
+    // No method: there is nothing to answer with http_done.
+    let (_w, rx) = start(guest(LOG, r#"(call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 115)) (then (return (i64.const 0))))"#, r#"{"actions": [{"type": "http", "id": "x", "url": "https://api.example.com/"}]}"#));
+    let seen = until(&rx, logged(r#""type":"refused""#));
+    assert!(logs(&seen).last().unwrap().contains(r#""action":"http""#), "{seen:?}");
+}
+
+#[test]
 fn only_a_plugin_allowed_the_server_is_told_its_address() {
     let (tx, rx) = crossbeam_channel::unbounded();
     let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![] };
