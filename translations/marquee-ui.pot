@@ -537,7 +537,7 @@ msgstr ""
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr ""
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr ""
 
@@ -4140,6 +4140,14 @@ msgid "Appears on"
 msgstr ""
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr ""
 
@@ -4161,6 +4169,10 @@ msgstr ""
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
 msgstr ""
 
 #: crates/app/src/plugins/mod.rs
@@ -8239,6 +8251,26 @@ msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
 msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint

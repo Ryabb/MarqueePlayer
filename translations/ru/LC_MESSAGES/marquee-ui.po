@@ -543,7 +543,7 @@ msgstr "Убрать {} из медиатеки?"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "Треки из этой папки будут удалены из медиатеки, избранного и плейлистов вместе с историей прослушиваний. Файлы останутся на диске."
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "Убрать"
 
@@ -4173,6 +4173,14 @@ msgid "Appears on"
 msgstr "Встречается на"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "Это не хост: введите имя или адрес, с портом, если он нужен, например music.example.net:4533"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "Плагину можно разрешить не больше {} введённых вами хостов"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "Не удалось открыть папку плагинов"
 
@@ -4195,6 +4203,10 @@ msgstr "Читает вашу медиатеку."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
 msgstr "Узнаёт, что вы ищете."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "Обращается к хостам, которые вы для него введёте."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -8306,6 +8318,26 @@ msgstr "Скопируйте папку плагина в папку плаги�
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Раз в день у GitHub спрашивается, есть ли более новая версия у включённого вами плагина, который указывает, где публикуются его обновления. Ничего не устанавливается, пока вы не нажмёте «Обновить»."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "Имя или адрес, с портом, если он нужен. Плагин обращается только к тому, что вы здесь разрешите."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "Разрешить"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "Разрешить {} обращаться к нему"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "Вы разрешили {} обращаться к нему."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "Запретить {} обращаться к {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
