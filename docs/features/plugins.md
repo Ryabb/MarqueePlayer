@@ -125,7 +125,7 @@ release holds; what the plugin stored, in `plugin-data`, is kept.
 
 | What happens | What to do |
 | --- | --- |
-| A plugin copied into the folder is not listed | Its folder must be named as its ID and hold a `plugin.toml` that reads, and the module it names. The log (`marquee-player.log`) says why one was left out, on a line starting `plugins:` |
+| A plugin copied into the folder is not listed | Its folder must be named as its ID and hold a `plugin.toml` that reads, and the module it names; a link (or alias) to a folder elsewhere is not taken, so copy the folder itself. The log (`marquee-player.log`) says why one was left out, on a line starting `plugins:` |
 | **It asks for more than you allowed** | It was updated to ask for more. Read what it asks for now, and turn it on to allow that too |
 | **It stopped with an error** | The log says why, on lines starting `plugin <id>`. Turn it off and on to start it again; if it stops again, tell its author |
 | **Update** does nothing but say the plugin was not updated | The log says why, on lines starting `plugin <id>`: most often a file of the release that is not signed with the key the installed plugin names, or a release that is not there. Tell its author |

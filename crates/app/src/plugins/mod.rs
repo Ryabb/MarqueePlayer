@@ -133,7 +133,7 @@ pub fn install(st: &Rc<State>) {
         }
     }
     for (folder, why) in skipped {
-        log::warn!("plugins: {folder} left out: {why}");
+        log::warn!("plugins: {} left out: {why}", plugin_api::label(&folder, 64));
     }
     let server = current_server();
     net::set_server(server.as_ref().and_then(|s| s.url.as_deref()));

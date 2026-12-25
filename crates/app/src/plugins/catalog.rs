@@ -22,9 +22,18 @@ pub fn scan(dir: &Path) -> (Vec<Found>, Vec<(String, String)>) {
     let Ok(entries) = fs::read_dir(dir) else { return (found, skipped) };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        // file_type() does not follow links: a link to a folder is not a folder here.
-        if !entry.file_type().is_ok_and(|t| t.is_dir()) || name.starts_with('.') {
+        if name.starts_with('.') {
             continue;
+        }
+        // file_type() does not follow links: a link to a folder is not a folder here, and is
+        // said so, so that its plugin is not taken to be gone (and what it was allowed with it).
+        match entry.file_type() {
+            Ok(t) if t.is_symlink() => {
+                skipped.push((name, "a link, not a folder".into()));
+                continue;
+            }
+            Ok(t) if t.is_dir() => {}
+            _ => continue,
         }
         match read(&entry.path(), &name) {
             Ok(manifest) => found.push(Found { dir: entry.path(), manifest }),
@@ -88,9 +97,11 @@ mod tests {
         let (found, skipped) = scan(&root);
         assert_eq!(found.iter().map(|f| f.manifest.id.as_str()).collect::<Vec<_>>(), ["a-plugin", "b-plugin"]);
         assert_eq!(found[0].dir, root.join("a-plugin"));
-        let names: Vec<_> = skipped.iter().map(|(n, _)| n.as_str()).collect();
+        let names: Vec<_> = skipped.iter().map(|(n, _)| n.as_str()).filter(|n| *n != "linked").collect();
         assert_eq!(names, ["broken", "empty", "no-module", "renamed"]);
-        assert!(skipped[3].1.contains("other-id"));
+        assert!(skipped.iter().any(|(n, why)| n == "renamed" && why.contains("other-id")));
+        #[cfg(unix)]
+        assert!(skipped.iter().any(|(n, why)| n == "linked" && why.contains("link")));
         let _ = fs::remove_dir_all(&root);
     }
 
