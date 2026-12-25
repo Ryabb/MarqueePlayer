@@ -100,6 +100,14 @@ marquee_plugin::export!(Hello);
   clock, storage in memory for each thread), so a plugin's logic can be tested with
   `cargo test`.
 
+The SDK is under GPL-3.0-or-later, as the app is. The example depends on it by path; a plugin
+in a repository of its own depends on it by git, at a fixed commit:
+
+```toml
+[dependencies]
+marquee-plugin = { git = "https://github.com/OffbeatDX/MarqueePlayer", rev = "<commit>" }
+```
+
 ## How a module talks to the app
 
 Any language that compiles to `wasm32-unknown-unknown` works (Rust, C, Zig, TinyGo,
