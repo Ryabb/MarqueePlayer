@@ -5,6 +5,9 @@ use plugin_api::{HttpRequest, Permissions, valid_key};
 pub const MAX_TIMEOUT_S: u32 = 300;
 pub const DEFAULT_TIMEOUT_S: u32 = 30;
 pub const MAX_BODY: usize = 8 * 1024 * 1024;
+/// Headers that say where a request goes or how it is framed and carried, which the app's HTTP
+/// client sets itself; so do all that start `proxy-`.
+const FRAMING: &[&str] = &["host", "content-length", "transfer-encoding", "connection", "upgrade", "te", "trailer", "expect", "keep-alive"];
 
 /// `host` or `host:port` of an `http://` or `https://` URL, lower case, the scheme's own port
 /// left out: the form a manifest's `network` is compared with. No user name or password in the
@@ -34,8 +37,9 @@ pub fn authority(url: &str) -> Result<String, String> {
 }
 
 /// The request as it may be sent, or why not: only to a granted host (`server` is the signed-in
-/// server's [`authority`], for `$server`), headers that do not change where it goes or how much
-/// is sent, a body of at most [`MAX_BODY`], a timeout clamped to 1 to [`MAX_TIMEOUT_S`].
+/// server's [`authority`], for `$server`), headers that do not change where it goes or how it is
+/// framed, with no control characters but tabs, a body of at most [`MAX_BODY`], a timeout
+/// clamped to 1 to [`MAX_TIMEOUT_S`].
 pub fn check(mut req: HttpRequest, granted: &Permissions, server: Option<&str>) -> Result<HttpRequest, String> {
     if !valid_key(&req.id) {
         return Err("a request ID that is not a key".into());
@@ -49,7 +53,8 @@ pub fn check(mut req: HttpRequest, granted: &Permissions, server: Option<&str>) 
     }
     for (k, v) in &req.headers {
         let plain = !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-        if !plain || v.bytes().any(|b| b == b'\r' || b == b'\n') || k.eq_ignore_ascii_case("host") || k.eq_ignore_ascii_case("content-length") {
+        let framing = FRAMING.iter().any(|f| k.eq_ignore_ascii_case(f)) || k.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("proxy-"));
+        if !plain || framing || v.bytes().any(|b| b.is_ascii_control() && b != b'\t') {
             return Err(format!("header {:?} is not allowed", plugin_api::label(k, 40)));
         }
     }
@@ -100,7 +105,12 @@ mod tests {
         with("Cookie", "session=x").unwrap();
         assert!(with("Host", "elsewhere.example").is_err());
         assert!(with("X-A", "b\r\nHost: elsewhere").is_err());
+        assert!(with("X-A", "b\0c").is_err());
+        with("X-A", "b\tc").unwrap();
         assert!(with("Bad Name", "x").is_err());
+        for framing in ["Content-Length", "Transfer-Encoding", "connection", "Upgrade", "TE", "Trailer", "Expect", "Keep-Alive", "Proxy-Authorization"] {
+            assert!(with(framing, "x").is_err(), "{framing}");
+        }
         let mut long = req("https://api.example.com/", &[]);
         long.timeout = Some(9999);
         assert_eq!(check(long, &g, None).unwrap().timeout, Some(MAX_TIMEOUT_S));

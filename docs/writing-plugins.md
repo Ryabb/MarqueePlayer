@@ -186,8 +186,10 @@ A plugin reaches only the hosts its manifest's `network` lists and the user allo
 `http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
 while they are signed out. The plugin is not given the sign-in: a request to the server carries
 only what the plugin puts in it. A request with a user name or password in its address, a
-`Host` or `Content-Length` header, a body over 8 MiB, or to any other host is not sent; it is
-logged and answered `refused`. A redirect is followed only to the same scheme, host and port.
+header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
+`Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
+`Proxy-` one), a header value with a control character other than a tab, a body over 8 MiB,
+or to any other host is not sent; it is logged and answered `refused`. A redirect is followed only to the same scheme, host and port.
 The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are out at once, and up
 to 256 more wait their turn, counting the answers to refused ones not yet told; past that a
 request is refused and not answered. A request whose body would make those waiting hold more
