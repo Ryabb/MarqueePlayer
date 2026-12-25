@@ -28,7 +28,8 @@ mod host;
 pub mod ui;
 
 pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
-pub use plugin_api::{API, Action, Event, HttpMethod, HttpRequest, HttpResult, ServerInfo, TrackInfo, label, valid_key};
+pub use plugin_api::message::MAX_ACTIONS;
+pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, SEARCH, ServerInfo, TrackInfo, label, valid_key};
 
 /// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
 /// turn, never two at once. The actions it answers with are carried out in order.
@@ -38,10 +39,22 @@ pub trait Plugin: Default {
 
 /// One message in, the reply's JSON out, as the module's `mp_event` answers: empty when there is
 /// nothing to do. An event of a later app than the plugin was built for comes to it as
-/// [`Event::Unknown`]; one that does not read at all gets an empty reply.
+/// [`Event::Unknown`]; one that does not read at all is logged and gets an empty reply. Past
+/// [`MAX_ACTIONS`], which the app would refuse the whole reply for, actions are left out and
+/// that is logged.
 pub fn handle<P: Plugin>(plugin: &mut P, message: &[u8]) -> Vec<u8> {
-    let Ok(event) = serde_json::from_slice::<Event>(message) else { return Vec::new() };
-    let actions = plugin.event(event);
+    let event = match serde_json::from_slice::<Event>(message) {
+        Ok(event) => event,
+        Err(e) => {
+            warn(&format!("an event that does not read: {e}"));
+            return Vec::new();
+        }
+    };
+    let mut actions = plugin.event(event);
+    if actions.len() > MAX_ACTIONS {
+        warn(&format!("{} actions in one reply: those past {MAX_ACTIONS} are left out", actions.len()));
+        actions.truncate(MAX_ACTIONS);
+    }
     if actions.is_empty() {
         return Vec::new();
     }
@@ -183,7 +196,7 @@ mod tests {
         }
     }
 
-    fn reply(plugin: &mut Counter, message: &str) -> Vec<Action> {
+    fn reply(plugin: &mut impl Plugin, message: &str) -> Vec<Action> {
         let reply = Reply::parse(&handle(plugin, message.as_bytes())).unwrap();
         assert!(reply.refused.is_empty(), "{:?}", reply.refused);
         reply.actions
@@ -197,6 +210,29 @@ mod tests {
         assert_eq!(reply(&mut c, r#"{"type":"pressed","page":"main","id":"add"}"#), [notify("1 now")]);
         assert_eq!(reply(&mut Counter::default(), r#"{"type":"started","api":1}"#).len(), 1);
         assert_eq!(storage::get("count").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn tiles_an_artist_page_and_search_are_made_with_this_crate_alone() {
+        let tile = ui::Tile { id: Some("t".into()), title: "A".into(), line: String::new(), image: String::new(), round: true };
+        let node = ui::Node { id: None, body: ui::Body::Tiles { tiles: vec![tile] } };
+        let arranged = Action::ArrangeArtist { artist: "a".into(), sections: vec![AlbumGroup { title: "Live".into(), albums: vec![1] }] };
+        let searched = Action::ShowSearch { query: "ab".into(), children: vec![node] };
+        assert!(serde_json::to_string(&[arranged, searched]).unwrap().contains(r#""round":true"#));
+        assert!(SEARCH.starts_with('$') && MAX_QUERY > 2 && ui::MAX_VALUE > MAX_QUERY);
+        let _: fn(&AlbumInfo) -> &str = |a| &a.title;
+    }
+
+    #[test]
+    fn a_reply_of_too_many_actions_is_cut_to_what_the_app_takes() {
+        #[derive(Default)]
+        struct Chatty;
+        impl Plugin for Chatty {
+            fn event(&mut self, _: Event) -> Vec<Action> {
+                (0..MAX_ACTIONS + 5).map(|i| notify(i.to_string())).collect()
+            }
+        }
+        assert_eq!(reply(&mut Chatty, r#"{"type":"paused"}"#).len(), MAX_ACTIONS);
     }
 
     #[test]

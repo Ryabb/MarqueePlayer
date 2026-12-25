@@ -45,6 +45,7 @@ entry = "plugin.wasm"        # the module, beside plugin.toml (this is the defau
 network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
+search = true                # told what is searched, to add to Search's results (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
 id = "picks"
@@ -162,19 +163,29 @@ timer set uses no time at all until it is sent something.
 | --- | --- |
 | `started` | First, once the module is loaded, with the `api` the app speaks |
 | `timer` | A timer it set fired |
-| `server_changed` | The user signed in to a music server, to another, or out (`null`); also after `started` when signed in. `kind` is `subsonic` or `plex`; `url` is given only to a plugin allowed `$server` |
-| `track_started` | A track started (never a radio station): its `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` and, for a server's track, `remote_id`. Only with `listening` |
-| `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by. Only with `listening` |
-| `paused`, `resumed` | Only with `listening` |
+| `server_changed` | The user signed in to a music server, to another, or out; also after `started` when signed in. Its `server` has a `kind`, `subsonic` or `plex`, and a `url` given only to a plugin allowed `$server`; it is `null` when signed out |
+| `track_started` | A track started (never a radio station): its `track`, with a `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` (0 for a file from outside the library) and, for a server's track, `remote_id`. Only with `listening` |
+| `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
+| `paused`, `resumed` | Only with `listening`. A station is never told: while one plays, the queue's track is `paused` |
 | `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
-| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id` |
-| `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 1000 characters) |
+| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled` |
+| `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `artist_opened` | An artist's page was opened, or its albums changed while it was open: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
-| `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
+| `searched` | What is searched for, once typing has stopped: the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
+| `http_done` | A request it made was answered: the request's `id` and a `result` that is `ok` (with `status`, `headers` and `body`), `refused` or `failed` (each with `why`), as below. A body that is not text is `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever it is changed. A plugin's text is shown as it gives it, so this is how it writes in the user's language |
 | `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for `http`, which `http_done` answers, nor for the reply to a `refused`; at most 8 for one reply |
 | `stopping` | Last, before the app quits or the plugin is turned off |
+
+A request's `result` holds one of the three, by name:
+
+```json
+{"type": "http_done", "id": "latest", "result": {"ok": {"status": 200, "headers": {"content-type": "application/json"}, "body": "{\"albums\": []}"}}}
+```
+```json
+{"type": "http_done", "id": "latest", "result": {"failed": {"why": "a body that is not text"}}}
+```
 
 | Action | What |
 | --- | --- |
@@ -183,12 +194,16 @@ timer set uses no time at all until it is sent something.
 | `notify` | A short message at the bottom of the window |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
+| `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
-other actions still run. The other way round, a plugin should leave alone an event `type` and
-fields it does not know: a later app may send more of both. IDs (of timers, requests, pages
-and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
+other actions still run. Of a reply's `show_page`s for one page, `arrange_artist`s for one
+artist, `show_search`s and `notify`s, only the last is carried out. The other way round, a
+plugin should leave alone an event `type` and fields it does not know: a later app may send
+more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
+Text the app shows is trimmed and loses control characters and the unseen ones that change
+how text reads (direction overrides and isolates, zero-width spaces).
 
 ## Network
 
@@ -276,7 +291,31 @@ albums, and may arrange them in sections of its own: up to 16, each with a `titl
 
 A section's `title` is cut at 60 characters. An album is shown once, in the first section
 that names it. The albums no section names stay in the page's own two, **Albums** and
-**Appears on**, after the plugin's; an ID that is not one of the page's albums is left out, so a plugin can neither hide an album nor add one. A section
-without albums is not shown. The page is shown at once, then again as the plugin arranges it;
-opened again, it is shown at once as last arranged. When two plugins arrange one artist, the
-one first in Settings > Connections > Plugins has it.
+**Appears on**, after the plugin's; an ID that is not one of the page's albums is left out,
+so a plugin can neither hide an album nor add one. A section without albums is not shown. The
+page is shown at once, then again as the plugin arranges it; opened again, it is shown at once
+as last arranged. When two plugins arrange one artist, the
+one first in Settings > Connections > Plugins has it. An `arrange_artist` for an artist whose
+page was not opened (one the plugin was not told of) is left out.
+
+## Search
+
+A plugin allowed `search` is told what is searched for (`searched`) once typing has stopped
+for 600 ms, and may answer with a section of its own under the library's results: nodes, as
+on a page. Only words to look for are told, 2 to 100 characters; a search with operators
+(`year:1990s`, `is:favourite`) is a rule for the library and is not, nor one too short or long,
+and the plugin is told an empty `query` when the search becomes one of those or is cleared.
+
+```json
+{"type": "show_search", "query": "aardvark", "children": [
+  {"kind": "section", "title": "Beyond your library", "children": [
+    {"kind": "tiles", "tiles": [{"id": "artist:9", "title": "Aardvark Quartet", "line": "Jazz", "round": true}]}
+  ]}
+]}
+```
+
+The `query` must be the one it was told: an answer that comes after something else is searched
+is dropped, and each new search takes the plugins' sections away until they answer it. The
+sections follow the library's results, in the order of Settings > Connections > Plugins; a
+plugin's answer replaces its last, and one with no `children` takes its section away. A press,
+Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page` `$search`.

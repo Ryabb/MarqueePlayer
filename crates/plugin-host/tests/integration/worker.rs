@@ -89,6 +89,15 @@ fn a_page_goes_to_the_app_only_when_it_can_be_drawn() {
 }
 
 #[test]
+fn only_the_last_of_what_replaces_itself_goes_to_the_app() {
+    let page = |t: &str| format!(r#"{{"type": "show_page", "page": "picks", "children": [{{"kind": "text", "text": "{t}"}}]}}"#);
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}, {{"type": "notify", "text": "One"}}, {}, {{"type": "notify", "text": "Two"}}]}}"#, page("A"), page("B"))));
+    let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
+    let text = plugin_api::ui::Node { id: None, body: plugin_api::ui::Body::Text { text: "B".into(), tone: Default::default() } };
+    assert_eq!(seen.last(), Some(&Output::Actions(vec![Action::ShowPage { page: "picks".into(), children: vec![text] }, Action::Notify { text: "Two".into() }])));
+}
+
+#[test]
 fn a_module_that_faults_is_not_called_again() {
     let (w, rx) = start(guest("", "unreachable", ""));
     let seen = until(&rx, |o| matches!(o, Output::Stopped));
@@ -243,6 +252,26 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
         let arranged = seen.iter().any(|o| matches!(o, Output::Actions(a) if matches!(&a[..], [Action::ArrangeArtist { .. }])));
         let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "arrange_artist"));
         assert_eq!((arranged, refused), (library, !library));
+    }
+}
+
+#[test]
+fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
+    let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
+    for search in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { search, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(answer), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::Searched { query: "aardvark".into() });
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        assert_eq!(logs(&seen).iter().any(|l| l.contains("searched")), search, "{seen:?}");
+        let shown = seen.iter().any(|o| matches!(o, Output::Actions(a) if a.iter().any(|a| matches!(a, Action::ShowSearch { .. }))));
+        let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "show_search"));
+        assert_eq!((shown, refused), (search, !search));
     }
 }
 

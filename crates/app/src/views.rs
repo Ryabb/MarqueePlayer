@@ -1771,6 +1771,7 @@ pub fn show_search(st: &Rc<State>, id: u64, results: Result<library::SearchResul
     s.set_more_tracks(r.more_tracks);
     s.set_operators(r.operators);
     s.set_hint(if r.notes.is_empty() { "".into() } else { tr!("Searched as text: {}", r.notes.join(" \u{b7} ")).into() });
+    crate::plugins::search::searched(st, &s.get_query(), r.operators);
 }
 
 // ---- playlists ------------------------------------------------------------------

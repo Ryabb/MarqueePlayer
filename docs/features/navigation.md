@@ -32,7 +32,8 @@ left out still opens from its key or links.
   to narrow the list. Case and accents are ignored. Esc clears the filter.
 - Names sort in natural order ("Vol. 2" before "Vol. 10"), case ignored.
 - **Search** ignores case and accents ("beyonce" finds "Beyoncé") and finds featured artists.
-  **See all** opens a section in full.
+  **See all** opens a section in full. A [plugin](plugins.md) allowed to see searches may add
+  a section of its own under the results, headed by its name.
 
 ## Search operators
 

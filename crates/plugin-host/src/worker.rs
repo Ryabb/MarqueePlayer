@@ -9,7 +9,7 @@
 //! [`Output::Actions`]. A module that faults is not called again; the app hears
 //! [`Output::Failed`] once.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -123,6 +123,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
         ok = match msg {
             Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
             Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
+            Ok(Msg::Event(e)) if e.is_search() && !run.granted.search => true,
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
@@ -199,8 +200,26 @@ impl Run {
                     Ok(()) => for_app.push(Action::ArrangeArtist { artist, sections }),
                     Err(why) => self.refuse("arrange_artist", why),
                 },
+                Action::ShowSearch { .. } if !self.granted.search => self.refuse("show_search", "not allowed to see searches".into()),
+                Action::ShowSearch { query, mut children } => match plugin_api::ui::prepare(&mut children) {
+                    Ok(()) => for_app.push(Action::ShowSearch { query, children }),
+                    Err(why) => self.refuse("show_search", why),
+                },
             }
         }
+        // Each replaces what was shown before, so only the last of each counts: a page's, an
+        // artist's sections, Search's section; and one notice at most.
+        let mut seen = BTreeSet::new();
+        for_app.reverse();
+        for_app.retain(|a| {
+            seen.insert(match a {
+                Action::ShowPage { page, .. } => (0, page.clone()),
+                Action::ArrangeArtist { artist, .. } => (1, artist.clone()),
+                Action::ShowSearch { .. } => (2, String::new()),
+                _ => (3, String::new()),
+            })
+        });
+        for_app.reverse();
         if !for_app.is_empty() {
             (self.out)(Output::Actions(for_app));
         }

@@ -313,6 +313,11 @@ export struct PluginBlock {
     tiles: [PluginTile],
 }
 
+// A plugin's section of Search (plugins/search.rs): what it showed for the query, and whose.
+export struct PluginSection {
+    plugin: string,
+    blocks: [PluginBlock],
+}
 
 // Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
 export struct PluginRow {

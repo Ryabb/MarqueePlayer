@@ -1,6 +1,6 @@
 // One global per area. Pages bind to these directly; Rust fills them
 // (`app.global::<X>()`) and handles every callback in `Actions`.
-import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock } from "types.slint";
+import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock, PluginSection } from "types.slint";
 import { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
 // The open context menu (menu.slint). Rust fills the entries and runs the chosen one.
@@ -378,6 +378,8 @@ export global Search {
     in-out property <string> hint;
     // The syntax help under the field is open (the "?" beside it).
     in-out property <bool> help-open;
+    // The plugins' sections, under the library's results (plugins/search.rs).
+    in-out property <[PluginSection]> plugins;
 }
 
 export global Playlists {
@@ -1384,6 +1386,10 @@ export global Actions {
     // Enter in a field of the page shown, with what it holds; a switch of it turned.
     callback plugin-submitted(string /* node id */, string /* value */);
     callback plugin-toggled(string /* node id */, bool /* on */);
+    // The same in a plugin's section of Search, with the plugin's id.
+    callback plugin-search-pressed(string /* plugin id */, string /* node id */);
+    callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
+    callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
     callback plugins-open-folder();
     callback toggle-prevent-clipping();
     callback toggle-close-action();

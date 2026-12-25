@@ -119,6 +119,7 @@ fn settled(st: &Rc<State>, key: Key, pixels: Option<Pixels>) {
         }
     });
     super::pages::pictures_came(st, &key.0);
+    super::search::pictures_came(st, &key.0);
 }
 
 #[cfg(test)]

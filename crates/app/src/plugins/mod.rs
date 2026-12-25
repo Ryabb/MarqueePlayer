@@ -7,6 +7,7 @@
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
+//! - `search.rs`: a plugin's section of Search.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
 //!
 //! A plugin runs only once the user allowed it, with what it asks for (settings.json,
@@ -17,6 +18,7 @@ mod catalog;
 mod images;
 mod net;
 pub mod pages;
+pub mod search;
 mod storage;
 
 use std::cell::{Cell, RefCell};
@@ -42,16 +44,18 @@ pub struct Grant {
     pub listening: bool,
     /// It may read the library.
     pub library: bool,
+    /// It may be told what is searched for.
+    pub search: bool,
 }
 
 impl Grant {
     /// All that a manifest asks for.
     fn of(p: &Permissions) -> Grant {
-        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library }
+        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search }
     }
 
     fn covers(&self, p: &Permissions) -> bool {
-        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library)
+        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search)
     }
 }
 
@@ -184,6 +188,7 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
         pages::forget(st, id);
         artist::forget(st, id);
         images::forget(id);
+        search::forget(st, id);
     }
     st.save_settings_soon();
     show(st);
@@ -212,6 +217,9 @@ fn asks(p: &Permissions) -> String {
     }
     if p.library {
         parts.push(tr!("Reads your library."));
+    }
+    if p.search {
+        parts.push(tr!("Is told what you search for."));
     }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));
@@ -328,6 +336,7 @@ fn output(id: &str, o: Output) {
                         Action::Notify { text } => crate::views::flash(st, &text),
                         Action::ShowPage { page, children } => pages::shown(st, &id, page, children),
                         Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
+                        Action::ShowSearch { query, children } => search::shown(st, &id, query, children),
                         _ => {}
                     }
                 }
@@ -369,12 +378,13 @@ mod tests {
     #[test]
     fn a_plugin_runs_only_with_all_it_asks_for_allowed() {
         let m = manifest("network = [\"api.example\", \"$server\"]");
-        let some = Grant { network: vec!["api.example".into()], listening: true, library: true };
+        let some = Grant { network: vec!["api.example".into()], listening: true, library: true, search: false };
         assert!(!some.covers(&m.permissions));
-        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false, library: false };
+        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false, library: false, search: false };
         assert!(all.covers(&m.permissions));
         assert!(!all.covers(&manifest("listening = true").permissions));
         assert!(!all.covers(&manifest("library = \"read\"").permissions) && some.covers(&manifest("library = \"read\"").permissions));
+        assert!(!some.covers(&manifest("search = true").permissions) && Grant { search: true, ..Grant::default() }.covers(&manifest("search = true").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
     }

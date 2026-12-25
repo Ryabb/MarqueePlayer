@@ -35,7 +35,7 @@ pub enum Event {
     /// One of its pages was opened (from the sidebar, or Back and Forward to it): what it shows
     /// is up to date only once the plugin shows it again.
     PageOpened { page: String },
-    /// A button of a page was pressed.
+    /// A button of a page was pressed; `page` is [`SEARCH`] for one of its section of Search.
     Pressed { page: String, id: String },
     /// Enter was pressed in a field of a page: what it held, at most
     /// [`MAX_VALUE`](crate::ui::MAX_VALUE) characters.
@@ -46,6 +46,11 @@ pub enum Event {
     /// its name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
     ArtistOpened { artist: String, name: String, albums: Vec<AlbumInfo> },
+    /// What is searched for, once typing has stopped: 2 to [`MAX_QUERY`] characters, and none
+    /// with operators (`year:1990s`), which search the library by rules; empty when the search
+    /// is cleared or becomes one of those. The plugin may answer with its section of the results
+    /// ([`Action::ShowSearch`]). Only with the `search` permission.
+    Searched { query: String },
     /// An action of the plugin's last reply was not carried out: its `type`, and why. Not sent
     /// for a request `http_done` answers (only for an `http` action that cannot be read), nor
     /// for the reply to a `refused`.
@@ -66,7 +71,19 @@ impl Event {
     pub fn is_library(&self) -> bool {
         matches!(self, Event::ArtistOpened { .. })
     }
+
+    /// What only a plugin allowed `search` is told.
+    pub fn is_search(&self) -> bool {
+        matches!(self, Event::Searched { .. })
+    }
 }
+
+/// The `page` of a press, Enter or turn in a plugin's section of Search: not a key, so no
+/// page of a manifest is named so.
+pub const SEARCH: &str = "$search";
+
+/// The longest query told, in characters.
+pub const MAX_QUERY: usize = 100;
 
 /// An album of an artist's page.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -202,6 +219,9 @@ pub enum Action {
     /// The sections of an artist's page, from the albums `artist_opened` gave; those it leaves
     /// out stay in the page's own. Only with the `library` permission.
     ArrangeArtist { artist: String, sections: Vec<AlbumGroup> },
+    /// Its section of Search's results for `query`, as `searched` told it, under the library's:
+    /// dropped when something else is searched by then. Only with the `search` permission.
+    ShowSearch { query: String, #[serde(default)] children: Vec<crate::ui::Node> },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).
@@ -254,6 +274,11 @@ mod tests {
         assert_eq!(serde_json::to_string(&language).unwrap(), r#"{"type":"language_changed","language":"fr"}"#);
         let toggled = Event::Toggled { page: "picks".into(), id: "new-only".into(), on: true };
         assert_eq!(serde_json::to_string(&toggled).unwrap(), r#"{"type":"toggled","page":"picks","id":"new-only","on":true}"#);
+        let searched = Event::Searched { query: "aardvark".into() };
+        assert_eq!(serde_json::to_string(&searched).unwrap(), r#"{"type":"searched","query":"aardvark"}"#);
+        assert!(searched.is_search() && !searched.is_library() && !crate::valid_key(SEARCH));
+        let r = Reply::parse(br#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "x"}]}]}"#).unwrap();
+        assert!(matches!(&r.actions[..], [Action::ShowSearch { query, children }] if query == "aardvark" && children.len() == 1));
     }
 
     #[test]

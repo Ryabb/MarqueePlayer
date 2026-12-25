@@ -49,6 +49,9 @@ row says what:
   pause or go on. Never a radio station.
 - **Reads your library**: it is told the albums of each artist page you open, and may arrange
   them in sections of its own (below).
+- **Is told what you search for**: what you type in Search, once you stop typing (never a
+  search with operators such as `year:`), so it can add a section of its own under your
+  library's results, such as artists you don't have yet.
 
 Turning a plugin on allows all it asks for. If an update asks for more, it stays off, and its
 row says so until you turn it on again.
@@ -78,8 +81,8 @@ plugin off and the page is as the app arranges it again.
 
 - A plugin's requests and its tiles' pictures go only to the hosts you allowed it. Requests
   carry what the plugin puts in them; the app adds only its name (`MarqueePlayer/<version>`).
-- A plugin that is told what you play, or reads your library, may send that to the hosts you
-  allowed it. Allow those only to a plugin you trust with them.
+- A plugin that is told what you play, reads your library or is told what you search for may
+  send that to the hosts you allowed it. Allow those only to a plugin you trust with them.
 - `settings.json` keeps what you allowed each plugin, by its ID. What a plugin stores is in
   `plugin-data/<id>.json` in the data folder; a tile's pictures are kept in memory only.
 
