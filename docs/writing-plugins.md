@@ -23,7 +23,9 @@ install it. In short:
    **Hello** in the sidebar.
 
 The log (`marquee-player.log`, [where](architecture.md#files)) has a line for each plugin
-found, started, refused or stopped, and each line a plugin logs, all starting `plugin <id>`.
+found, started, refused or stopped, and each line a plugin logs, all starting `plugin <id>`. A
+folder left out (one without a `plugin.toml` that reads, say) is logged by its name, on a line
+starting `plugins:`.
 
 ## The manifest
 
