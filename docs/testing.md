@@ -94,6 +94,16 @@ Timing and other tools:
 `MP_REAL_ALBUM=<folder of .opus/.flac>` it also compares a real album, sample by sample, with
 ffmpeg's libopus decode.
 
+### The example plugin
+
+`examples/plugins/hello` is a crate outside the workspace, so `cargo xtask check` never builds
+it. After a change to `crates/plugin-api` or `crates/plugin-sdk`, run its test (on the SDK's
+stand-ins for the app) and build its module, in its folder:
+
+    cargo test
+    rustup target add wasm32-unknown-unknown                # once
+    cargo build --release --target wasm32-unknown-unknown
+
 ### Visualizer traces
 
 Ignored tests that write what the visualizer did, to judge motion without watching the window:
