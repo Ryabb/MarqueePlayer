@@ -535,7 +535,7 @@ msgstr "라이브러리에서 {}을(를) 제거할까요?"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "이 폴더의 곡이 라이브러리와 플레이리스트에서 제거되고 해당 곡의 재생 기록과 즐겨찾기도 사라집니다. 파일은 디스크에 남습니다."
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "제거"
 
@@ -4111,6 +4111,14 @@ msgid "Appears on"
 msgstr "참여 앨범"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "호스트가 아닙니다. music.example.net:4533처럼 이름이나 주소를 입력하세요(필요하면 포트 포함)"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "플러그인에는 직접 입력한 호스트를 최대 {}개까지 허용할 수 있습니다"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "플러그인 폴더를 열 수 없습니다"
 
@@ -4133,6 +4141,10 @@ msgstr "라이브러리를 읽습니다."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
 msgstr "검색하는 내용을 전달받습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "직접 입력한 호스트에 연결합니다."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -8186,6 +8198,26 @@ msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee P
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "하루에 한 번, 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "이름이나 주소(필요하면 포트 포함). 여기서 허용한 곳에만 연결합니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "허용"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "{}의 연결 허용"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "{}의 연결을 허용했습니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "{}이(가) {}에 연결하지 않게 하기"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."

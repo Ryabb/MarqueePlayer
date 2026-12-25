@@ -535,7 +535,7 @@ msgstr "{} をライブラリから削除しますか？"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "このフォルダの曲はライブラリとプレイリストから削除され、再生回数とお気に入りの登録も失われます。ファイルはディスクに残ります。"
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "削除"
 
@@ -4111,6 +4111,14 @@ msgid "Appears on"
 msgstr "参加作品"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "ホストではありません。music.example.net:4533 のように、名前かアドレスを（必要ならポートも）入力してください"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "プラグインに許可できる入力したホストは最大 {} 個です"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "プラグインフォルダを開けませんでした"
 
@@ -4133,6 +4141,10 @@ msgstr "ライブラリを読み取ります。"
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
 msgstr "検索した内容を知ります。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "入力したホストに接続します。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -8186,6 +8198,26 @@ msgstr "プラグインのフォルダをプラグインフォルダにコピー
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "1日に1回、アップデートの公開先を示しているプラグインに新しいバージョンがあるかを GitHub に問い合わせます。「アップデート」をクリックするまで何もインストールされません。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "名前またはアドレス（必要ならポートも）。ここで許可したものだけに接続します。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "許可"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "{} の接続を許可"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "{} の接続を許可しました。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "{} が {} に接続しないようにする"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."

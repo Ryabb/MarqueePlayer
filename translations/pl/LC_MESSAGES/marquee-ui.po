@@ -543,7 +543,7 @@ msgstr "Usunąć {} z biblioteki?"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "Utwory z tego folderu zostaną usunięte z biblioteki, ulubionych i playlist wraz z historią odtworzeń. Pliki pozostaną na dysku."
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "Usuń"
 
@@ -4173,6 +4173,14 @@ msgid "Appears on"
 msgstr "Występuje na"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "To nie host: wpisz nazwę lub adres, z portem, jeśli trzeba, np. music.example.net:4533"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "Wtyczce można pozwolić na najwyżej {} wpisanych hostów"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "Nie udało się otworzyć folderu wtyczek"
 
@@ -4195,6 +4203,10 @@ msgstr "Odczytuje Twoją bibliotekę."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
 msgstr "Wie, czego szukasz."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "Łączy się z hostami, które dla niej wpiszesz."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -8314,6 +8326,26 @@ msgstr "Skopiuj folder wtyczki do folderu wtyczek, a potem uruchom Marquee Playe
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Raz dziennie GitHub jest pytany, czy wtyczka, która podaje, gdzie publikuje aktualizacje, ma nowszą wersję. Nic nie zostanie zainstalowane, dopóki nie klikniesz Aktualizuj."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "Nazwa lub adres, z portem, jeśli trzeba. Łączy się tylko z tym, na co tu pozwolisz."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "Pozwól"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "Pozwól wtyczce {} się z nim łączyć"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "Pozwolono wtyczce {} się z nim łączyć."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "Nie pozwalaj wtyczce {} łączyć się z {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."

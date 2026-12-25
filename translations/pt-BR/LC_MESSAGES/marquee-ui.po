@@ -539,7 +539,7 @@ msgstr "Remover {} da biblioteca?"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "As faixas desta pasta serão removidas da biblioteca, dos favoritos e das playlists. As reproduções dessas faixas serão apagadas. Os arquivos continuarão no disco."
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "Remover"
 
@@ -4142,6 +4142,14 @@ msgid "Appears on"
 msgstr "Aparece em"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "Não é um host: digite um nome ou endereço, com a porta se precisar, como music.example.net:4533"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "Um plugin pode ter no máximo {} hosts digitados por você"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "Não foi possível abrir a pasta de plugins"
 
@@ -4164,6 +4172,10 @@ msgstr "Lê sua biblioteca."
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
 msgstr "Fica sabendo o que você pesquisa."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "Acessa os hosts que você digitar para ele."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -8250,6 +8262,26 @@ msgstr "Copie a pasta de um plugin para a pasta de plugins e abra o Marquee Play
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Uma vez por dia, o GitHub é consultado para saber se um plugin que indica onde publica suas atualizações tem uma versão mais nova. Nada é instalado até você clicar em Atualizar."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "Um nome ou endereço, com a porta se precisar. Ele só acessa o que você permitir aqui."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "Permitir"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "Permitir que {} o acesse"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "Você permitiu que {} o acesse."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "Impedir {} de acessar {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."

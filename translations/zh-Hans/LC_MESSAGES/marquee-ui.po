@@ -535,7 +535,7 @@ msgstr "从音乐库移除 {}？"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "此文件夹中的歌曲将从音乐库和播放列表中移除，相应的播放记录和收藏也会一并移除。文件仍保留在磁盘上。"
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "移除"
 
@@ -4111,6 +4111,14 @@ msgid "Appears on"
 msgstr "参与的专辑"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "不是主机：请输入名称或地址，需要时带上端口，例如 music.example.net:4533"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "一个插件最多可允许 {} 个你输入的主机"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Could not open the plugins folder"
 msgstr "无法打开插件文件夹"
 
@@ -4133,6 +4141,10 @@ msgstr "读取你的音乐库。"
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you search for."
 msgstr "会得知你在搜索什么。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "连接你为它输入的主机。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -8186,6 +8198,26 @@ msgstr "将插件的文件夹复制到插件文件夹，然后重新启动 Marqu
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "每天询问 GitHub 一次，看注明了更新发布位置的插件是否有新版本。在你点击“更新”之前不会安装任何内容。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "名称或地址，需要时带上端口。它只连接你在这里允许的主机。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "允许"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "允许 {} 连接它"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "你已允许 {} 连接它。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "不再让 {} 连接 {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
