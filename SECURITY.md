@@ -30,7 +30,10 @@ what it was allowed is a vulnerability: to reach a host it was not granted, to s
 the library or what is searched for without being allowed to, to read the secrets above or
 another plugin's data, to touch files outside its own storage, or to stop the app rather than
 itself. A plugin that misuses what the user allowed it (sending what plays to the host it was
-granted, say) is not; report it to its author. Nor is a host name the user allowed a plugin
+granted, say) is not; report it to its author. So is a way to have an update installed that the
+key in the installed plugin's `plugin.toml` did not sign for that plugin and version
+([docs/writing-plugins.md](docs/writing-plugins.md#updates)), or installed without the user
+choosing Update. Nor is a host name the user allowed a plugin
 that is pointed at the local network after the app looked it up (DNS rebinding): the app
 refuses a name that leads there when it checks, but not a change in between
 ([docs/writing-plugins.md](docs/writing-plugins.md#network)).

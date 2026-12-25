@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use plugin_api::Manifest;
 use plugin_api::manifest::MAX_BYTES;
 
+#[derive(Clone)]
 pub struct Found {
     pub dir: PathBuf,
     pub manifest: Manifest,
@@ -48,7 +49,8 @@ fn regular_file(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|m| m.is_file())
 }
 
-fn read(dir: &Path, name: &str) -> Result<Manifest, String> {
+/// The plugin in `dir`, whose ID must be `name`.
+pub(super) fn read(dir: &Path, name: &str) -> Result<Manifest, String> {
     let path = dir.join("plugin.toml");
     if !regular_file(&path) {
         return Err("no plugin.toml".into());

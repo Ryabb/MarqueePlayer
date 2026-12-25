@@ -43,6 +43,9 @@ discord-ipc = { path = "../discord-ipc" }
 lrclib = { path = "../lrclib" }
 plugin-api = { path = "../plugin-api" }
 plugin-host = { path = "../plugin-host" }
+# A plugin's update is taken only when signed with the key its manifest names
+# (plugins/update.rs): minisign's Ed25519 and SLH-DSA signatures; no dependencies of its own.
+minisign-verify = "0.3.2"
 # The plugins bench's modules, from text (bench/plugins.rs); bench builds only.
 wat = { version = "1.245.1", optional = true }
 subsonic = { path = "../subsonic" }

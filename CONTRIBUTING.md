@@ -117,7 +117,9 @@ modes, the fixtures and every environment variable are in [docs/testing.md](docs
   on ([docs/features/plugins.md](docs/features/plugins.md)).
   GitHub is asked for the latest release (and nothing else) when the user clicks Check now, and
   at each start and once a day with Check for updates automatically on (off by default);
-  nothing is downloaded. The API overrides (`MP_LASTFM_API`, `MP_LISTENBRAINZ_API`,
+  nothing is downloaded. With Check for plugin updates on (off by default), it is asked once a
+  day for the latest release of each plugin turned on that names one, which is downloaded
+  only when the user clicks Update. The API overrides (`MP_LASTFM_API`, `MP_LISTENBRAINZ_API`,
   `MP_LRCLIB_API`, `MP_UPDATES_API`) work only in bench and test builds, and tests use stand-ins on 127.0.0.1.
 - **What goes back to a server is configurable per kind.** The reporting worker checks
   separate permissions for favourites and plays. Plex playback timelines use the plays

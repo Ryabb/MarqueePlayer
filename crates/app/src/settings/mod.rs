@@ -470,6 +470,14 @@ pub struct Settings {
     /// plugin not here does not run.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub plugins: BTreeMap<String, crate::plugins::Grant>,
+    /// Settings > Connections > Plugins > Check for plugin updates (`plugins/update.rs`): GitHub
+    /// asked once a day for the releases of each plugin turned on that names where they are
+    /// published. Off unless turned on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plugin_update_check: bool,
+    /// When GitHub was last asked about the plugins' releases (seconds since 1970; 0: never).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub plugin_update_checked_at: u64,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -567,6 +575,8 @@ impl Default for Settings {
             follow_art: None,
             sidebar_hidden: Vec::new(),
             plugins: BTreeMap::new(),
+            plugin_update_check: false,
+            plugin_update_checked_at: 0,
         }
     }
 }

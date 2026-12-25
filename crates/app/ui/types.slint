@@ -331,6 +331,9 @@ export struct PluginRow {
     // Its version and author, and what it says it does.
     more: string,
     allowed: bool,
+    // The version of it that is out (empty: none known), and whether it is being updated.
+    update: string,
+    updating: bool,
 }
 
 // A palette shown in Settings > Interface, including its preview colours.
