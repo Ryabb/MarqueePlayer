@@ -127,6 +127,7 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `artist_opened` | An artist's page was opened, or its albums changed while it was open: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
+| `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for `http`, which `http_done` answers, nor for the reply to a `refused`; at most 8 for one reply |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 
 | Action | What |
@@ -137,7 +138,8 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 
-An action the app does not know, or one it refuses, is left out and logged, and the reply's
+An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
+not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
 other actions still run. The other way round, a plugin should leave alone an event `type` and
 fields it does not know: a later app may send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of
 `a-z 0-9 - _ . :`.

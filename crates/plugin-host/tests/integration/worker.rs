@@ -23,7 +23,7 @@ impl Net for FakeNet {
 fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -115,7 +115,10 @@ fn a_cancelled_timer_does_not_fire() {
     let (_w, rx) = start(echo(reply));
     let seen = until(&rx, |o| matches!(o, Output::Refused { .. }));
     assert!(matches!(seen.last(), Some(Output::Refused { action, .. }) if action == "set_timer"));
-    assert!(rx.recv_timeout(Duration::from_millis(600)).is_err(), "nothing fired");
+    // Told of the bad ID (and answering that the same way), but no timer fires.
+    std::thread::sleep(Duration::from_millis(600));
+    let rest: Vec<_> = rx.try_iter().collect();
+    assert!(logs(&rest).iter().all(|l| !l.contains(r#""type":"timer""#)), "{rest:?}");
 }
 
 #[test]
@@ -151,7 +154,7 @@ fn requests_go_out_through_the_apps_net_and_come_back_as_events() {
 #[test]
 fn only_a_plugin_allowed_the_server_is_told_its_address() {
     let (tx, rx) = crossbeam_channel::unbounded();
-    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()) };
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -173,7 +176,7 @@ fn no_more_than_eight_requests_are_out_at_once() {
     let net = Arc::new(Held::default());
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone() };
+    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone(), pages: vec![] };
     let _w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -193,7 +196,7 @@ fn only_a_plugin_allowed_listening_is_told_what_plays() {
     for listening in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { listening, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()) };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -212,7 +215,7 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
     for library in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { library, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()) };
+        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -225,4 +228,21 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
         let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "arrange_artist"));
         assert_eq!((arranged, refused), (library, !library));
     }
+}
+
+#[test]
+fn a_plugin_is_told_what_was_refused_but_not_over_and_over() {
+    // Answers every event, `refused` too, with an unknown action, a page its manifest lacks and
+    // an empty notice.
+    let (_w, rx) = start(echo(r#"{"actions": [{"type": "fly"}, {"type": "show_page", "page": "nope"}, {"type": "notify", "text": ""}]}"#));
+    let seen = until(&rx, logged(r#""action":"notify""#));
+    let told: Vec<_> = logs(&seen).into_iter().filter(|l| l.contains(r#""type":"refused""#)).collect();
+    assert_eq!(told.len(), 3, "{told:?}");
+    assert!(told[1].contains("no page") && told[1].contains("nope"), "{told:?}");
+    // Its answers to being told were refused too, but it was not told again.
+    std::thread::sleep(Duration::from_millis(300));
+    let rest: Vec<_> = rx.try_iter().collect();
+    assert!(logs(&rest).iter().all(|l| !l.contains("refused")), "{rest:?}");
+    let refused = seen.iter().chain(&rest).filter(|o| matches!(o, Output::Refused { .. })).count();
+    assert_eq!(refused, 3 + 3 * 3, "each logged, the first reply's and the three answers'");
 }

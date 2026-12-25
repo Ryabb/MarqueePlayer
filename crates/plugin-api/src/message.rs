@@ -43,6 +43,9 @@ pub enum Event {
     /// its name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
     ArtistOpened { artist: String, name: String, albums: Vec<AlbumInfo> },
+    /// An action of the plugin's last reply was not carried out: its `type`, and why. Not sent
+    /// for `http`, which `http_done` answers, nor for the reply to a `refused`.
+    Refused { action: String, why: String },
     /// An event of a later app than the plugin was built for, which it may leave unanswered.
     /// The app never sends this one; it is what any other `type` reads as.
     #[serde(other)]
