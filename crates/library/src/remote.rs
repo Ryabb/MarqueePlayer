@@ -1389,9 +1389,14 @@ fn sync_inner(conn: &mut Connection, identity: &str, catalog: &Catalog, opts: &S
 /// `first` gives to an album before it in the catalog is left to that one. Returns whether the
 /// album changed (or is new), and how many of its songs did (new, changed, moved to it, or gone
 /// from it).
+/// What placing an album writes of the server's data, as a version: a new one places every server
+/// album again at the next sync, as `scan::TAGS_VERSION` reads files again. 1: every release
+/// type, not only the first ("album; live").
+const PLACED_VERSION: &str = "1";
+
 fn keep(tx: &Connection, a: &RemoteAlbum, first: &HashMap<&str, &str>) -> rusqlite::Result<(bool, usize)> {
     let data = serde_json::to_string(a).unwrap_or_default();
-    let hash = hash_of(&[&data]);
+    let hash = hash_of(&[&data, PLACED_VERSION]);
     let stored: Option<i64> = tx.prepare_cached("SELECT hash FROM remote_albums WHERE id = ?1")?.query_row([&a.id], |r| r.get(0)).optional()?;
     let changed_album = stored != Some(hash);
     if changed_album {
