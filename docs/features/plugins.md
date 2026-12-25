@@ -33,7 +33,7 @@ even when the app is running from a portable drive.
 | Windows | `%APPDATA%\MarqueePlayer\plugins\` |
 | Windows portable | `Data\plugins\` beside the executable |
 | Linux, including a regular AppImage | `$XDG_CONFIG_HOME/marquee-player/plugins/` or `~/.config/marquee-player/plugins/` when unset or relative |
-| Portable Linux AppImage | `<name>.AppImage.home/.config/marquee-player/plugins/` beside the AppImage |
+| Portable Linux AppImage | `<name>.AppImage.home/.config/marquee-player/plugins/` beside the AppImage. A sibling `<name>.AppImage.config/` takes precedence for configuration, giving `<name>.AppImage.config/marquee-player/plugins/` |
 | macOS | `~/Library/Application Support/MarqueePlayer/plugins/` |
 | Any edition with `MP_DATA_DIR` set | `<MP_DATA_DIR>/plugins/` takes precedence over all other locations |
 
