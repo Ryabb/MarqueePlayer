@@ -520,6 +520,7 @@ export component Sidebar inherits Rectangle {
                                         icon-size: 16px;
                                         tabbable: root.open;
                                         zone: "sidebar";
+                                        sidebar-scrolls: true;
                                         tooltip: @tr("Add a stream URL");
                                         clicked => { Nav.sidebar-forced = false; Radio.open-add(); }
                                     }

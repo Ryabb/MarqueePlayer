@@ -226,6 +226,8 @@ export component IconButton inherits Rectangle {
     // row's list takes the keys and the menu instead).
     in property <bool> tabbable: true;
     in property <string> zone;
+    // In the sidebar's part that scrolls: brought into view when Tab reaches it (FocusTarget).
+    in property <bool> sidebar-scrolls;
     // The icon turned about its centre (the update check's refresh icon spinning).
     in property <angle> spin;
     callback clicked();
@@ -239,6 +241,7 @@ export component IconButton inherits Rectangle {
     fs := FocusTarget {
         enabled: root.enabled && root.tabbable;
         zone: root.zone;
+        sidebar-scrolls: root.sidebar-scrolls;
         activated => { root.clicked(); }
     }
     background: primary ? (ta.pressed ? Theme.accent.darker(15%) : ta.has-hover ? Theme.accent-hover : Theme.accent)
