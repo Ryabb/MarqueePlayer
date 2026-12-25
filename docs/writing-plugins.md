@@ -198,7 +198,7 @@ timer set uses no time at all until it is sent something.
 | `http_done` | A request it made was answered: the request's `id` and a `result` that is `ok` (with `status`, `headers` and `body`), `refused` or `failed` (each with `why`), as below. A body that is not text is `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever it is changed. A plugin's text is shown as it gives it, so this is how it writes in the user's language |
 | `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for a request `http_done` answers (only for an `http` action that cannot be read, without a `method` say), nor for the reply to a `refused`; at most 8 for one reply |
-| `stopping` | Last, before the app quits or the plugin is turned off; events still waiting are not sent |
+| `stopping` | Last, before the app quits or the plugin is turned off; events still waiting, timers due and refusals not yet told are not sent, nor are requests in the reply to the event under way |
 
 A request's `result` holds one of the three, by name:
 

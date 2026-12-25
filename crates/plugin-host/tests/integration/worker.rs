@@ -305,6 +305,59 @@ fn the_bodies_of_requests_waiting_are_capped() {
     assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
 }
 
+/// Counts the module's calls: the test modules below store a value at each.
+struct Calls(Arc<std::sync::atomic::AtomicUsize>);
+
+impl plugin_host::Storage for Calls {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn set(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+const COUNTED: &str = r#"(import "marquee" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))"#;
+const COUNT: &str = "(drop (call $set (i32.const 512) (i32.const 1) (i32.const 513) (i32.const 1)))";
+
+fn start_counted(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>, Arc<std::sync::atomic::AtomicUsize>) {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Calls(calls.clone())), granted, net, pages: vec![] };
+    let w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    (w, rx, calls)
+}
+
+#[test]
+fn stopping_leaves_the_timers_due_and_the_refusals_still_to_tell() {
+    // Every answer sets all its timers again, holds actions it cannot read (each refusal is a
+    // call of its own) and a request; each call takes a while.
+    let timers: Vec<String> = (0..MAX_TIMERS).map(|i| format!(r#"{{"type": "set_timer", "id": "t{i}", "after": 250}}"#)).collect();
+    let reply = format!(r#"{{"actions": [{}, {}, {{"type": "http", "id": "r", "method": "GET", "url": "https://api.example.com/"}}]}}"#, timers.join(","), [r#"{"type": "fly"}"#; MAX_TOLD].join(","));
+    let body = format!("(local $i i32) {COUNT} (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 300000))))");
+    let net = Arc::new(Held::default());
+    let (w, rx, calls) = start_counted(guest(COUNTED, &body, &reply), net.clone());
+    // Into the timers, all due at once: 32 calls, each with 8 refusals to tell.
+    let into = |n: usize| {
+        let t = Instant::now();
+        while calls.load(std::sync::atomic::Ordering::Relaxed) < n && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    into(1 + MAX_TOLD + 3);
+    w.stop();
+    let (at_stop, sent) = (calls.load(std::sync::atomic::Ordering::Relaxed), net.0.lock().unwrap().len());
+    until(&rx, |o| matches!(o, Output::Stopped));
+    let after = calls.load(std::sync::atomic::Ordering::Relaxed) - at_stop;
+    assert!(after <= 2, "{after} calls after it was told to stop (the one under way, then stopping)");
+    assert!(net.0.lock().unwrap().len() <= sent + 1, "no request sent but the one under way's");
+}
+
 #[test]
 fn refusals_are_logged_at_most_so_many_a_minute() {
     // Each answer to a refused request asks for ten more.

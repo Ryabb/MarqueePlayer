@@ -79,6 +79,8 @@ struct Run {
     /// Refused requests whose answers are on their way.
     answers: usize,
     tx: Sender<Msg>,
+    /// Set by [`Worker::stop`]: what is under way ends, and nothing more is begun.
+    stop: Arc<AtomicBool>,
     out: Out,
     pages: Vec<String>,
     /// What the reply being carried out had refused, to tell the plugin.
@@ -94,13 +96,14 @@ impl Worker {
         let (out, own): (Out, _) = (Arc::new(out), tx.clone());
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
-        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out, &stopped))?;
+        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out, stopped))?;
         Ok(Worker { tx, stop, thread: Some(thread) })
     }
 
-    /// Tells the worker to stop without waiting for it: what is still queued is left, the module
-    /// is sent `stopping` (after the event under way, which ends within its fuel), and the app
-    /// hears [`Output::Stopped`]. Dropping the worker then waits for that.
+    /// Tells the worker to stop without waiting for it: what is still queued is left, as are
+    /// the timers due and the refusals still to tell; requests in the reply under way are not
+    /// sent. The module is sent `stopping` (after the call under way, which ends within its
+    /// fuel), and the app hears [`Output::Stopped`]. Dropping the worker then waits for that.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Msg::Stop);
@@ -127,7 +130,7 @@ impl Drop for Worker {
     }
 }
 
-fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &AtomicBool) {
+fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<AtomicBool>) {
     let log = out.clone();
     let instance = match Instance::load(&setup.wasm, setup.storage, move |level, text| log(Output::Log { level, text })) {
         Ok(i) => i,
@@ -136,14 +139,14 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &Atomic
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: 0, tx, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: 0, tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let msg = match run.timers.values().map(|t| t.next).min() {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             Some(at) => rx.recv_deadline(at),
         };
-        if stop.load(Ordering::Relaxed) {
+        if run.stopped() {
             break;
         }
         ok = match msg {
@@ -180,7 +183,12 @@ fn body_len(req: &HttpRequest) -> usize {
 }
 
 impl Run {
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
     /// Calls the module with one event and carries out its reply. False once it has faulted.
+    /// Once the worker is told to stop, what the call refused is not told.
     fn event(&mut self, event: &Event) -> bool {
         let reply = self.instance.call(&serde_json::to_vec(event).expect("events serialize")).map_err(Output::Failed).and_then(|bytes| {
             Reply::parse(&bytes).map_err(|why| Output::Failed(crate::Fault::Crashed(why)))
@@ -193,10 +201,10 @@ impl Run {
                 self.act(reply.actions, matches!(event, Event::Pressed { .. } | Event::Submitted { .. }));
                 // Told, but not of what its answer to being told had refused: that could go on.
                 let refusals = std::mem::take(&mut self.refusals);
-                if matches!(event, Event::Refused { .. }) {
+                if matches!(event, Event::Refused { .. } | Event::Stopping) {
                     return true;
                 }
-                refusals.into_iter().take(MAX_TOLD).all(|(action, why)| self.event(&Event::Refused { action, why }))
+                refusals.into_iter().take(MAX_TOLD).all(|(action, why)| self.stopped() || self.event(&Event::Refused { action, why }))
             }
             Err(failed) => {
                 (self.out)(failed);
@@ -225,6 +233,7 @@ impl Run {
         let mut for_app = Vec::new();
         for action in actions {
             match action {
+                Action::Http(_) if self.stopped() => {}
                 Action::Http(req) => self.http(req),
                 Action::SetTimer { id, after, every } => self.set_timer(id, after, every),
                 Action::CancelTimer { id } => {
@@ -325,6 +334,9 @@ impl Run {
         let now = Instant::now();
         let due: Vec<String> = self.timers.iter().filter(|(_, t)| t.next <= now).map(|(id, _)| id.clone()).collect();
         for id in due {
+            if self.stopped() {
+                return true;
+            }
             // From now, not from when it was due, so a slow event does not bunch the next ones up.
             match self.timers.get(&id).and_then(|t| t.every) {
                 Some(every) => self.timers.get_mut(&id).expect("due").next = now + every,
