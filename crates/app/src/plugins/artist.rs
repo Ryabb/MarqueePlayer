@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use library::Album;
 use plugin_api::{AlbumGroup, AlbumInfo, Event};
+use slint::ComponentHandle;
 
 use crate::state::State;
 
@@ -23,6 +24,7 @@ const KEPT: usize = 256;
 
 struct Open {
     key: String,
+    name: String,
     own: Vec<Album>,
     appears: Vec<Album>,
 }
@@ -39,9 +41,7 @@ thread_local! {
 /// An artist's page opened (`views::fill_artist`): its sections as last arranged, and the
 /// plugins told.
 pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
-    let info = |a: &Album, appears: bool| AlbumInfo { id: a.id, title: a.title.clone(), year: a.year().map(str::to_owned), release_type: a.release_type.clone(), appears };
-    let albums: Vec<AlbumInfo> = own.iter().map(|a| info(a, false)).chain(appears.iter().map(|a| info(a, true))).collect();
-    let event = Event::ArtistOpened { artist: key.into(), name: name.into(), albums };
+    let event = told(key, name, &own, &appears);
     super::workers(|w| w.send(event.clone()));
     TOLD.with(|t| {
         let mut t = t.borrow_mut();
@@ -52,8 +52,23 @@ pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Ve
     });
     let groups = ARRANGED.with(|a| a.borrow().get(key).map(|(_, g)| g.clone())).unwrap_or_default();
     let sections = arrange(&groups, &own, &appears);
-    OPEN.with(|o| *o.borrow_mut() = Some(Open { key: key.into(), own, appears }));
+    OPEN.with(|o| *o.borrow_mut() = Some(Open { key: key.into(), name: name.into(), own, appears }));
     sections
+}
+
+fn told(key: &str, name: &str, own: &[Album], appears: &[Album]) -> Event {
+    let info = |a: &Album, appears: bool| AlbumInfo { id: a.id, title: a.title.clone(), year: a.year().map(str::to_owned), release_type: a.release_type.clone(), appears };
+    let albums: Vec<AlbumInfo> = own.iter().map(|a| info(a, false)).chain(appears.iter().map(|a| info(a, true))).collect();
+    Event::ArtistOpened { artist: key.into(), name: name.into(), albums }
+}
+
+/// The artist page on screen, as a plugin that starts while it is open is told it.
+pub(super) fn on_screen(st: &Rc<State>) -> Option<Event> {
+    let app = st.app.upgrade()?;
+    if app.global::<crate::Nav>().get_page() != crate::Page::Artist {
+        return None;
+    }
+    OPEN.with(|o| o.borrow().as_ref().map(|o| told(&o.key, &o.name, &o.own, &o.appears)))
 }
 
 /// A plugin's `arrange_artist`: kept, and drawn if that artist's page is the one open.

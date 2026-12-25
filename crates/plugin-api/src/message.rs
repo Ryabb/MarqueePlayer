@@ -47,8 +47,8 @@ pub enum Event {
     Submitted { page: String, id: String, value: String },
     /// A switch of a page was turned, to `on`.
     Toggled { page: String, id: String, on: bool },
-    /// An artist's page was opened, or its albums changed while it was open: the artist's key,
-    /// its name, and its albums as the page shows them, which the plugin may arrange
+    /// An artist's page was opened, or was open when the plugin started: the artist's key, its
+    /// name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
     ArtistOpened { artist: String, name: String, albums: Vec<AlbumInfo> },
     /// What is searched for, once typing has stopped: 2 to [`MAX_QUERY`] characters, and none
