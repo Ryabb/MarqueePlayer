@@ -5,7 +5,7 @@
 import { Theme } from "../theme.slint";
 import { Nav, Actions, Plugins } from "../stores.slint";
 import { AutoFlickable } from "../autoscroll.slint";
-import { TextButton, LineField, SwitchRow } from "../widgets.slint";
+import { TextButton, LineField, SwitchRow, Icon, Icons } from "../widgets.slint";
 
 // A row's status.
 component StatusPill inherits Rectangle {
@@ -113,6 +113,42 @@ export component PluginPage inherits Rectangle {
                         checked: b.on;
                         divider: b.joined;
                         toggled => { Actions.plugin-toggled(b.id, !b.on); }
+                    }
+                }
+                // Where the page stands (loading, failed, empty): centred, with room around it.
+                if b.kind == 6: VerticalLayout {
+                    padding-top: 36px;
+                    padding-bottom: 36px;
+                    spacing: 6px;
+                    // Turning while it lasts, as Refresh library does; still under reduced motion.
+                    if b.busy: HorizontalLayout {
+                        alignment: center;
+                        padding-bottom: 6px;
+                        Icon {
+                            private property <duration> tick: Theme.reduced-motion ? 0ms : animation-tick();
+                            glyph: Icons.refresh;
+                            width: 28px;
+                            height: 28px;
+                            color: Theme.accent;
+                            transform-rotation: mod(self.tick / 900ms, 1) * 360deg;
+                        }
+                    }
+                    Text {
+                        text: b.text;
+                        horizontal-alignment: center;
+                        font-size: Theme.font-title;
+                        font-weight: 700;
+                        color: b.tone == 1 ? Theme.text-dim : b.tone == 2 ? Theme.warning : Theme.text;
+                        wrap: word-wrap;
+                    }
+                    if b.note != "": Text { text: b.note; horizontal-alignment: center; font-size: Theme.font-body; color: Theme.text-dim; wrap: word-wrap; }
+                    for btn in b.buttons: HorizontalLayout {
+                        alignment: center;
+                        padding-top: 10px;
+                        TextButton {
+                            text: btn.label;
+                            clicked => { Actions.plugin-pressed(btn.id); }
+                        }
                     }
                 }
             }

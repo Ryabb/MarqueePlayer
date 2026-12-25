@@ -264,7 +264,8 @@ export struct PluginButton {
 export struct PluginBlock {
     // 0 a section's heading (`text`, `note`), 1 text, 2 a button, 3 a row of a list (its title
     // in `text`, its line in `note`, in `tone`), 4 a field (its label in `text`, its placeholder
-    // in `note`), 5 a switch (its label in `text`, its hint in `note`).
+    // in `note`), 5 a switch (its label in `text`, its hint in `note`), 6 a notice (its title in
+    // `text`, its line in `note`, in `tone`, its button in `buttons`).
     kind: int,
     // How many sections it is inside.
     depth: int,
@@ -284,6 +285,8 @@ export struct PluginBlock {
     // A field's text, and whether a switch is on.
     value: string,
     on: bool,
+    // A notice of work under way.
+    busy: bool,
 }
 
 // Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
