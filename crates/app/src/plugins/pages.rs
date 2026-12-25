@@ -195,7 +195,7 @@ fn flatten(plugin: &str, nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>)
                 let joined = out.last().is_some_and(|l| l.kind == 3 && l.depth == depth);
                 out.push(PluginBlock { kind: 3, text: title.into(), note: line.into(), tone: *tone as i32, status: status.into(), buttons: plugin_buttons(buttons), joined, ..b });
             }
-            Body::Field { label, value, placeholder } => out.push(PluginBlock { kind: 4, text: label.into(), note: placeholder.into(), value: value.into(), ..b }),
+            Body::Field { label, value, placeholder, secret } => out.push(PluginBlock { kind: 4, text: label.into(), note: placeholder.into(), value: value.into(), secret: *secret, ..b }),
             Body::Switch { label, hint, on } => {
                 let joined = out.last().is_some_and(|l| l.kind == 5 && l.depth == depth);
                 out.push(PluginBlock { kind: 5, text: label.into(), note: hint.into(), on: *on, joined, ..b });
@@ -299,6 +299,14 @@ mod tests {
         let seen: Vec<_> = out.iter().map(|b| (b.kind, b.text.as_str(), b.note.as_str(), b.tone, b.busy, b.buttons.row_count())).collect();
         assert_eq!(seen, [(6, "Looking", "A moment.", 0, true, 1), (6, "Nothing here", "", Tone::Dim as i32, false, 0)]);
         assert_eq!(out[0].buttons.row_data(0).map(|b| b.id), Some("cancel".into()));
+    }
+
+    #[test]
+    fn a_secret_field_says_so() {
+        let tree: Vec<Node> = serde_json::from_str(r#"[{"id": "password", "kind": "field", "label": "Password", "secret": true}, {"id": "user", "kind": "field", "label": "User name"}]"#).unwrap();
+        let mut out = Vec::new();
+        flatten("p", &tree, 0, &mut out);
+        assert_eq!(out.iter().map(|b| (b.kind, b.secret)).collect::<Vec<_>>(), [(4, true), (4, false)]);
     }
 
     #[test]

@@ -223,7 +223,7 @@ there is nothing to show yet.
 | `text` | A paragraph; `tone` is `plain`, `dim` or `attention` |
 | `button` | A `label`, `primary` for the page's main one; it needs an `id`, which `pressed` reports |
 | `row` | A line of a list: a `title`, a quieter `line` under it (in a `tone`), a `status` pill, and up to 4 `buttons` (`id`, `label`) at its right. Rows one after another stand together |
-| `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; it needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
+| `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; `secret` hides what is typed, for a password. It needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
 | `switch` | A setting's row: a `label`, a quieter `hint` under it and a switch, `on` or not; it needs an `id`, which `toggled` reports. Switches one after another stand together, as in Settings |
 | `notice` | Where the page stands, on its own and centred, for a page that is loading, failed or empty: a `title`, a quieter `text` under it, a `tone`, `busy` for the app's own mark of work under way, and an optional `button` (`id`, `label`) under it, which `pressed` reports |
 | `tiles` | Tiles side by side, wrapping, drawn as the app's album tiles: each with a `title`, a quieter `line` under it, an `image` address, `round` for a person, and an `id`, which `pressed` reports, for one that can be pressed. Until its picture has come, or when it cannot be had, a tile shows a placeholder in a colour of its title's. Each tile counts as a node |
@@ -232,6 +232,11 @@ A field shows its `value` each time the page is drawn: when the plugin shows the
 or it is opened again, what was typed gives way to it, so a plugin that wants to keep what was
 typed shows it back as the `value`. A switch turns as soon as it is clicked, and stays so
 until the plugin shows the page again.
+
+A plugin that signs in to a service of its own asks for the password in a `secret` field, and
+keeps what the service gives back (a token, a cookie) rather than the password: what it stores
+is a plain file in the data folder, readable by the user's account. A secret field is best
+shown with an empty `value`, and the app writes what is typed in it nowhere.
 
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
 know, with an ID that is not plain, or with a button, field or switch without one is not

@@ -123,6 +123,7 @@ export component PluginPage inherits Rectangle {
                             text: b.value;
                             placeholder: b.note;
                             label: b.text;
+                            input-type: b.secret ? InputType.password : InputType.text;
                             accepted(text) => { Actions.plugin-submitted(b.id, text); }
                         }
                     }
