@@ -1745,7 +1745,7 @@ msgstr "Aller à l'album"
 msgid "Remove from queue"
 msgstr "Retirer de la file d'attente"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -4176,6 +4176,10 @@ msgstr "Elle demande plus que ce que vous avez autorisé. Activez-la pour l'auto
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Elle s'est arrêtée sur une erreur ; le journal dit pourquoi. Désactivez-la puis réactivez-la pour la relancer."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "Une page de {}."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8238,6 +8242,14 @@ msgstr "Copiez le dossier d'une extension dans le dossier des extensions, puis r
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Une fois par jour, GitHub est interrogé pour savoir si une extension que vous avez activée et qui indique où sont publiées ses mises à jour a une version plus récente. Rien n'est installé avant que vous cliquiez sur Mettre à jour."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "Une page de {} absente de la barre latérale."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Ouvrir {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

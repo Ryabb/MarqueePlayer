@@ -1736,7 +1736,7 @@ msgstr "前往專輯"
 msgid "Remove from queue"
 msgstr "從待播清單移除"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "開啟"
 
@@ -4145,6 +4145,10 @@ msgstr "它要求的超出你允許的範圍。開啟它即可一併允許。"
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "它因錯誤而停止；原因請見記錄。關閉再開啟即可重新啟動。"
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "{} 的頁面。"
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8174,6 +8178,14 @@ msgstr "將外掛程式的資料夾複製到外掛程式資料夾，然後重新
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "每天詢問 GitHub 一次，看你已開啟且註明了更新發布位置的外掛程式是否有新版本。在你按一下「更新」之前不會安裝任何內容。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "{} 的頁面，不在側邊欄中。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "開啟 {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

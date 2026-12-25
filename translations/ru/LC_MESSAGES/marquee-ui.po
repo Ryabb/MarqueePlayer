@@ -1754,7 +1754,7 @@ msgstr "К альбому"
 msgid "Remove from queue"
 msgstr "Удалить из очереди"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Открыть"
 
@@ -4207,6 +4207,10 @@ msgstr "Он просит больше, чем вы разрешили. Вклю
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Он остановился с ошибкой; причина в журнале. Выключите и снова включите его, чтобы запустить заново."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "Страница плагина {}."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8302,6 +8306,14 @@ msgstr "Скопируйте папку плагина в папку плаги�
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Раз в день у GitHub спрашивается, есть ли более новая версия у включённого вами плагина, который указывает, где публикуются его обновления. Ничего не устанавливается, пока вы не нажмёте «Обновить»."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "Страница плагина {}, которой нет на боковой панели."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Открыть {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"

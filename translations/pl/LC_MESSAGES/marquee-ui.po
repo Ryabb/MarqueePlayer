@@ -1754,7 +1754,7 @@ msgstr "Przejdź do albumu"
 msgid "Remove from queue"
 msgstr "Usuń z kolejki"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Otwórz"
 
@@ -4207,6 +4207,10 @@ msgstr "Prosi o więcej, niż pozwolono. Włącz ją, aby na to też pozwolić."
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Zatrzymała się z błędem; dziennik mówi dlaczego. Wyłącz ją i włącz, aby uruchomić ją ponownie."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "Strona wtyczki {}."
 
 #: crates/app/src/plugins/update.rs
 msgid "{} updated to {}"
@@ -8302,6 +8306,14 @@ msgstr "Skopiuj folder wtyczki do folderu wtyczek, a potem uruchom Marquee Playe
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
 msgstr "Raz dziennie GitHub jest pytany, czy włączona przez ciebie wtyczka, która podaje, gdzie publikuje aktualizacje, ma nowszą wersję. Nic nie zostanie zainstalowane, dopóki nie klikniesz Aktualizuj."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "Strona wtyczki {} spoza paska bocznego."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Otwórz {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Version {} is out"
