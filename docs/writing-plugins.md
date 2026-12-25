@@ -263,7 +263,10 @@ A host name that leads to this computer or the local network (a loopback, privat
 or shared address) is not reached, and the request is answered `refused`, unless the user can
 see from the manifest that it is local: `$server`, an IP address, `localhost`, or a name
 without a dot or ending `.local`, `.lan`, `.home.arpa` or `.internal`. So a plugin that lists
-`api.example.com` cannot reach a router or another service on the user's network through it.
+`api.example.com` cannot reach a router or another service on the user's network through it
+by those addresses. The app knows a local network only by them: an IPv6 address the network
+was given from outside (as most home networks are), or its public IPv4 address, is not
+recognised as local, so a name that leads there is reached.
 A host the user typed for it is reached wherever it leads: the user chose it, and their own
 server is often on their own network.
 The name is looked up again when the request is sent, so one pointed elsewhere in between (DNS

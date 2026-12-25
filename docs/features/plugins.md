@@ -48,7 +48,9 @@ row says what:
 - **Reaches** a list of hosts: it may send requests to those, and show pictures from them,
   and to no others. A host that leads into your own network (your router, another computer)
   is reached only when the list shows it is local: an address, `localhost`, or a name
-  without a dot or ending `.local`. **The server you are signed in to** means your music
+  without a dot or ending `.local`. (Your network's public addresses, IPv6 ones included,
+  are not known as yours: see [Writing a plugin](../writing-plugins.md#network).)
+  **The server you are signed in to** means your music
   server, whichever it is; the plugin is not given your sign-in.
 - **Is told what you play**: each track as it starts, when it counts as a play, and when you
   pause or go on. Never a radio station.

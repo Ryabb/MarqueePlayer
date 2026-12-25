@@ -37,7 +37,9 @@ plugin's `plugin.toml` did not sign for that plugin and version
 ([docs/writing-plugins.md](docs/writing-plugins.md#updates)), or installed without the user
 choosing Update, is a vulnerability too. Two things that reach the local network are not: a
 manifest's host name pointed there after the app looked it up (DNS rebinding), since the app
-refuses a name that leads there when it checks but not a change in between; and a host the
+refuses a name that leads there when it checks but not a change in between, nor a name that
+leads to the network's own public IPv4 or IPv6 addresses, which it does not know as local;
+and a host the
 user typed for a plugin, which is reached wherever it leads
 ([docs/writing-plugins.md](docs/writing-plugins.md#network)).
 
