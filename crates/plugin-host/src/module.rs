@@ -36,8 +36,8 @@ pub const STORAGE_VALUE: usize = 1024 * 1024;
 /// What a call of the app's functions costs, from the call's [`FUEL`], besides a unit for each
 /// byte it reads or writes.
 const CALL_FUEL: u64 = 1_000;
-/// What `storage_set` and `storage_remove` cost besides, for a key and value that may be kept:
-/// each may write the plugin's file, so one call's fuel covers a hundred.
+/// What `storage_set` and `storage_remove` cost besides, for a key and value that may be kept, so
+/// one call's fuel covers a hundred of them.
 const WRITE_FUEL: u64 = FUEL / 100;
 
 /// The host functions a module may import from `marquee`, with their parameters and results.
@@ -158,6 +158,13 @@ fn charge(caller: &mut Caller<'_, HostState>, fuel: u64) -> Result<(), Error> {
         return Err(TrapCode::OutOfFuel.into());
     }
     Ok(())
+}
+
+/// What the module stored, written down; a failure is logged, within the minute's lines.
+fn flush(store: &mut Store<HostState>) {
+    if let Err(why) = store.data_mut().storage.flush() {
+        store.data_mut().say(log::Level::Warn, format!("storage: {why}"));
+    }
 }
 
 /// Puts `bytes` in the module's memory, in room its `mp_alloc` gives.
@@ -340,7 +347,9 @@ impl Instance {
         let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), lines: Lines::default(), giving: false });
         store.limiter(|s| &mut s.limits);
         store.set_fuel(FUEL).map_err(|e| Fault::Load(short(e)))?;
-        let instance = linker(&engine).instantiate_and_start(&mut store, &module).map_err(|e| match fault(e) {
+        let started = linker(&engine).instantiate_and_start(&mut store, &module);
+        flush(&mut store);
+        let instance = started.map_err(|e| match fault(e) {
             Fault::Crashed(why) => Fault::Load(why),
             f => f,
         })?;
@@ -352,8 +361,15 @@ impl Instance {
         Ok(Instance { store, memory, alloc, event, free })
     }
 
-    /// One message in, the reply's bytes out.
+    /// One message in, the reply's bytes out. What it stored during the call is written down
+    /// once the call has ended, whether or not it ended well.
     pub fn call(&mut self, message: &[u8]) -> Result<Vec<u8>, Fault> {
+        let reply = self.answer(message);
+        flush(&mut self.store);
+        reply
+    }
+
+    fn answer(&mut self, message: &[u8]) -> Result<Vec<u8>, Fault> {
         self.store.set_fuel(FUEL).map_err(|e| Fault::Crashed(short(e)))?;
         let (ptr, len) = unpack(give(&mut self.store, &self.memory, &self.alloc, message).map_err(fault)?);
         let (ptr, len) = unpack(self.event.call(&mut self.store, (ptr as i32, len as i32)).map_err(fault)?);
