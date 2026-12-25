@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
-use plugin_host::{Done, Fault, Net, Output, Setup, Worker};
+use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
@@ -20,7 +20,17 @@ impl Net for FakeNet {
     }
 }
 
-fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
+/// Holds every answer until told.
+#[derive(Default)]
+struct Held(Mutex<Vec<Done>>);
+
+impl Net for Held {
+    fn request(&self, _: HttpRequest, done: Done) {
+        self.0.lock().unwrap().push(done);
+    }
+}
+
+fn start_with(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
     let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()] };
@@ -31,7 +41,7 @@ fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
 }
 
 fn start(wasm: Vec<u8>) -> (Worker, Receiver<Output>) {
-    start_with(wasm, Default::default())
+    start_with(wasm, Arc::new(FakeNet::default()))
 }
 
 /// What the worker hands the app until `until` holds for one (included), or 5 s pass.
@@ -200,14 +210,6 @@ fn only_a_plugin_allowed_the_server_is_told_its_address() {
 
 #[test]
 fn no_more_than_eight_requests_are_out_at_once() {
-    /// Holds every answer until told.
-    #[derive(Default)]
-    struct Held(Mutex<Vec<Done>>);
-    impl Net for Held {
-        fn request(&self, _: HttpRequest, done: Done) {
-            self.0.lock().unwrap().push(done);
-        }
-    }
     let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
     let net = Arc::new(Held::default());
     let (tx, rx) = crossbeam_channel::unbounded();
@@ -224,6 +226,33 @@ fn no_more_than_eight_requests_are_out_at_once() {
     until(&rx, logged(r#""id":"r0""#));
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(net.0.lock().unwrap().len(), 8);
+}
+
+#[test]
+fn no_more_requests_wait_than_the_queue_allows_nor_answers_to_refused_ones() {
+    let net = Arc::new(Held::default());
+    let requests: Vec<String> = (0..256).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
+    let (w, rx) = start_with(echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), net.clone());
+    until(&rx, logged("started"));
+    // 8 out and 248 waiting; of the next 256, 8 more wait and the rest are refused, unanswered.
+    w.send(Event::Timer { id: "again".into() });
+    let mut seen = until(&rx, logged("again"));
+    std::thread::sleep(Duration::from_millis(300));
+    seen.extend(rx.try_iter());
+    assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "http" && why.contains(&format!("more than {MAX_QUEUED}")))));
+    assert!(logs(&seen).iter().all(|l| !l.contains("http_done")), "{:?}", logs(&seen));
+}
+
+#[test]
+fn refusals_are_logged_at_most_so_many_a_minute() {
+    // Each answer to a refused request asks for ten more.
+    let reply = format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "http", "id": "n", "method": "GET", "url": "https://elsewhere.example/"}"#; 10].join(","));
+    let (_w, rx) = start(guest("", "", &reply));
+    let seen = until(&rx, |o| matches!(o, Output::Log { text, .. } if text.contains("left out")));
+    assert_eq!(seen.iter().filter(|o| matches!(o, Output::Refused { .. })).count(), LOG_LINES as usize);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rx.try_iter().all(|o| !matches!(o, Output::Refused { .. })));
 }
 
 #[test]

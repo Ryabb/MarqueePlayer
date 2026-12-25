@@ -187,8 +187,9 @@ while they are signed out. The plugin is not given the sign-in: a request to the
 only what the plugin puts in it. A request with a user name or password in its address, a
 `Host` or `Content-Length` header, a body over 8 MiB, or to any other host is not sent; it is
 logged and answered `refused`. A redirect is followed only to the same scheme, host and port.
-The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are out at once, and the
-rest wait their turn.
+The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are out at once, and up
+to 256 more wait their turn, counting the answers to refused ones not yet told; past that a
+request is refused and not answered. Refusals are logged, at most 120 a minute.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,

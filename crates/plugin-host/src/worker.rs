@@ -18,12 +18,14 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use plugin_api::{API, Action, Event, HttpRequest, HttpResult, Network, Permissions, Reply, ServerInfo, label, valid_key};
 
+use crate::module::Lines;
 use crate::{Instance, Net, Output, Storage, policy};
 
 pub const MIN_TIMER_MS: u64 = 250;
 pub const MAX_TIMERS: usize = 32;
 pub const MAX_IN_FLIGHT: usize = 8;
-/// Requests waiting their turn, at most; more are refused.
+/// Requests waiting their turn, and answers to refused ones waiting to be told, at most: more
+/// requests are refused, and not answered.
 pub const MAX_QUEUED: usize = 256;
 /// The `refused` events sent for one reply, at most: each is a call of its own.
 pub const MAX_TOLD: usize = 8;
@@ -32,6 +34,8 @@ enum Msg {
     Event(Event),
     Server(Option<ServerInfo>),
     HttpDone(String, HttpResult),
+    /// A request refused before it was sent, to answer.
+    Refused(String, String),
     Stop,
 }
 
@@ -68,11 +72,15 @@ struct Run {
     net: Arc<dyn Net>,
     in_flight: usize,
     queued: VecDeque<HttpRequest>,
+    /// Refused requests whose answers are on their way.
+    answers: usize,
     tx: Sender<Msg>,
     out: Out,
     pages: Vec<String>,
     /// What the reply being carried out had refused, to tell the plugin.
     refusals: Vec<(String, String)>,
+    /// The refusals logged this minute.
+    lines: Lines,
 }
 
 impl Worker {
@@ -124,7 +132,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &Atomic
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), tx, out, pages: setup.pages, refusals: Vec::new() };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), answers: 0, tx, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let msg = match run.timers.values().map(|t| t.next).min() {
@@ -148,6 +156,10 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &Atomic
                 run.in_flight -= 1;
                 run.send_queued();
                 run.event(&Event::HttpDone { id, result })
+            }
+            Ok(Msg::Refused(id, why)) => {
+                run.answers -= 1;
+                run.event(&Event::HttpDone { id, result: HttpResult::Refused { why } })
             }
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => run.fire_timers(),
@@ -191,9 +203,12 @@ impl Run {
         self.refusals.push((action.into(), why));
     }
 
-    /// Logged only: a request, which `http_done` answers.
+    /// Logged only, within the lines a minute may have: a request, which `http_done` answers.
     fn note(&mut self, action: &str, why: &str) {
-        (self.out)(Output::Refused { action: action.into(), why: why.into() });
+        let out = &self.out;
+        if self.lines.take(|over| out(Output::Log { level: log::Level::Warn, text: over })) {
+            out(Output::Refused { action: action.into(), why: why.into() });
+        }
     }
 
     fn act(&mut self, actions: Vec<Action>) {
@@ -231,16 +246,20 @@ impl Run {
 
     fn http(&mut self, req: HttpRequest) {
         let id = req.id.clone();
+        let waiting = self.queued.len() + self.answers;
         let refused = match policy::check(req, &self.granted, self.server.as_deref()) {
             Ok(req) if self.in_flight < MAX_IN_FLIGHT => return self.send(req),
-            Ok(req) if self.queued.len() < MAX_QUEUED => return self.queued.push_back(req),
+            Ok(req) if waiting < MAX_QUEUED => return self.queued.push_back(req),
             Ok(_) => format!("more than {MAX_QUEUED} requests waiting"),
             Err(why) => why,
         };
         self.note("http", &refused);
-        // Answered too, so the plugin is not left waiting.
-        self.in_flight += 1;
-        let _ = self.tx.send(Msg::HttpDone(id, HttpResult::Refused { why: refused }));
+        // Answered too, so the plugin is not left waiting, unless the answer would be one more
+        // than may wait.
+        if waiting < MAX_QUEUED {
+            self.answers += 1;
+            let _ = self.tx.send(Msg::Refused(id, refused));
+        }
     }
 
     fn send(&mut self, req: HttpRequest) {
