@@ -132,17 +132,30 @@ fn looked_up(host: &str) -> bool {
 }
 
 /// An address of this computer or the local network: loopback, private (RFC 1918, fc00::/7),
-/// link-local, shared (100.64.0.0/10) or unspecified.
+/// link-local, shared (100.64.0.0/10), site-local (fec0::/10), unspecified, broadcast,
+/// multicast or reserved (240.0.0.0/4); and an IPv6 one that stands for an IPv4 one of those
+/// (mapped, compatible, NAT64's 64:ff9b::/96, 6to4's 2002::/16).
 fn local(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => {
             let [first, second, ..] = a.octets();
-            a.is_loopback() || a.is_private() || a.is_link_local() || first == 0 || (first == 100 && (64..128).contains(&second))
+            a.is_loopback() || a.is_private() || a.is_link_local() || first == 0 || first >= 224 || (first == 100 && (64..128).contains(&second))
         }
-        IpAddr::V6(a) => match a.to_ipv4_mapped() {
-            Some(v4) => local(IpAddr::V4(v4)),
-            None => a.is_loopback() || a.is_unspecified() || a.segments()[0] & 0xfe00 == 0xfc00 || a.segments()[0] & 0xffc0 == 0xfe80,
-        },
+        IpAddr::V6(a) => {
+            let s = a.segments();
+            let v4 = |hi: u16, lo: u16| std::net::Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo));
+            let inner = if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                Some(v4(s[6], s[7]))
+            } else if s[0] == 0x2002 {
+                Some(v4(s[1], s[2]))
+            } else {
+                a.to_ipv4()
+            };
+            match inner {
+                Some(inner) => local(IpAddr::V4(inner)),
+                None => s[0] & 0xfe00 == 0xfc00 || s[0] & 0xffc0 == 0xfe80 || s[0] & 0xffc0 == 0xfec0 || s[0] & 0xff00 == 0xff00,
+            }
+        }
     }
 }
 
@@ -213,7 +226,11 @@ mod tests {
         for ip in [v4(127, 0, 0, 1), v4(10, 1, 2, 3), v4(172, 16, 0, 1), v4(192, 168, 1, 1), v4(169, 254, 1, 1), v4(100, 64, 0, 1), v4(100, 127, 255, 1), v4(0, 0, 0, 0), v6("::1"), v6("::"), v6("fd00::1"), v6("fe80::1"), mapped] {
             assert!(local(ip), "{ip}");
         }
-        for ip in [v4(192, 0, 2, 1), v4(198, 51, 100, 7), v4(100, 128, 0, 1), v4(172, 32, 0, 1), v6("2001:db8::1")] {
+        // Broadcast, multicast and reserved; site-local; and IPv6 for a local IPv4 address.
+        for ip in [v4(255, 255, 255, 255), v4(224, 0, 0, 251), v4(240, 0, 0, 1), v6("ff02::1"), v6("fec0::1"), v6("64:ff9b::a00:1"), v6("2002:c0a8:101::1"), v6("::a00:1")] {
+            assert!(local(ip), "{ip}");
+        }
+        for ip in [v4(192, 0, 2, 1), v4(198, 51, 100, 7), v4(100, 128, 0, 1), v4(172, 32, 0, 1), v6("2001:db8::1"), v6("64:ff9b::c000:201"), v6("2002:c000:201::1")] {
             assert!(!local(ip), "{ip}");
         }
     }
