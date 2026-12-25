@@ -269,6 +269,7 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
 fn stop_worker(e: &mut Entry) {
     e.run = 0;
     if let Some(w) = e.worker.take() {
+        w.stop();
         let last = e.pending.take();
         let stop = move || {
             if let Some(t) = last {
@@ -485,7 +486,12 @@ fn logged(action: &str, why: &str) -> String {
 
 /// At exit: each plugin told it is stopping, and waited for, with any stopping already.
 pub fn stop() {
-    for mut e in PLUGINS.with(|p| std::mem::take(&mut *p.borrow_mut())) {
+    let all = PLUGINS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    // All told first, so they wind down together and quitting waits for the slowest only.
+    for w in all.iter().filter_map(|e| e.worker.as_ref()) {
+        w.stop();
+    }
+    for mut e in all {
         drop(e.worker.take());
         if let Some(t) = e.pending.take() {
             let _ = t.join();
