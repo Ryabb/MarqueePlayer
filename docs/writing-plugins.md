@@ -383,10 +383,11 @@ page was not opened (one the plugin was not told of) is left out.
 ## Search
 
 A plugin allowed `search` is told what is searched for (`searched`) once typing has stopped
-for 600 ms, and may answer with a section of its own under the library's results: nodes, as
-on a page. Only words to look for are told, 2 to 100 characters; a search with operators
-(`year:1990s`, `is:favourite`) is a rule for the library and is not, nor one too short or long,
-and the plugin is told an empty `query` when the search becomes one of those or is cleared.
+for 600 ms, and may answer with a section of its own under the library's results, headed by
+the plugin's name: nodes, as on a page. Only words to look for are told, 2 to 100 characters;
+a search with operators (`year:1990s`, `is:favourite`) is a rule for the library and is not,
+nor one too short or long, and the plugin is told an empty `query` when the search becomes
+one of those or is cleared.
 
 ```json
 {"type": "show_search", "query": "aardvark", "children": [

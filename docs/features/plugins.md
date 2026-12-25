@@ -57,8 +57,8 @@ ask for, and its row says what:
 - **Reads your library**: it is told the albums of each artist page you open, and may arrange
   them in sections of its own (below).
 - **Is told what you search for**: what you type in Search, once you stop typing (never a
-  search with operators such as `year:`), so it can add a section of its own under your
-  library's results, such as artists you don't have yet.
+  search with operators such as `year:`), so it can add a section of its own, under its
+  name, below your library's results, such as artists you don't have yet.
 - **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
   it: **Your server's address**, say). Type a host there, with its port if it needs one
   (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one

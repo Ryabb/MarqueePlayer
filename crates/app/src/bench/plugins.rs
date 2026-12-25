@@ -512,8 +512,8 @@ pub fn run() {
     step!(2000, |st, app, r| {
         let hint = row(app, "bench-search").map(|r| r.1).unwrap_or_default();
         check(r, "what it asks for is shown: what you search for", hint.contains("what you search for"), hint);
-        let sections: Vec<_> = app.global::<crate::Search>().get_plugins().iter().map(|s| (s.plugin.to_string(), s.blocks.iter().map(|b| (b.kind, b.text.to_string(), b.tiles.row_count())).collect::<Vec<_>>())).collect();
-        check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, "Beyond your library".to_owned(), 2)])], format!("{sections:?}"));
+        let sections: Vec<_> = app.global::<crate::Search>().get_plugins().iter().map(|s| (s.name.to_string(), s.blocks.iter().map(|b| (b.kind, b.text.to_string(), b.tiles.row_count())).collect::<Vec<_>>())).collect();
+        check(r, "told what was searched once typing stopped, and its section shown under the library's, headed by its name", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, "Beyond your library".to_owned(), 2)])], format!("{sections:?}"));
         check(r, "a plugin not allowed search is not told what is searched", !kept(st).contains(r#""sea":"#), String::new());
         snapshot(app, "plugins-06-search");
         // Typed on, and back, before typing stopped: told again.

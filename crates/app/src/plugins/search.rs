@@ -136,7 +136,7 @@ fn redraw(st: &Rc<State>) {
             && s.iter().enumerate().all(|(i, (p, nodes))| drawn.row_data(i).is_some_and(|d| super::pages::redraw(&d.blocks, p, nodes)))
     });
     if !kept {
-        let sections: Vec<PluginSection> = SHOWN.with(|s| s.borrow().iter().map(|(p, nodes)| PluginSection { plugin: p.as_str().into(), blocks: super::pages::blocks(p, nodes) }).collect());
+        let sections: Vec<PluginSection> = SHOWN.with(|s| s.borrow().iter().map(|(p, nodes)| PluginSection { plugin: p.as_str().into(), name: super::name(p).into(), blocks: super::pages::blocks(p, nodes) }).collect());
         app.global::<Search>().set_plugins(ModelRc::new(VecModel::from(sections)));
     }
 }

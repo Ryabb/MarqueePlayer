@@ -576,7 +576,7 @@ pub fn playing(now: bool) {
 }
 
 /// The plugin `id`'s name, as its manifest gives it.
-fn name(id: &str) -> String {
+pub(super) fn name(id: &str) -> String {
     PLUGINS.with(|p| p.borrow().iter().find(|e| e.found.manifest.id == id).map(|e| e.found.manifest.name.clone())).unwrap_or_default()
 }
 
