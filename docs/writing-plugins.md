@@ -128,7 +128,8 @@ call may use a fixed amount of work, about a second and a half on a fast machine
 one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
 or write, and a `storage_set` or `storage_remove` uses a hundredth of it, so one call keeps at
 most about a hundred values. Its memory is capped at 64 MiB, each of its tables at 100,000
-elements, and what it stores at 8 MiB in all.
+elements, and what it stores at 8 MiB in all, counted as its file holds it (each key and
+value a JSON string).
 
 A module larger than 32 MiB is not loaded. A module is stopped, and not called again, when a
 call takes longer than its work allows, stops with an error (a Rust `panic!`, an
@@ -275,7 +276,7 @@ until the plugin shows the page again.
 
 A plugin that signs in to a service of its own asks for the password in a `secret` field, and
 keeps what the service gives back (a token, a cookie) rather than the password: what it stores
-is a plain file in the data folder, readable by the user's account. A secret field is best
+is a plain file in the data folder, not encrypted, that only the user's account can read. A secret field is best
 shown with an empty `value`, and the app writes what is typed in it nowhere.
 
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
