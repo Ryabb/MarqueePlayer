@@ -153,10 +153,10 @@ A call past one of these limits is refused, and the log says why, within the sam
 minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Each
 call may use a fixed amount of work, about a second and a half on a fast machine; an ordinary
 one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
-or write, and a `storage_set` or `storage_remove` uses a hundredth of it, so one call keeps at
-most about a hundred values. Its memory is capped at 64 MiB, each of its tables at 100,000
-elements, and what it stores at 8 MiB in all, counted as its file holds it (each key and
-value a JSON string).
+or write (`now` by a little each time), and a `storage_set` or `storage_remove` uses a
+hundredth of it, so one call keeps at most about a hundred values. Its memory is capped at
+64 MiB, each of its tables at 100,000 elements, and what it stores at 8 MiB in all, counted as
+its file holds it (each key and value a JSON string).
 
 A module larger than 32 MiB is not loaded. A module is stopped, and not called again, when a
 call takes longer than its work allows, stops with an error (a Rust `panic!`, an

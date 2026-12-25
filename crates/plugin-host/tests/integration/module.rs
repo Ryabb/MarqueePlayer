@@ -225,6 +225,10 @@ fn the_apps_functions_spend_the_calls_fuel() {
     let mut i = Instance::load(&guest(STORAGE, body, ""), Box::new(Counted(sets.clone())), |_, _| {}).unwrap();
     assert_eq!(i.call(b"x"), Err(Fault::TooSlow));
     assert!((90..=100).contains(&sets.load(Ordering::Relaxed)), "{sets:?}");
+    // Asking the time over and over: 300,000 times is past the call's fuel.
+    let imports = r#"(import "marquee" "now" (func $now (result i64)))"#;
+    let body = "(local $i i32) (loop $l (drop (call $now)) (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 300000))))";
+    assert_eq!(load(&guest(imports, body, "")).0.unwrap().call(b"x"), Err(Fault::TooSlow));
     // 64 KiB of random bytes over and over: stopped once the bytes add up to the call's fuel.
     let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))"#;
     let mut i = load(&guest(imports, "(loop $l (call $random (i32.const 65536) (i32.const 65536)) (br $l))", "")).0.unwrap();

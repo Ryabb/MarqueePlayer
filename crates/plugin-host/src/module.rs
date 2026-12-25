@@ -204,7 +204,10 @@ fn linker(engine: &Engine) -> Linker<HostState> {
         caller.data_mut().say(level, text);
         Ok(())
     }).expect("one definition");
-    l.func_wrap("marquee", "now", |_: Caller<'_, HostState>| -> i64 { now_ms() }).expect("one definition");
+    l.func_wrap("marquee", "now", |mut caller: Caller<'_, HostState>| -> Result<i64, Error> {
+        charge(&mut caller, CALL_FUEL)?;
+        Ok(now_ms())
+    }).expect("one definition");
     // As many bytes as asked: a buffer can be no larger than the module's memory.
     l.func_wrap("marquee", "random", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
         let memory = memory_of(&caller)?;
