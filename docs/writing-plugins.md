@@ -303,7 +303,7 @@ plugin's row in Settings > Connections > Plugins has an **Open** button for the 
 and the plugin can open any of its pages with `open_page` in answer to a `pressed` or
 `submitted` of its own (a Sign in button on its other pages, or in its section of Search), so
 that it never takes the screen by itself: at another time, it is refused. It is also left out
-when the user has gone to a page other than the plugin's own or Search by the time it comes.
+when the user is no longer where they pressed (that page, or Search) by the time it comes.
 
 ```json
 {"actions": [{"type": "open_page", "page": "account"}]}
