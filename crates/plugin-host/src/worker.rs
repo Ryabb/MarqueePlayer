@@ -368,9 +368,11 @@ impl Run {
             if self.stopped() {
                 return true;
             }
+            // One an earlier timer's event cancelled, or set again for later, is not due now.
+            let Some(t) = self.timers.get_mut(&id).filter(|t| t.next <= now) else { continue };
             // From now, not from when it was due, so a slow event does not bunch the next ones up.
-            match self.timers.get(&id).and_then(|t| t.every) {
-                Some(every) => self.timers.get_mut(&id).expect("due").next = now + every,
+            match t.every {
+                Some(every) => t.next = now + every,
                 None => {
                     self.timers.remove(&id);
                 }

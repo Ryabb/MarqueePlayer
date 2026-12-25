@@ -192,6 +192,22 @@ fn a_cancelled_timer_does_not_fire() {
 }
 
 #[test]
+fn a_timer_cancelled_by_one_due_with_it_does_not_fire() {
+    // Sets two timers due together; the first to fire cancels the other.
+    let cancel = r#"{"actions": [{"type": "cancel_timer", "id": "b"}]}"#;
+    let imports = format!(r#"{LOG} (data (i32.const 4096) "{}")"#, cancel.replace('"', "\\22"));
+    let body = format!(r#"(call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 116))
+            (then (return (i64.or (i64.shl (i64.const 4096) (i64.const 32)) (i64.const {})))))"#, cancel.len());
+    let set = r#"{"actions": [{"type": "set_timer", "id": "a", "after": 300}, {"type": "set_timer", "id": "b", "after": 300}]}"#;
+    let (_w, rx) = start(guest(&imports, &body, set));
+    until(&rx, logged(r#""type":"timer""#));
+    std::thread::sleep(Duration::from_millis(400));
+    let rest: Vec<_> = rx.try_iter().collect();
+    assert!(logs(&rest).iter().all(|l| !l.contains(r#""type":"timer""#)), "{rest:?}");
+}
+
+#[test]
 fn requests_go_out_through_the_apps_net_and_come_back_as_events() {
     let net = Arc::new(FakeNet::default());
     // Asks only when told it started (byte 9 of the event is "s"), so its answers are not asked again.
