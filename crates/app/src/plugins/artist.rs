@@ -6,10 +6,11 @@
 //!
 //! The page is shown at once as the app arranges it, then again as the plugin does, once it
 //! answers; an artist opened again (Back) is shown at once as the plugin last arranged it.
-//! When two plugins arrange one artist, the first in the plugins list has it.
+//! When two plugins arrange one artist, the first in the plugins list has it. An artist whose
+//! page was not opened this session (the plugins were never told of it) is not arranged.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use library::Album;
@@ -31,6 +32,8 @@ thread_local! {
     static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
     /// Each artist's last arrangement, by artist key: the plugin's ID and its sections.
     static ARRANGED: RefCell<HashMap<String, (String, Vec<AlbumGroup>)>> = RefCell::new(HashMap::new());
+    /// The artists the plugins were told of (`opened`), by key, the last `KEPT` or so.
+    static TOLD: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
 /// An artist's page opened (`views::fill_artist`): its sections as last arranged, and the
@@ -40,6 +43,13 @@ pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Ve
     let albums: Vec<AlbumInfo> = own.iter().map(|a| info(a, false)).chain(appears.iter().map(|a| info(a, true))).collect();
     let event = Event::ArtistOpened { artist: key.into(), name: name.into(), albums };
     super::workers(|w| w.send(event.clone()));
+    TOLD.with(|t| {
+        let mut t = t.borrow_mut();
+        if t.len() >= KEPT && !t.contains(key) {
+            t.clear();
+        }
+        t.insert(key.into());
+    });
     let groups = ARRANGED.with(|a| a.borrow().get(key).map(|(_, g)| g.clone())).unwrap_or_default();
     let sections = arrange(&groups, &own, &appears);
     OPEN.with(|o| *o.borrow_mut() = Some(Open { key: key.into(), own, appears }));
@@ -48,18 +58,31 @@ pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Ve
 
 /// A plugin's `arrange_artist`: kept, and drawn if that artist's page is the one open.
 pub fn arranged(st: &Rc<State>, plugin: &str, artist: String, groups: Vec<AlbumGroup>) {
-    let earlier = ARRANGED.with(|a| a.borrow().get(&artist).is_some_and(|(by, _)| by != plugin && super::order(by) < super::order(plugin)));
+    if keep(plugin, &artist, &groups) {
+        redraw(st, |key| key == artist, &groups);
+    }
+}
+
+/// Kept as `artist`'s arrangement, unless the plugins were not told of that artist, or an
+/// earlier plugin arranges it.
+fn keep(plugin: &str, artist: &str, groups: &[AlbumGroup]) -> bool {
+    if !TOLD.with(|t| t.borrow().contains(artist)) {
+        log::info!("plugin {plugin}: arrange_artist left out: an artist whose page was not opened");
+        return false;
+    }
+    let earlier = ARRANGED.with(|a| a.borrow().get(artist).is_some_and(|(by, _)| by != plugin && super::order(by) < super::order(plugin)));
     if earlier {
-        return log::info!("plugin {plugin}: arrange_artist left out: an earlier plugin arranges that artist");
+        log::info!("plugin {plugin}: arrange_artist left out: an earlier plugin arranges that artist");
+        return false;
     }
     ARRANGED.with(|a| {
         let mut a = a.borrow_mut();
         if a.len() >= KEPT {
             a.clear();
         }
-        a.insert(artist.clone(), (plugin.into(), groups.clone()));
+        a.insert(artist.into(), (plugin.into(), groups.to_vec()));
     });
-    redraw(st, |key| key == artist, &groups);
+    true
 }
 
 /// A plugin stopped: its arrangements are forgotten, and the page open shown as the app arranges it.
@@ -116,6 +139,15 @@ mod tests {
     fn unarranged_the_page_has_its_albums_then_those_it_appears_on() {
         assert_eq!(ids(&arrange(&[], &[album(1), album(2)], &[album(3)])), [("Albums", vec![1, 2]), ("Appears on", vec![3])]);
         assert_eq!(ids(&arrange(&[], &[], &[album(3)])), [("Appears on", vec![3])]);
+    }
+
+    #[test]
+    fn only_an_artist_the_plugins_were_told_of_is_arranged() {
+        let groups = [AlbumGroup { title: "Singles".into(), albums: vec![1] }];
+        assert!(!keep("p", "n:never opened", &groups));
+        opened("n:opened", "Opened", vec![album(1)], vec![]);
+        assert!(keep("p", "n:opened", &groups));
+        assert!(ARRANGED.with(|a| a.borrow().contains_key("n:opened") && !a.borrow().contains_key("n:never opened")));
     }
 
     #[test]

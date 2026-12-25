@@ -288,7 +288,8 @@ in the page's own two, **Albums** and **Appears on**, after the plugin's; an ID 
 of the page's albums is left out, so a plugin can neither hide an album nor add one. A section
 without albums is not shown. The page is shown at once, then again as the plugin arranges it;
 opened again, it is shown at once as last arranged. When two plugins arrange one artist, the
-one first in Settings > Connections > Plugins has it.
+one first in Settings > Connections > Plugins has it. An `arrange_artist` for an artist whose
+page was not opened (one the plugin was not told of) is left out.
 
 ## Search
 
