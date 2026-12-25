@@ -60,6 +60,10 @@ pub fn check(mut req: HttpRequest, granted: &Permissions, server: Option<&str>) 
             return Err(format!("header {:?} is not allowed", plugin_api::label(k, 40)));
         }
     }
+    // Not sent the same way by every HTTP client the app has (ureq leaves it out).
+    if req.body.is_some() && matches!(req.method, plugin_api::HttpMethod::Get | plugin_api::HttpMethod::Delete) {
+        return Err("a body with GET or DELETE".into());
+    }
     if req.body.as_ref().is_some_and(|b| b.len() > MAX_BODY) {
         return Err(format!("a body larger than {} MiB", MAX_BODY / (1024 * 1024)));
     }
@@ -129,8 +133,11 @@ mod tests {
         let headers: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "v")).collect();
         check(req("https://api.example.com/", &headers[..32]), &g, None).unwrap();
         assert!(check(req("https://api.example.com/", &headers), &g, None).is_err());
-        let body = |len: usize| HttpRequest { body: Some("x".repeat(len)), ..req("https://api.example.com/", &[]) };
+        let body = |len: usize| HttpRequest { body: Some("x".repeat(len)), method: plugin_api::HttpMethod::Post, ..req("https://api.example.com/", &[]) };
         check(body(MAX_BODY), &g, None).unwrap();
         assert!(check(body(MAX_BODY + 1), &g, None).is_err());
+        for method in [plugin_api::HttpMethod::Get, plugin_api::HttpMethod::Delete] {
+            assert_eq!(check(HttpRequest { method, ..body(1) }, &g, None).unwrap_err(), "a body with GET or DELETE");
+        }
     }
 }

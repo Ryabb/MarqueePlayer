@@ -254,7 +254,7 @@ seconds, 30 when left out. A request is not sent, but logged and answered `refus
   header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
   `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
   `Proxy-` one), or a header value with a control character other than a tab;
-- its body is over 8 MiB.
+- its body is over 8 MiB, or it has one with `GET` or `DELETE`.
 
 At most 8 requests are out at once, and up to 256 more wait their turn, counting the answers
 not yet told; past that a request is refused and not answered. A request is answered a
