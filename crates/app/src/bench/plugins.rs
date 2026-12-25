@@ -671,6 +671,8 @@ pub fn run() {
         *a.borrow_mut() = Some(paths.clone());
         st.settings.borrow_mut().plugin_update_check = false;
         install(&st.paths.plugins(), "bench-updating", &format!("\n[update]\nrepository = \"bench/updating\"\nkey = \"{UPDATE_KEY}\""), &answering(b'z', b'z', ""));
+        // One never turned on, whose releases are not asked for either.
+        install(&st.paths.plugins(), "bench-idle", &format!("\n[update]\nrepository = \"bench/idle\"\nkey = \"{UPDATE_KEY}\""), &answering(b'z', b'z', ""));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-updating".into(), true);
         crate::plugins::update::check_if_due(st);
@@ -683,7 +685,9 @@ pub fn run() {
     step!(1500, move |st, app, r| {
         let up = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-updating").map(|p| (p.update.to_string(), p.updating));
         let paths = a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
-        check(r, "turned on: its latest release asked for at once, 1.1.0 offered on its row", up == Some(("1.1.0".into(), false)) && paths == ["/repos/bench/updating/releases/latest"] && st.settings.borrow().plugin_update_checked_at > 0, format!("{up:?} {paths:?}"));
+        check(r, "turned on: its latest release asked for at once, 1.1.0 offered on its row; none for a plugin never turned on", up == Some(("1.1.0".into(), false)) && paths == ["/repos/bench/updating/releases/latest"] && st.settings.borrow().plugin_update_checked_at > 0, format!("{up:?} {paths:?}"));
+        let _ = std::fs::remove_dir_all(st.paths.plugins().join("bench-idle"));
+        crate::plugins::install(st);
         views::go(st, Page::Settings);
         views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
     });

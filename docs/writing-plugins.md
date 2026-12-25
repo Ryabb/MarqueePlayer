@@ -407,10 +407,11 @@ Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page`
 ## Updates
 
 With **Check for plugin updates** on, the app asks GitHub once a day for the latest release of
-the repository a plugin's `[update]` names, and offers it when its tag is a later version than
-the installed `version` (`v1.2.0` or `1.2.0`; versions are compared as numbers, so `1.10` comes
-after `1.9`, and one that is not 1 to 4 plain numbers is never offered an update). Drafts and
-pre-releases are not offered. The user installs it with **Update**.
+the repository a plugin's `[update]` names (once the user has turned the plugin on), and
+offers it when its tag is a later version than the installed `version` (`v1.2.0` or `1.2.0`;
+versions are compared as numbers, so `1.10` comes after `1.9`, and one that is not 1 to 4
+plain numbers is never offered an update). Drafts and pre-releases are not offered. The user
+installs it with **Update**.
 
 A release holds `plugin.toml`, the module it names, and a signature of each from minisign, as
 assets of the release:

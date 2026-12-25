@@ -96,8 +96,8 @@ plugin off and the page is as the app arranges it again.
 
 A plugin's author can publish its updates on GitHub, signed with a key of theirs that the
 plugin's `plugin.toml` names. Turn on **Check for plugin updates** (off unless you turn it on)
-and Marquee Player asks GitHub once a day whether such a plugin has a newer version; it asks at
-once when you turn it on, and at the next start after a day.
+and Marquee Player asks GitHub once a day whether such a plugin you turned on has a newer
+version; it asks at once when you turn it on, and at the next start after a day.
 
 1. A newer version shows under the plugin: **Version 1.2.0 is out**.
 2. Choose **Update**. The app downloads it and installs it only if every file is signed with the
@@ -116,8 +116,9 @@ release holds; what the plugin stored, in `plugin-data`, is kept.
 - A plugin that is told what you play, reads your library or is told what you search for may
   send that to the hosts you allowed it. Allow those only to a plugin you trust with them.
 - With **Check for plugin updates** on, GitHub (api.github.com) is asked once a day for the
-  latest release of each plugin that names where its updates are published, with the app's
-  name and version and nothing else. **Update** downloads that release from github.com.
+  latest release of each plugin you turned on that names where its updates are published,
+  with the app's name and version and nothing else. **Update** downloads that release from
+  github.com.
 - `settings.json` keeps what you allowed each plugin, by its ID. What a plugin stores is in
   `plugin-data/<id>.json` in the data folder; a tile's pictures are kept in memory only.
 

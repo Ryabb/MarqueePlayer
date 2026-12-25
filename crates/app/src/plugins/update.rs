@@ -1,7 +1,7 @@
 //! A plugin's updates (docs/features/plugins.md, "Updates"; docs/writing-plugins.md, "Updates").
 //! With Check for plugin updates on (Settings > Connections > Plugins; off unless turned on),
-//! GitHub is asked once a day (`updates::due`) for the latest release of each plugin whose
-//! manifest has an `[update]`, as for the app's own (`updates.rs`): one request each, with the
+//! GitHub is asked once a day (`updates::due`) for the latest release of each plugin turned on
+//! whose manifest has an `[update]`, as for the app's own (`updates.rs`): one request each, with the
 //! app's client name and nothing else. A release whose tag is a later version is offered on the
 //! plugin's row; nothing is downloaded until the user clicks Update.
 //!
@@ -91,12 +91,15 @@ pub fn check_if_due(st: &Rc<State>) {
         (s.plugin_update_check, s.plugin_update_checked_at)
     };
     if crate::updates::due(on, last, crate::updates::now_secs()) {
-        check();
+        check(st);
     }
 }
 
-fn check() {
-    let wanted: Vec<(String, String, String)> = super::found().into_iter().filter_map(|f| f.manifest.update.map(|u| (f.manifest.id, u.repository, f.manifest.version))).collect();
+fn check(st: &Rc<State>) {
+    // Only those the user turned on (or did, before an update asked for more): a plugin merely
+    // copied into the folder is not looked up for them.
+    let on = |id: &str| st.settings.borrow().plugins.contains_key(id);
+    let wanted: Vec<(String, String, String)> = super::found().into_iter().filter(|f| on(&f.manifest.id)).filter_map(|f| f.manifest.update.map(|u| (f.manifest.id, u.repository, f.manifest.version))).collect();
     let root = crate::updates::api_root();
     if wanted.is_empty() || CHECKING.with(Cell::get) {
         return;
