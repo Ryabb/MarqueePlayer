@@ -5,6 +5,10 @@
 //! Timers are the worker's own, [`MIN_TIMER_MS`] apart at the least so a plugin cannot keep an
 //! idle app awake, and so are requests: checked ([`policy::check`]), at most [`MAX_IN_FLIGHT`]
 //! at once with the rest waiting their turn, sent by the app's [`Net`], and answered as events.
+//! A request is answered no sooner than [`MIN_TIMER_MS`] after it was made (one refused before
+//! it is sent, or one that fails at once, would be answered straight away), and [`MAX_TOLD`]
+//! such held answers at most each [`MIN_TIMER_MS`], so a plugin cannot keep itself busy by
+//! answering each answer with another request.
 //! Every other action is checked and handed to the app through
 //! [`Output::Actions`]. A module that faults is not called again; the app hears
 //! [`Output::Failed`] once.
@@ -35,9 +39,8 @@ pub const MAX_TOLD: usize = 8;
 enum Msg {
     Event(Event),
     Server(Option<ServerInfo>),
-    HttpDone(String, HttpResult),
-    /// A request refused before it was sent, to answer.
-    Refused(String, String),
+    /// A request's answer, and when it was sent.
+    HttpDone(String, HttpResult, Instant),
     Stop,
 }
 
@@ -76,8 +79,9 @@ struct Run {
     queued: VecDeque<HttpRequest>,
     /// The bytes of their bodies.
     queued_bodies: usize,
-    /// Refused requests whose answers are on their way.
-    answers: usize,
+    /// Answers held back, in order of when each is to be told: of requests refused before they
+    /// were sent, and of those answered sooner than [`MIN_TIMER_MS`] after they were.
+    answers: VecDeque<(Instant, String, HttpResult)>,
     tx: Sender<Msg>,
     /// Set by [`Worker::stop`]: what is under way ends, and nothing more is begun.
     stop: Arc<AtomicBool>,
@@ -139,10 +143,11 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: 0, tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
-        let msg = match run.timers.values().map(|t| t.next).min() {
+        let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).min();
+        let msg = match next {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             Some(at) => rx.recv_deadline(at),
         };
@@ -159,17 +164,14 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
                 let told = s.map(|s| ServerInfo { url: s.url.filter(|_| run.granted.network.contains(&Network::SignedInServer)), ..s });
                 run.event(&Event::ServerChanged { server: told })
             }
-            Ok(Msg::HttpDone(id, result)) => {
+            Ok(Msg::HttpDone(id, result, sent)) => {
                 run.in_flight -= 1;
                 run.send_queued();
-                run.event(&Event::HttpDone { id, result })
-            }
-            Ok(Msg::Refused(id, why)) => {
-                run.answers -= 1;
-                run.event(&Event::HttpDone { id, result: HttpResult::Refused { why } })
+                run.hold(sent + Duration::from_millis(MIN_TIMER_MS), id, result);
+                run.answer_held()
             }
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => run.fire_timers(),
+            Err(RecvTimeoutError::Timeout) => run.answer_held() && run.fire_timers(),
         };
     }
     if ok {
@@ -282,7 +284,7 @@ impl Run {
 
     fn http(&mut self, req: HttpRequest) {
         let id = req.id.clone();
-        let waiting = self.queued.len() + self.answers;
+        let waiting = self.queued.len() + self.answers.len();
         let refused = match policy::check(req, &self.granted, self.server.as_deref()) {
             Ok(req) if self.in_flight < MAX_IN_FLIGHT => return self.send(req),
             Ok(_) if waiting >= MAX_QUEUED => format!("more than {MAX_QUEUED} requests waiting"),
@@ -297,16 +299,40 @@ impl Run {
         // Answered too, so the plugin is not left waiting, unless the answer would be one more
         // than may wait.
         if waiting < MAX_QUEUED {
-            self.answers += 1;
-            let _ = self.tx.send(Msg::Refused(id, refused));
+            self.hold(Instant::now() + Duration::from_millis(MIN_TIMER_MS), id, HttpResult::Refused { why: refused });
         }
+    }
+
+    /// An answer to tell at `due`, after those due sooner.
+    fn hold(&mut self, due: Instant, id: String, result: HttpResult) {
+        let at = self.answers.partition_point(|a| a.0 <= due);
+        self.answers.insert(at, (due, id, result));
+    }
+
+    /// Tells the plugin the answers that are due, [`MAX_TOLD`] at most; the rest wait
+    /// [`MIN_TIMER_MS`] more. False once it has faulted.
+    fn answer_held(&mut self) -> bool {
+        for _ in 0..MAX_TOLD {
+            if self.stopped() || self.answers.front().is_none_or(|a| a.0 > Instant::now()) {
+                return true;
+            }
+            let (_, id, result) = self.answers.pop_front().expect("one is due");
+            if !self.event(&Event::HttpDone { id, result }) {
+                return false;
+            }
+        }
+        let later = Instant::now() + Duration::from_millis(MIN_TIMER_MS);
+        for answer in &mut self.answers {
+            answer.0 = answer.0.max(later);
+        }
+        true
     }
 
     fn send(&mut self, req: HttpRequest) {
         self.in_flight += 1;
-        let (tx, id) = (self.tx.clone(), req.id.clone());
+        let (tx, id, sent) = (self.tx.clone(), req.id.clone(), Instant::now());
         self.net.request(req, Box::new(move |result| {
-            let _ = tx.send(Msg::HttpDone(id, result));
+            let _ = tx.send(Msg::HttpDone(id, result, sent));
         }));
     }
 

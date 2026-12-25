@@ -359,6 +359,20 @@ fn stopping_leaves_the_timers_due_and_the_refusals_still_to_tell() {
 }
 
 #[test]
+fn a_plugin_cannot_keep_itself_busy_with_answers_that_come_at_once() {
+    // Each answer asks for another: refused before it is sent, or answered at once.
+    for url in ["https://elsewhere.example/", "https://api.example.com/"] {
+        let reply = format!(r#"{{"actions": [{{"type": "http", "id": "n", "method": "GET", "url": "{url}"}}]}}"#);
+        let (_w, _rx, calls) = start_counted(guest(COUNTED, COUNT, &reply), Arc::new(FakeNet::default()));
+        let t = Instant::now();
+        std::thread::sleep(Duration::from_millis(1100));
+        let n = calls.load(std::sync::atomic::Ordering::Relaxed);
+        // Answered a quarter of a second after each was made: started and four answers, about.
+        assert!((3..=1 + t.elapsed().as_millis() as usize / 250 + 1).contains(&n), "{url}: {n} calls in {:?}", t.elapsed());
+    }
+}
+
+#[test]
 fn refusals_are_logged_at_most_so_many_a_minute() {
     // Each answer to a refused request asks for ten more.
     let reply = format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "http", "id": "n", "method": "GET", "url": "https://elsewhere.example/"}"#; 10].join(","));

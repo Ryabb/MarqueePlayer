@@ -248,7 +248,10 @@ seconds, 30 when left out. A request is not sent, but logged and answered `refus
 - its body is over 8 MiB.
 
 At most 8 requests are out at once, and up to 256 more wait their turn, counting the answers
-to refused ones not yet told; past that a request is refused and not answered. A request whose
+not yet told; past that a request is refused and not answered. A request is answered a
+quarter of a second after it was made at the soonest (one refused or failing at once is held
+until then), and at most 8 held answers each quarter of a second, so answering each answer
+with another request keeps a plugin no busier than a timer would. A request whose
 body would make those waiting hold more than 8 MiB is refused. Refusals are logged, at most
 120 a minute. The `result` of `http_done` is `ok`, `refused` or `failed`; another kind would
 come only with a later plugin API.
