@@ -4123,6 +4123,10 @@ msgid "Reads your library."
 msgstr "ライブラリを読み取ります。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what you search for."
+msgstr "検索した内容を知ります。"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
 msgstr "ほかには何も求めません。"
 

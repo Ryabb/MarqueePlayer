@@ -4154,6 +4154,10 @@ msgid "Reads your library."
 msgstr "Legge la tua libreria."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what you search for."
+msgstr "Sa cosa cerchi."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
 msgstr "Non chiede altro."
 
