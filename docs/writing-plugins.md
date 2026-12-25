@@ -181,6 +181,8 @@ other actions still run. Of a reply's `show_page`s for one page, `arrange_artist
 artist, `show_search`s and `notify`s, only the last is carried out. The other way round, a
 plugin should leave alone an event `type` and fields it does not know: a later app may send
 more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
+Text the app shows is trimmed and loses control characters and the unseen ones that change
+how text reads (direction overrides and isolates, zero-width spaces).
 
 ## Network
 
