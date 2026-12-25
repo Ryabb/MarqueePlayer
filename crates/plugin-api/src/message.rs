@@ -43,6 +43,10 @@ pub enum Event {
     /// its name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
     ArtistOpened { artist: String, name: String, albums: Vec<AlbumInfo> },
+    /// An event of a later app than the plugin was built for, which it may leave unanswered.
+    /// The app never sends this one; it is what any other `type` reads as.
+    #[serde(other)]
+    Unknown,
 }
 
 impl Event {
@@ -241,6 +245,13 @@ mod tests {
         assert_eq!(serde_json::to_string(&Event::Stopping).unwrap(), r#"{"type":"stopping"}"#);
         let toggled = Event::Toggled { page: "picks".into(), id: "new-only".into(), on: true };
         assert_eq!(serde_json::to_string(&toggled).unwrap(), r#"{"type":"toggled","page":"picks","id":"new-only","on":true}"#);
+    }
+
+    #[test]
+    fn what_a_later_app_sends_still_reads() {
+        // A type this version does not know, and a known one with a field it does not.
+        assert_eq!(serde_json::from_str::<Event>(r#"{"type": "lyrics_shown", "line": 3}"#).unwrap(), Event::Unknown);
+        assert_eq!(serde_json::from_str::<Event>(r#"{"type": "timer", "id": "poll", "late": true}"#).unwrap(), Event::Timer { id: "poll".into() });
     }
 
     #[test]
