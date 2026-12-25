@@ -21,7 +21,8 @@
 //! headers kept; a redirect anywhere else (including a downgrade from https to http) is an
 //! error, so a sign-in never goes to another server and never goes missing on the way (the
 //! server would say "not signed in"). Otherwise each system follows them its own way (WinHTTP
-//! never from https to http; ureq to anywhere). Nothing here logs, and no error message
+//! never from https to http; ureq to anywhere). No cookies are kept, on either system: a request
+//! carries only the headers its caller gives. Nothing here logs, and no error message
 //! carries a URL: the Subsonic client's URLs hold its token.
 
 pub mod audio;
