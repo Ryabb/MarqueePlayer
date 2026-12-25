@@ -143,6 +143,10 @@ msgid "Running plugins"
 msgstr "プラグインの実行"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "プラグインのアップデートの確認"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "ほかに約 300 の小さな Rust クレートを使用しています（各自のライセンス）。ダウンロードの THIRD-PARTY-NOTICES.txt にすべて記載されています。"
 
@@ -4142,6 +4146,14 @@ msgstr "許可した以上のものを求めています。それも許可する
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "エラーで停止しました。理由はログにあります。もう一度起動するにはオフにしてからオンにしてください。"
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} を {} にアップデートしました"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} はアップデートされませんでした。理由はログにあります"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "ステーションが接続を拒否しました"
@@ -5419,6 +5431,10 @@ msgstr "アプリケーション ID"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "インストール済みのプラグイン"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "プラグインのアップデートを確認"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8154,6 +8170,30 @@ msgstr "ほかの人が作った機能です。それぞれ許可するまで動
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "プラグインのフォルダをプラグインフォルダにコピーし、Marquee Player を起動し直してください。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "1日に1回、オンにしたプラグインのうちアップデートの公開先を示しているものに新しいバージョンがあるかを GitHub に問い合わせます。「アップデート」をクリックするまで何もインストールされません。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "バージョン {} が公開されています"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "作者の鍵で署名されている場合にのみインストールされます。アップデート後に再び起動します（より多くを求める場合を除く）。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "アップデート中…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "アップデート"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "{} をアップデート"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

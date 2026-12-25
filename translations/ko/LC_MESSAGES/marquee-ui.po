@@ -143,6 +143,10 @@ msgid "Running plugins"
 msgstr "플러그인 실행"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "플러그인 업데이트 검사"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "이 밖에 약 300개의 작은 Rust 크레이트를 각자의 라이선스로 사용합니다. 다운로드의 THIRD-PARTY-NOTICES.txt에 모두 나와 있습니다."
 
@@ -4142,6 +4146,14 @@ msgstr "허용한 것보다 더 많은 것을 요구합니다. 그것도 허용�
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "오류로 멈췄습니다. 이유는 로그에 있습니다. 다시 시작하려면 껐다가 켜세요."
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} 업데이트 완료: {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} 업데이트 실패. 이유는 로그에 있습니다"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "방송국이 연결을 거부했습니다"
@@ -5419,6 +5431,10 @@ msgstr "애플리케이션 ID"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "설치된 플러그인"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "플러그인 업데이트 확인"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8154,6 +8170,30 @@ msgstr "다른 사람이 만든 기능입니다. 각각 허용해야만 실행�
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "하루에 한 번, 켜 둔 플러그인 중 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "새 버전 {} 출시"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "작성자의 키로 서명된 경우에만 설치됩니다. 업데이트 후 다시 시작하며, 더 많은 것을 요구하면 꺼진 채로 둡니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "업데이트 중…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "업데이트"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "{} 업데이트"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

@@ -143,6 +143,10 @@ msgid "Running plugins"
 msgstr "執行外掛程式"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "檢查外掛程式更新"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "另有約 300 個較小的 Rust crate，各有其授權條款。下載內容中的 THIRD-PARTY-NOTICES.txt 列出了全部。"
 
@@ -4142,6 +4146,14 @@ msgstr "它要求的超出你允許的範圍。開啟它即可一併允許。"
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "它因錯誤而停止；原因請見記錄。關閉再開啟即可重新啟動。"
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} 已更新到 {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} 未更新；原因請見記錄"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "電台拒絕了連線"
@@ -5419,6 +5431,10 @@ msgstr "應用程式 ID"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "已安裝的外掛程式"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "檢查外掛程式更新"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8154,6 +8170,30 @@ msgstr "他人編寫的功能。每個外掛程式只有在你允許後才會執
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "將外掛程式的資料夾複製到外掛程式資料夾，然後重新啟動 Marquee Player。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "每天詢問 GitHub 一次，看你已開啟且註明了更新發布位置的外掛程式是否有新版本。在你按一下「更新」之前不會安裝任何內容。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "版本 {} 已發布"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "僅在作者的金鑰簽署時安裝。更新後會重新啟動，除非它要求更多權限。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "正在更新…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "更新"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "更新 {}"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

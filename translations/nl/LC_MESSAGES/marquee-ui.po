@@ -145,6 +145,10 @@ msgid "Running plugins"
 msgstr "Plugins uitvoeren"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "Updates van plugins controleren"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "En zo'n 300 kleinere Rust-crates, elk met een eigen licentie. THIRD-PARTY-NOTICES.txt in de download noemt ze allemaal."
 
@@ -4173,6 +4177,14 @@ msgstr "Hij vraagt meer dan je hebt toegestaan. Zet hem aan om ook dat toe te st
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Hij is gestopt met een fout; het logboek zegt waarom. Zet hem uit en weer aan om hem opnieuw te starten."
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} bijgewerkt naar {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} is niet bijgewerkt; het logboek zegt waarom"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "de zender weigerde de verbinding"
@@ -5464,6 +5476,10 @@ msgstr "Applicatie-ID"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "Geïnstalleerde plugins"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "Zoeken naar plugin-updates"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8218,6 +8234,30 @@ msgstr "Functies die anderen schreven. Elke draait pas als je hem toestaat."
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "Kopieer de map van een plugin naar de pluginmap en start Marquee Player opnieuw."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "Eén keer per dag wordt GitHub gevraagd of een plugin die je hebt aangezet en die aangeeft waar zijn updates verschijnen een nieuwere versie heeft. Er wordt niets geïnstalleerd tot je op Bijwerken klikt."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "Versie {} is uit"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "Alleen geïnstalleerd als de sleutel van de maker hem ondertekende. Hij start opnieuw na het bijwerken, tenzij hij meer vraagt."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "Bijwerken…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "Bijwerken"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "{} bijwerken"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

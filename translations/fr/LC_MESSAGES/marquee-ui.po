@@ -145,6 +145,10 @@ msgid "Running plugins"
 msgstr "L'exécution des extensions"
 
 #: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "La vérification des mises à jour des extensions"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "Et environ 300 crates Rust plus petites, chacune sous sa propre licence. THIRD-PARTY-NOTICES.txt, dans le téléchargement, les liste toutes."
 
@@ -4173,6 +4177,14 @@ msgstr "Elle demande plus que ce que vous avez autorisé. Activez-la pour l'auto
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Elle s'est arrêtée sur une erreur ; le journal dit pourquoi. Désactivez-la puis réactivez-la pour la relancer."
 
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "Mise à jour de {} vers {} effectuée"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "La mise à jour de {} a échoué ; le journal dit pourquoi"
+
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
 msgstr "la station a refusé la connexion"
@@ -5464,6 +5476,10 @@ msgstr "ID d'application"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
 msgid "Installed plugins"
 msgstr "Extensions installées"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "Rechercher les mises à jour des extensions"
 
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
@@ -8218,6 +8234,30 @@ msgstr "Des fonctions écrites par d'autres. Chacune ne s'exécute qu'une fois a
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
 msgstr "Copiez le dossier d'une extension dans le dossier des extensions, puis relancez Marquee Player."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "Une fois par jour, GitHub est interrogé pour savoir si une extension que vous avez activée et qui indique où sont publiées ses mises à jour a une version plus récente. Rien n'est installé avant que vous cliquiez sur Mettre à jour."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "La version {} est disponible"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "Installée seulement si la clé de son auteur l'a signée. Elle redémarre une fois mise à jour, sauf si elle demande plus."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "Mise à jour…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "Mettre à jour"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "Mettre à jour {}"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"
