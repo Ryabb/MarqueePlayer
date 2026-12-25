@@ -116,10 +116,22 @@ pub fn toggled(st: &Rc<State>, plugin: &str, id: &str, on: bool) {
     super::send(plugin, Event::Toggled { page: SEARCH.into(), id: id.into(), on });
 }
 
+/// The sections drawn as `SHOWN` has them: each over what it drew before when the same
+/// plugins' sections are on screen and its blocks are the same (`pages::redraw`), so a section's
+/// press keeps its focus and the others are left as they are; drawn anew if not.
 fn redraw(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
-    let sections: Vec<PluginSection> = SHOWN.with(|s| s.borrow().iter().map(|(p, nodes)| PluginSection { plugin: p.as_str().into(), blocks: super::pages::blocks(p, nodes) }).collect());
-    app.global::<Search>().set_plugins(ModelRc::new(VecModel::from(sections)));
+    let drawn = app.global::<Search>().get_plugins();
+    let kept = SHOWN.with(|s| {
+        let s = s.borrow();
+        s.len() == drawn.row_count()
+            && s.iter().enumerate().all(|(i, (p, _))| drawn.row_data(i).is_some_and(|d| d.plugin == p.as_str()))
+            && s.iter().enumerate().all(|(i, (p, nodes))| drawn.row_data(i).is_some_and(|d| super::pages::redraw(&d.blocks, p, nodes)))
+    });
+    if !kept {
+        let sections: Vec<PluginSection> = SHOWN.with(|s| s.borrow().iter().map(|(p, nodes)| PluginSection { plugin: p.as_str().into(), blocks: super::pages::blocks(p, nodes) }).collect());
+        app.global::<Search>().set_plugins(ModelRc::new(VecModel::from(sections)));
+    }
 }
 
 #[cfg(test)]

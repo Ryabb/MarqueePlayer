@@ -119,7 +119,10 @@ pub fn shown(st: &Rc<State>, plugin: &str, page: String, children: Vec<Node>) {
     if OPEN.with(|o| o.borrow().as_ref() == Some(&key))
         && let Some(app) = st.app.upgrade()
     {
-        app.global::<Plugins>().set_blocks(blocks(plugin, &children));
+        let g = app.global::<Plugins>();
+        if !redraw(&g.get_blocks(), plugin, &children) {
+            g.set_blocks(blocks(plugin, &children));
+        }
     }
     SHOWN.with(|s| s.borrow_mut().insert(key, children));
 }
@@ -204,6 +207,36 @@ pub fn forget(st: &Rc<State>, plugin: &str) {
     if OPEN.with(|o| o.borrow().as_ref().is_some_and(|(p, _)| p == plugin)) {
         crate::views::go(st, Page::Home);
     }
+}
+
+/// `nodes` drawn over `drawn` row by row, if they are the same blocks (kind, ID, depth) as
+/// before, so the one pressed keeps the keyboard's focus, as the rest of the app's lists do. False,
+/// with nothing changed, if not: then the page is drawn anew.
+pub(super) fn redraw(drawn: &ModelRc<PluginBlock>, plugin: &str, nodes: &[Node]) -> bool {
+    let mut next = Vec::new();
+    flatten(plugin, nodes, 0, &mut next);
+    let same = |(i, b): (usize, &PluginBlock)| drawn.row_data(i).is_some_and(|d| (d.kind, d.depth, &d.id) == (b.kind, b.depth, &b.id));
+    if next.len() != drawn.row_count() || !next.iter().enumerate().all(same) {
+        return false;
+    }
+    for (i, b) in next.into_iter().enumerate() {
+        let d = drawn.row_data(i).unwrap_or_default();
+        let (buttons, tiles) = (over(&d.buttons, b.buttons.clone()), over(&d.tiles, b.tiles.clone()));
+        drawn.set_row_data(i, PluginBlock { buttons, tiles, ..b });
+    }
+    true
+}
+
+/// A block's buttons or tiles: `next` drawn over `drawn` when as many, so a focused one keeps
+/// its focus.
+fn over<T: Clone + 'static>(drawn: &ModelRc<T>, next: ModelRc<T>) -> ModelRc<T> {
+    if drawn.row_count() != next.row_count() {
+        return next;
+    }
+    for (i, x) in next.iter().enumerate() {
+        drawn.set_row_data(i, x);
+    }
+    drawn.clone()
 }
 
 pub(super) fn blocks(plugin: &str, nodes: &[Node]) -> ModelRc<PluginBlock> {
@@ -334,6 +367,21 @@ mod tests {
         let seen: Vec<_> = out.iter().map(|b| (b.kind, b.text.as_str(), b.note.as_str(), b.tone, b.busy, b.buttons.row_count())).collect();
         assert_eq!(seen, [(6, "Looking", "A moment.", 0, true, 1), (6, "Nothing here", "", Tone::Dim as i32, false, 0)]);
         assert_eq!(out[0].buttons.row_data(0).map(|b| b.id), Some("cancel".into()));
+    }
+
+    #[test]
+    fn the_same_blocks_shown_again_are_drawn_over_the_last_so_focus_stays() {
+        let page = |count: &str, rows: usize| -> Vec<Node> {
+            let rows: Vec<String> = (0..rows).map(|i| format!(r#"{{"id": "r{i}", "kind": "row", "title": "R", "buttons": [{{"id": "x", "label": "Remove"}}]}}"#)).collect();
+            serde_json::from_str(&format!(r#"[{{"kind": "text", "text": "{count}"}}, {{"id": "add", "kind": "button", "label": "Add"}}, {}]"#, rows.join(","))).unwrap()
+        };
+        let drawn = blocks("p", &page("1", 2));
+        let buttons = drawn.row_data(2).unwrap().buttons;
+        assert!(redraw(&drawn, "p", &page("2", 2)));
+        assert_eq!(drawn.row_data(0).unwrap().text, "2");
+        assert!(drawn.row_data(2).unwrap().buttons == buttons, "a row's buttons drawn over too");
+        assert!(!redraw(&drawn, "p", &page("3", 1)), "a row gone: drawn anew");
+        assert_eq!(drawn.row_data(0).unwrap().text, "2", "left as it was");
     }
 
     #[test]
