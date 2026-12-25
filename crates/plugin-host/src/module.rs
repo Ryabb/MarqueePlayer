@@ -50,8 +50,39 @@ struct HostState {
     limits: StoreLimits,
     storage: Box<dyn Storage>,
     log: Log,
-    log_minute: u64,
-    log_lines: u32,
+    lines: Lines,
+}
+
+/// Counts the lines of each minute against [`LOG_LINES`].
+#[derive(Default)]
+pub(crate) struct Lines {
+    minute: u64,
+    count: u32,
+}
+
+impl Lines {
+    /// True while this minute's lines are within [`LOG_LINES`]; `say_over` is called once, for the
+    /// first past it, to say the rest are left out.
+    pub(crate) fn take(&mut self, say_over: impl FnOnce(String)) -> bool {
+        let minute = now_ms() as u64 / 60_000;
+        if minute != self.minute {
+            (self.minute, self.count) = (minute, 0);
+        }
+        self.count += 1;
+        if self.count == LOG_LINES + 1 {
+            say_over(format!("more than {LOG_LINES} lines this minute; the rest are left out"));
+        }
+        self.count <= LOG_LINES
+    }
+}
+
+impl HostState {
+    fn say(&mut self, level: log::Level, text: String) {
+        let log = &self.log;
+        if self.lines.take(|over| log(log::Level::Warn, over)) {
+            log(level, text);
+        }
+    }
 }
 
 /// Why a module did not load or a call did not finish.
@@ -127,9 +158,10 @@ fn key(memory: &Memory, ctx: impl AsContext, ptr: i32, len: i32) -> Result<Resul
     Ok(String::from_utf8(read(memory, ctx, ptr, len, 64)?).map_err(|_| "a key that is not UTF-8".into()))
 }
 
-/// A call past a limit is refused and logged, not a fault: the module goes on.
+/// A call past a limit is refused and logged (within the lines a minute may have), not a fault:
+/// the module goes on.
 fn refused(caller: &mut Caller<'_, HostState>, why: String) {
-    (caller.data_mut().log)(log::Level::Warn, format!("storage: {why}"));
+    caller.data_mut().say(log::Level::Warn, format!("storage: {why}"));
 }
 
 fn now_ms() -> i64 {
@@ -150,17 +182,7 @@ fn linker(engine: &Engine) -> Linker<HostState> {
             4 => log::Level::Debug,
             _ => log::Level::Trace,
         };
-        let s = caller.data_mut();
-        let minute = now_ms() as u64 / 60_000;
-        if minute != s.log_minute {
-            (s.log_minute, s.log_lines) = (minute, 0);
-        }
-        s.log_lines += 1;
-        if s.log_lines <= LOG_LINES {
-            (s.log)(level, text);
-        } else if s.log_lines == LOG_LINES + 1 {
-            (s.log)(log::Level::Warn, format!("more than {LOG_LINES} lines this minute; the rest are left out"));
-        }
+        caller.data_mut().say(level, text);
         Ok(())
     }).expect("one definition");
     l.func_wrap("marquee", "now", |_: Caller<'_, HostState>| -> i64 { now_ms() }).expect("one definition");
@@ -275,7 +297,7 @@ impl Instance {
         let module = Module::new(&engine, wasm).map_err(|e| Fault::Load(short(e)))?;
         check_shape(&module).map_err(Fault::Load)?;
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).table_elements(TABLE).instances(1).memories(1).tables(4).build();
-        let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), log_minute: 0, log_lines: 0 });
+        let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), lines: Lines::default() });
         store.limiter(|s| &mut s.limits);
         store.set_fuel(FUEL).map_err(|e| Fault::Load(short(e)))?;
         let instance = linker(&engine).instantiate_and_start(&mut store, &module).map_err(|e| match fault(e) {

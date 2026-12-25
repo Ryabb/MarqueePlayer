@@ -120,9 +120,9 @@ It may import these from module `marquee`, and nothing else:
 | `storage_set(kp: i32, kl: i32, vp: i32, vl: i32) -> i32` | Keep a value (UTF-8, up to 1 MiB) under a key (1 to 64 of `a-z 0-9 - _ . :`); 0 when kept, 1 when refused |
 | `storage_remove(ptr: i32, len: i32)` | Forget a key |
 
-A call past one of these limits is refused, and the log says why: a key or value that is not
-kept is answered 1 (or -1), and a long line is cut. Only a pointer outside the module's own
-memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
+A call past one of these limits is refused, and the log says why, within the same 120 lines a
+minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Only a
+pointer outside the module's own memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
 machine; an ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with
 an error, is not called again. Its memory is capped at 64 MiB, each of its tables at 100,000
 elements, and what it stores at 8 MiB in all.

@@ -132,6 +132,20 @@ const LOG_K: &str = r#"(local.set $r (call $get (i32.const 512) (i32.const 1)))
         (else (call $log (i32.const 3) (i32.wrap_i64 (i64.shr_u (local.get $r) (i64.const 32))) (i32.wrap_i64 (local.get $r)))))"#;
 
 #[test]
+fn refused_storage_calls_share_the_logs_lines() {
+    // 500 reads of a 65-byte key, each refused.
+    let body = r#"(local $i i32)
+        (loop $l (drop (call $get (i32.const 0) (i32.const 65)))
+            (local.set $i (i32.add (local.get $i) (i32.const 1)))
+            (br_if $l (i32.lt_u (local.get $i) (i32.const 500))))"#;
+    let (i, lines) = load(&guest(STORAGE, body, ""));
+    i.unwrap().call(b"x").unwrap();
+    let texts = texts(&lines);
+    assert_eq!(texts.len(), LOG_LINES as usize + 1);
+    assert!(texts.last().unwrap().contains("left out"));
+}
+
+#[test]
 fn storage_keeps_what_the_module_stores() {
     // "k" = "v", read back, removed, read again.
     let body = format!(r#"(local $r i64)
