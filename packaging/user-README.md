@@ -106,17 +106,18 @@ Nothing, until you use one of these:
 | **Last.fm**, **ListenBrainz** (Settings > Connections) | What you play: artist, title, album, length, track number, the time and MusicBrainz ids |
 | **Show on Discord** (Settings > Connections) | The playing track to the Discord app on your computer, which shows it on your profile |
 | **Check for updates automatically** (Settings > About; off), and **Check now** there | Asks GitHub (api.github.com) for the latest release, at each start and once a day, with the app's name and version; nothing is downloaded |
+| A **plugin** (Settings > Connections > Plugins; off until you turn it on) | Requests and pictures, only to the hosts it lists, with what the plugin puts in them; one told what you play or search for, or that reads your library, may send that |
 
 ## Where your data is kept
 
 | What | Installed (Windows) | Portable (Windows) |
 | --- | --- | --- |
-| Settings, theme, library (plays, favourites, playlists), sign-ins, the log, the tag-edit undo history | `%APPDATA%\MarqueePlayer` | `Data` beside `MarqueePlayer.exe` |
+| Settings, theme, library (plays, favourites, playlists), sign-ins, the log, the tag-edit undo history, plugins (`plugins`) and what they store (`plugin-data`) | `%APPDATA%\MarqueePlayer` | `Data` beside `MarqueePlayer.exe` |
 | Caches: covers, lyrics, logos, downloaded server tracks (safe to delete) | `%LOCALAPPDATA%\MarqueePlayer` | `Data\cache` |
 
-Linux: `~/.config/marquee-player` (settings, theme), `~/.local/share/marquee-player` (library,
-sign-ins, undo history), `~/.local/state/marquee-player` (log), `~/.cache/marquee-player`
-(caches), or the same inside a portable AppImage's `.home` folder. macOS:
+Linux: `~/.config/marquee-player` (settings, theme, `plugins`), `~/.local/share/marquee-player`
+(library, sign-ins, undo history, `plugin-data`), `~/.local/state/marquee-player` (log),
+`~/.cache/marquee-player` (caches), or the same inside a portable AppImage's `.home` folder. macOS:
 `~/Library/Application Support/MarqueePlayer`, caches in `~/Library/Caches/MarqueePlayer`.
 **Settings > About** shows each with its size and **Open folder**.
 
