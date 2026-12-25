@@ -386,7 +386,8 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     let by = if m.author.is_empty() { m.version.clone() } else { format!("{} \u{b7} {}", m.version, m.author) };
     let more = if m.description.is_empty() { by } else { format!("{by} \u{b7} {}", m.description) };
     let (update, updating) = update::offered(&m.id);
-    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)), update: update.into(), updating }
+    let (page, page_title) = if e.worker.is_some() { pages::unlisted(m).unwrap_or_default() } else { Default::default() };
+    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)), update: update.into(), updating, page: page.into(), page_title: page_title.into() }
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
@@ -501,6 +502,7 @@ fn output(id: &str, run: u64, o: Output) {
                         Action::ShowPage { page, children } => pages::shown(st, &id, page, children),
                         Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
                         Action::ShowSearch { query, children } => search::shown(st, &id, query, children),
+                        Action::OpenPage { page } => pages::open_page(st, &id, &page),
                         _ => {}
                     }
                 }

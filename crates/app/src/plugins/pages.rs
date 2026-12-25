@@ -2,7 +2,9 @@
 //! of a running plugin, after the app's own, and the page itself (Page.plugin, plugin.slint),
 //! drawn from what the plugin last showed on it. The plugin hears `page_opened` each time it is
 //! opened, `pressed` for a button pressed on it, `submitted` for Enter in a field, and `toggled`
-//! for a switch turned. A tile's picture comes from `images.rs`.
+//! for a switch turned. A tile's picture comes from `images.rs`. A page declared with
+//! `sidebar = false` has no entry; it opens from the plugin's row in Settings, or by its
+//! `open_page`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -21,6 +23,9 @@ thread_local! {
     static SHOWN: RefCell<HashMap<(String, String), Vec<Node>>> = RefCell::new(HashMap::new());
     /// The plugin page on screen, if one is.
     static OPEN: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    /// Where the user last pressed a button or Enter for a plugin: its ID and the page (or
+    /// `$search`), which an `open_page` in answer needs the user to be on still.
+    static PRESSED_IN: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
 }
 
 /// A page's sidebar entry's id (`Plugins.open`).
@@ -54,11 +59,38 @@ fn glyph(app: &AppWindow, name: &str) -> SharedString {
 pub fn sidebar_entries(app: &AppWindow) -> Vec<SidebarEntry> {
     let mut out = Vec::new();
     super::each_running(|m| {
-        for p in &m.pages {
-            out.push(SidebarEntry { id: entry_id(&m.id, &p.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, ..Default::default() });
+        for p in m.pages.iter().filter(|p| p.sidebar) {
+            out.push(SidebarEntry { id: entry_id(&m.id, &p.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, hint: tr!("A page of {}.", m.name).into(), ..Default::default() });
         }
     });
     out
+}
+
+/// The entry id and title of the plugin's first page without a sidebar entry, for its row in
+/// Settings, to open it from.
+pub(super) fn unlisted(m: &plugin_api::Manifest) -> Option<(String, String)> {
+    m.pages.iter().find(|p| !p.sidebar).map(|p| (entry_id(&m.id, &p.id), p.title.clone()))
+}
+
+/// A press or Enter for `plugin` on its page `page`, or in its section of Search (`$search`).
+pub(super) fn pressed_in(plugin: &str, page: &str) {
+    PRESSED_IN.with(|p| *p.borrow_mut() = Some((plugin.into(), page.into())));
+}
+
+/// The plugin's `open_page`, in answer to a press or Enter of the user's: its page opened, if
+/// the user is still where they pressed, on that page or on Search.
+pub fn open_page(st: &Rc<State>, plugin: &str, page: &str) {
+    let Some(app) = st.app.upgrade() else { return };
+    let here = PRESSED_IN.with(|p| match p.borrow().as_ref() {
+        Some((p, from)) if p == plugin && from == plugin_api::SEARCH => app.global::<crate::Nav>().get_page() == Page::Search,
+        Some((p, from)) if p == plugin => OPEN.with(|o| o.borrow().as_ref().is_some_and(|(op, page)| op == plugin && page == from)),
+        _ => false,
+    });
+    if here {
+        open(st, &entry_id(plugin, page));
+    } else {
+        log::info!("plugin {plugin}: open_page left out: the user had gone from where they pressed");
+    }
 }
 
 /// Its sidebar entry was clicked.
@@ -108,6 +140,7 @@ pub fn shown(st: &Rc<State>, plugin: &str, page: String, children: Vec<Node>) {
 /// Sent to the plugin of the page on screen, with that page's ID.
 fn tell(event: impl FnOnce(String) -> Event) {
     if let Some((plugin, page)) = OPEN.with(|o| o.borrow().clone()) {
+        pressed_in(&plugin, &page);
         super::send(&plugin, event(page));
     }
 }

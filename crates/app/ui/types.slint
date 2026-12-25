@@ -334,6 +334,10 @@ export struct PluginRow {
     // The version of it that is out (empty: none known), and whether it is being updated.
     update: string,
     updating: bool,
+    // Its first page without a sidebar entry, while it runs: the entry's id (empty: none), and
+    // its title.
+    page: string,
+    page-title: string,
 }
 
 // A palette shown in Settings > Interface, including its preview colours.

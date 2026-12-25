@@ -74,6 +74,12 @@ pub fn show_page(page: impl Into<String>, children: Vec<ui::Node>) -> Action {
     Action::ShowPage { page: page.into(), children }
 }
 
+/// The page `page` opened on screen, as its sidebar entry would; the app takes it only in answer
+/// to a `pressed` or `submitted` (a "Sign in" button opening a page kept out of the sidebar).
+pub fn open_page(page: impl Into<String>) -> Action {
+    Action::OpenPage { page: page.into() }
+}
+
 /// Makes `$plugin` (a [`Plugin`]) the module's: on `wasm32` it exports `mp_alloc`, `mp_free` and
 /// `mp_event`, and a panic is logged as an error before the module stops. Elsewhere it exports
 /// nothing, so a plugin's crate still builds for its tests. Use it once, at the crate's root.
@@ -191,6 +197,7 @@ mod tests {
                     storage::set("count", &self.0.to_string()).unwrap();
                     vec![notify(format!("{} now", self.0))]
                 }
+                Event::Pressed { id, .. } if id == "reset" => vec![open_page("reset")],
                 _ => vec![],
             }
         }
@@ -208,6 +215,7 @@ mod tests {
         let [Action::ShowPage { page, children }] = &reply(&mut c, r#"{"type":"started","api":1}"#)[..] else { panic!() };
         assert_eq!((page.as_str(), children.len()), ("main", 1));
         assert_eq!(reply(&mut c, r#"{"type":"pressed","page":"main","id":"add"}"#), [notify("1 now")]);
+        assert_eq!(reply(&mut c, r#"{"type":"pressed","page":"main","id":"reset"}"#), [open_page("reset")]);
         assert_eq!(reply(&mut Counter::default(), r#"{"type":"started","api":1}"#).len(), 1);
         assert_eq!(storage::get("count").as_deref(), Some("1"));
     }

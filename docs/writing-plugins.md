@@ -53,6 +53,11 @@ id = "picks"
 title = "Picks"
 icon = "sparkle"             # one of the app's own (below); a plain one otherwise
 
+[[pages]]
+id = "account"
+title = "Account"
+sidebar = false              # no entry in the sidebar (below)
+
 [update]                     # optional: where its updates are published
 repository = "someone/now-playing-file"
 key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
@@ -96,8 +101,9 @@ marquee_plugin::export!(Hello);
 ```
 
 - The crate is a `cdylib`, built with `cargo build --release --target wasm32-unknown-unknown`.
-- Events and actions are `plugin_api`'s types; `marquee_plugin::ui` has short ways to make a
-  page's nodes (`section`, `text`, `button`).
+- Events and actions are `plugin_api`'s types; `notify`, `show_page` and `open_page` make the
+  actions most used, and `marquee_plugin::ui` has short ways to make a page's nodes (`section`,
+  `text`, `button`).
 - `log` (and `error`, `warn`, `info`, `debug`), `now`, `random` and `storage::{get, set,
   remove}` call the app's functions. `storage::set` answers `Err(Refused)` for what the app
   would not keep, checked before it is sent.
@@ -206,15 +212,16 @@ A request's `result` holds one of the three, by name:
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
 | `notify` | A short message at the bottom of the window, after the plugin's name ("Picks: Something new"), cut at 200 characters |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
+| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed` or `submitted` (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
 other actions still run. Of a reply's `show_page`s for one page, `arrange_artist`s for one
-artist, `show_search`s and `notify`s, only the last is carried out. The other way round, a
-plugin should leave alone an event `type` and fields it does not know: a later app may send
-more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
+artist, `show_search`s, `open_page`s and `notify`s, only the last is carried out. The other way
+round, a plugin should leave alone an event `type` and fields it does not know: a later app may
+send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
 Text the app shows is trimmed and loses control characters and the unseen ones that change
 how text reads (direction overrides and isolates, zero-width spaces).
 
@@ -270,7 +277,19 @@ before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, 
 `cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
 `sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
 plugin hears `page_opened` each time it is opened. Turned off, or stopped with an error, its
-entries go, and a page of it on screen gives way to Home.
+entries go, and a page of it on screen gives way to Home. The user can leave any of them out
+of the sidebar in Settings > Interface > Sidebar.
+
+A page with `sidebar = false` has no entry: a page for signing in, say, that is opened once. The
+plugin's row in Settings > Connections > Plugins has an **Open** button for the first such page,
+and the plugin can open any of its pages with `open_page` in answer to a `pressed` or
+`submitted` of its own (a Sign in button on its other pages, or in its section of Search), so
+that it never takes the screen by itself: at another time, it is refused. It is also left out
+when the user is no longer where they pressed (that page, or Search) by the time it comes.
+
+```json
+{"actions": [{"type": "open_page", "page": "account"}]}
+```
 
 A plugin's page holds what its last `show_page` for it said: a list of nodes, each with a
 `kind`, that the app draws with its own widgets, so the page follows the theme and works with

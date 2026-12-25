@@ -95,10 +95,12 @@ fn section(st: &Rc<State>, plugin: &str) -> Option<ModelRc<PluginBlock>> {
 }
 
 pub fn pressed(plugin: &str, id: &str) {
+    super::pages::pressed_in(plugin, SEARCH);
     super::send(plugin, Event::Pressed { page: SEARCH.into(), id: id.into() });
 }
 
 pub fn submitted(plugin: &str, id: &str, value: &str) {
+    super::pages::pressed_in(plugin, SEARCH);
     super::send(plugin, Event::Submitted { page: SEARCH.into(), id: id.into(), value: value.chars().take(plugin_api::ui::MAX_VALUE).collect() });
 }
 

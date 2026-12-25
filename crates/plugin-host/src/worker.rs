@@ -201,7 +201,7 @@ impl Run {
                 for (action, why) in reply.refused {
                     self.refuse(&action, why);
                 }
-                self.act(reply.actions);
+                self.act(reply.actions, matches!(event, Event::Pressed { .. } | Event::Submitted { .. }));
                 // Told, but not of what its answer to being told had refused: that could go on.
                 let refusals = std::mem::take(&mut self.refusals);
                 if matches!(event, Event::Refused { .. } | Event::Stopping) {
@@ -230,7 +230,9 @@ impl Run {
         }
     }
 
-    fn act(&mut self, actions: Vec<Action>) {
+    /// `answering`: the reply is to a press or Enter of the user's in this plugin, the only
+    /// answer that may open one of its pages.
+    fn act(&mut self, actions: Vec<Action>, answering: bool) {
         let mut for_app = Vec::new();
         for action in actions {
             match action {
@@ -247,6 +249,9 @@ impl Run {
                     Ok(()) => for_app.push(Action::ShowPage { page, children }),
                     Err(why) => self.refuse("show_page", why),
                 },
+                Action::OpenPage { page } if !self.pages.contains(&page) => self.refuse("open_page", format!("its manifest has no page {:?}", label(&page, 64))),
+                Action::OpenPage { .. } if !answering => self.refuse("open_page", "only in answer to a press or Enter on one of its pages".into()),
+                Action::OpenPage { page } => for_app.push(Action::OpenPage { page }),
                 Action::ArrangeArtist { .. } if !self.granted.library => self.refuse("arrange_artist", "not allowed the library".into()),
                 Action::ArrangeArtist { artist, mut sections } => match plugin_api::message::prepare_groups(&mut sections) {
                     Ok(()) => for_app.push(Action::ArrangeArtist { artist, sections }),
@@ -268,6 +273,7 @@ impl Run {
                 Action::ShowPage { page, .. } => (0, page.clone()),
                 Action::ArrangeArtist { artist, .. } => (1, artist.clone()),
                 Action::ShowSearch { .. } => (2, String::new()),
+                Action::OpenPage { .. } => (4, String::new()),
                 _ => (3, String::new()),
             })
         });
