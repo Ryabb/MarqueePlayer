@@ -115,7 +115,9 @@ marquee_plugin::export!(Hello);
   remove}` call the app's functions. `storage::set` answers `Err(Refused)` for what the app
   would not keep, checked before it is sent.
 - A panic is logged as an error, and the module then stops. An event of a later app than the
-  plugin was built for comes to it as `Event::Unknown`, so a `match` needs a `_` arm.
+  plugin was built for comes to it as `Event::Unknown`, so a `match` needs a `_` arm. One that
+  does not read is logged and not passed on, and actions past the 256 the app takes in one
+  reply are left out with a warning in the log.
 - Built for anything but `wasm32`, the app's functions are stand-ins (standard error, the
   clock, storage in memory for each thread), so a plugin's logic can be tested with
   `cargo test`.
