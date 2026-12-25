@@ -33,7 +33,8 @@ starting `plugins:`.
 
 ```toml
 [plugin]
-id = "now-playing-file"      # a-z, 0-9 and -, 3 to 48; also its folder's name
+id = "now-playing-file"      # a-z, 0-9 and - (not first or last), 3 to 48; its folder's name
+                             # (not one Windows keeps for a device: con, nul, com1 ...)
 name = "Now playing to a file"
 version = "1.0.0"
 api = 1                      # the plugin API it was written for
@@ -53,10 +54,10 @@ title = "Picks"
 icon = "sparkle"             # one of the app's own (below); a plain one otherwise
 ```
 
-- `network` lists host names, with a port when it is not the scheme's own. `$server` means
-  whichever music server you are signed in to. Requests go nowhere else. An IPv4 address is
-  written as four plain numbers (`192.0.2.1`); one written any other way (`3221225985`,
-  `0xc0.0.2.1`) is refused.
+- `network` lists up to 16 host names, with a port when it is not the scheme's own. `$server`
+  means whichever music server the user is signed in to. Requests go nowhere else. An IPv4
+  address is written as four plain numbers (`192.0.2.1`); one written any other way
+  (`3221225985`, `0xc0.0.2.1`) is refused.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - A manifest larger than 64 KiB, an `api` newer than the app speaks, or an ID, entry or host
@@ -127,7 +128,7 @@ It may import these from module `marquee`, and nothing else:
 
 | Function | What |
 | --- | --- |
-| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute |
+| `log(level: i32, ptr: i32, len: i32)` | A line in the app's log (1 error to 5 trace), cut at 2000 characters; at most 120 a minute. The log goes into Copy diagnostics, so never log a token, a password or what a secret field held |
 | `now() -> i64` | Milliseconds since 1970 |
 | `random(ptr: i32, len: i32)` | Fills the buffer from the system's secure random source |
 | `storage_get(ptr: i32, len: i32) -> i64` | A key's value, placed with `mp_alloc`, as `ptr << 32 \| len`; -1 when there is none, or the key is not one. Called from `mp_alloc` itself, it stops the module |
@@ -135,13 +136,19 @@ It may import these from module `marquee`, and nothing else:
 | `storage_remove(ptr: i32, len: i32)` | Forget a key |
 
 A call past one of these limits is refused, and the log says why, within the same 120 lines a
-minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Only a
-pointer outside the module's own memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
-machine; an ordinary one uses a ten-thousandth of it. The app's functions count towards it by
-the bytes they read or write, and a `storage_set` or `storage_remove` uses a hundredth of it,
-so one call keeps at most about a hundred values. A module that takes longer, or stops with
-an error, is not called again. Its memory is capped at 64 MiB, each of its tables at 100,000
-elements, and what it stores at 8 MiB in all.
+minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Each
+call may use a fixed amount of work, about a second and a half on a fast machine; an ordinary
+one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
+or write (`now` by a little each time), and a `storage_set` or `storage_remove` uses a
+hundredth of it, so one call keeps at most about a hundred values. What it keeps is written to
+its file once, when the call is over. Its memory is capped at 64 MiB, each of its tables at
+100,000 elements, and what it stores at 8 MiB in all, counted as its file holds it (each key
+and value a JSON string).
+
+A module larger than 32 MiB is not loaded. A module is stopped, and not called again, when a
+call takes longer than its work allows, stops with an error (a Rust `panic!`, an
+`unreachable`) or passes the app a pointer outside its own memory, or when its reply is not
+JSON, is larger than 4 MiB or holds more than 256 actions. An empty reply is nothing to do.
 
 ## Events and actions
 
@@ -175,8 +182,8 @@ timer set uses no time at all until it is sent something.
 | `searched` | What is searched for, once typing has stopped: the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
 | `http_done` | A request it made was answered: the request's `id` and a `result` that is `ok` (with `status`, `headers` and `body`), `refused` or `failed` (each with `why`), as below. A body that is not text is `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever it is changed. A plugin's text is shown as it gives it, so this is how it writes in the user's language |
-| `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for `http`, which `http_done` answers, nor for the reply to a `refused`; at most 8 for one reply |
-| `stopping` | Last, before the app quits or the plugin is turned off |
+| `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for a request `http_done` answers (only for an `http` action that cannot be read, without a `method` say), nor for the reply to a `refused`; at most 8 for one reply |
+| `stopping` | Last, before the app quits or the plugin is turned off; events still waiting, timers due and refusals not yet told are not sent, nor are requests in the reply to the event under way |
 
 A request's `result` holds one of the three, by name:
 
@@ -210,11 +217,28 @@ how text reads (direction overrides and isolates, zero-width spaces).
 A plugin reaches only the hosts its manifest's `network` lists and the user allowed, over
 `http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
 while they are signed out. The plugin is not given the sign-in: a request to the server carries
-only what the plugin puts in it. A request with a user name or password in its address, a
-`Host` or `Content-Length` header, a body over 8 MiB, or to any other host is not sent; it is
-logged and answered `refused`. A redirect is followed only to the same scheme, host and port.
-The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are out at once, and the
-rest wait their turn.
+only what the plugin puts in it. A redirect is followed only to the same scheme, host and port.
+
+A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
+action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
+seconds, 30 when left out. A request is not sent, but logged and answered `refused`, when:
+
+- it goes to any other host, or its address holds a user name or password or is longer than
+  8192 characters;
+- it has more than 32 headers, a header name of anything but letters, digits and `-`, a
+  header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
+  `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
+  `Proxy-` one), or a header value with a control character other than a tab;
+- its body is over 8 MiB.
+
+At most 8 requests are out at once, and up to 256 more wait their turn, counting the answers
+not yet told; past that a request is refused and not answered. A request is answered a
+quarter of a second after it was made at the soonest (one refused or failing at once is held
+until then), and at most 8 held answers each quarter of a second, so answering each answer
+with another request keeps a plugin no busier than a timer would. A request whose
+body would make those waiting hold more than 8 MiB is refused. Refusals are logged, at most
+120 a minute. The `result` of `http_done` is `ok`, `refused` or `failed`; another kind would
+come only with a later plugin API.
 
 An answer's body may be up to 8 MiB: a larger one is let go as it comes, and the request is
 answered `failed`.
@@ -269,8 +293,10 @@ until the plugin shows the page again.
 
 A plugin that signs in to a service of its own asks for the password in a `secret` field, and
 keeps what the service gives back (a token, a cookie) rather than the password: what it stores
-is a plain file in the data folder, readable by the user's account. A secret field is best
-shown with an empty `value`, and the app writes what is typed in it nowhere.
+is a plain file in the data folder, not encrypted, that only the user's account can read. A
+secret field is best shown with an empty `value`, and the app writes what is typed in it
+nowhere. The plugin should not log it, nor a token: its log lines go into `marquee-player.log`,
+and so into what the user pastes from Copy diagnostics.
 
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
 know, with an ID that is not plain, or with a button, field or switch without one is not

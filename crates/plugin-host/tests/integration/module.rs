@@ -67,6 +67,9 @@ fn a_crash_is_an_error_not_a_panic() {
     // A reply said to be outside its memory.
     let mut i = load(&guest("", "(return (i64.const 0x7fff000000000010))", "")).0.unwrap();
     assert!(matches!(i.call(b"x"), Err(Fault::Crashed(_))));
+    // A reply of one byte more than 4 MiB.
+    let mut i = load(&guest("", "(return (i64.const 0x400001))", "")).0.unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("over the 4194304 allowed")));
 }
 
 #[test]

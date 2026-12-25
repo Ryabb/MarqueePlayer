@@ -115,4 +115,19 @@ mod tests {
         long.timeout = Some(9999);
         assert_eq!(check(long, &g, None).unwrap().timeout, Some(MAX_TIMEOUT_S));
     }
+
+    #[test]
+    fn addresses_headers_and_bodies_past_their_limits_are_refused() {
+        let g = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
+        let url = |len: usize| format!("https://api.example.com/{}", "x".repeat(len - 24));
+        check(req(&url(8192), &[]), &g, None).unwrap();
+        assert!(check(req(&url(8193), &[]), &g, None).is_err());
+        let names: Vec<String> = (0..33).map(|i| format!("x-{i}")).collect();
+        let headers: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "v")).collect();
+        check(req("https://api.example.com/", &headers[..32]), &g, None).unwrap();
+        assert!(check(req("https://api.example.com/", &headers), &g, None).is_err());
+        let body = |len: usize| HttpRequest { body: Some("x".repeat(len)), ..req("https://api.example.com/", &[]) };
+        check(body(MAX_BODY), &g, None).unwrap();
+        assert!(check(body(MAX_BODY + 1), &g, None).is_err());
+    }
 }

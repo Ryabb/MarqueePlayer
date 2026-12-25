@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
-use plugin_host::{Done, Fault, Net, Output, Setup, Worker};
+use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
@@ -20,7 +20,17 @@ impl Net for FakeNet {
     }
 }
 
-fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
+/// Holds every answer until told.
+#[derive(Default)]
+struct Held(Mutex<Vec<Done>>);
+
+impl Net for Held {
+    fn request(&self, _: HttpRequest, done: Done) {
+        self.0.lock().unwrap().push(done);
+    }
+}
+
+fn start_with(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
     let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()] };
@@ -31,7 +41,7 @@ fn start_with(wasm: Vec<u8>, net: Arc<FakeNet>) -> (Worker, Receiver<Output>) {
 }
 
 fn start(wasm: Vec<u8>) -> (Worker, Receiver<Output>) {
-    start_with(wasm, Default::default())
+    start_with(wasm, Arc::new(FakeNet::default()))
 }
 
 /// What the worker hands the app until `until` holds for one (included), or 5 s pass.
@@ -65,6 +75,26 @@ fn a_module_is_told_it_started_each_event_and_that_it_is_stopping() {
     let rest: Vec<_> = rx.iter().collect();
     assert_eq!(logs(&rest), [r#"{"type":"stopping"}"#]);
     assert_eq!(rest.last(), Some(&Output::Stopped));
+}
+
+#[test]
+fn stopping_leaves_what_is_queued() {
+    // Each event takes a while: a loop of a million.
+    let body = r#"(local $i i32) (call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 1000000))))"#;
+    let (w, rx) = start(guest(LOG, body, ""));
+    until(&rx, logged("started"));
+    for _ in 0..1000 {
+        w.send(Event::Timer { id: "x".into() });
+    }
+    let t = Instant::now();
+    w.stop();
+    let rest = until(&rx, |o| matches!(o, Output::Stopped));
+    let timers = logs(&rest).iter().filter(|l| l.contains("timer")).count();
+    assert!(timers < 10, "{timers} of the 1000 queued were sent");
+    assert_eq!(logs(&rest).last(), Some(&r#"{"type":"stopping"}"#));
+    drop(w);
+    assert!(t.elapsed() < Duration::from_secs(5), "stopped in {:?}", t.elapsed());
 }
 
 #[test]
@@ -126,6 +156,14 @@ fn timers_fire_on_the_worker_and_repeat() {
 }
 
 #[test]
+fn no_more_timers_are_set_than_the_limit() {
+    let timers: Vec<String> = (0..=MAX_TIMERS).map(|i| format!(r#"{{"type": "set_timer", "id": "t{i}", "after": 60000}}"#)).collect();
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}]}}"#, timers.join(","))));
+    let seen = until(&rx, |o| matches!(o, Output::Refused { .. }));
+    assert_eq!(seen.last(), Some(&Output::Refused { action: "set_timer".into(), why: format!("more than {MAX_TIMERS} timers") }));
+}
+
+#[test]
 fn a_cancelled_timer_does_not_fire() {
     let reply = r#"{"actions": [{"type": "set_timer", "id": "a", "after": 300}, {"type": "cancel_timer", "id": "a"}, {"type": "set_timer", "id": "Bad Id", "after": 300}]}"#;
     let (_w, rx) = start(echo(reply));
@@ -133,6 +171,22 @@ fn a_cancelled_timer_does_not_fire() {
     assert!(matches!(seen.last(), Some(Output::Refused { action, .. }) if action == "set_timer"));
     // Told of the bad ID (and answering that the same way), but no timer fires.
     std::thread::sleep(Duration::from_millis(600));
+    let rest: Vec<_> = rx.try_iter().collect();
+    assert!(logs(&rest).iter().all(|l| !l.contains(r#""type":"timer""#)), "{rest:?}");
+}
+
+#[test]
+fn a_timer_cancelled_by_one_due_with_it_does_not_fire() {
+    // Sets two timers due together; the first to fire cancels the other.
+    let cancel = r#"{"actions": [{"type": "cancel_timer", "id": "b"}]}"#;
+    let imports = format!(r#"{LOG} (data (i32.const 4096) "{}")"#, cancel.replace('"', "\\22"));
+    let body = format!(r#"(call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 116))
+            (then (return (i64.or (i64.shl (i64.const 4096) (i64.const 32)) (i64.const {})))))"#, cancel.len());
+    let set = r#"{"actions": [{"type": "set_timer", "id": "a", "after": 300}, {"type": "set_timer", "id": "b", "after": 300}]}"#;
+    let (_w, rx) = start(guest(&imports, &body, set));
+    until(&rx, logged(r#""type":"timer""#));
+    std::thread::sleep(Duration::from_millis(400));
     let rest: Vec<_> = rx.try_iter().collect();
     assert!(logs(&rest).iter().all(|l| !l.contains(r#""type":"timer""#)), "{rest:?}");
 }
@@ -188,15 +242,34 @@ fn only_a_plugin_allowed_the_server_is_told_its_address() {
 }
 
 #[test]
-fn no_more_than_eight_requests_are_out_at_once() {
-    /// Holds every answer until told.
-    #[derive(Default)]
-    struct Held(Mutex<Vec<Done>>);
-    impl Net for Held {
-        fn request(&self, _: HttpRequest, done: Done) {
-            self.0.lock().unwrap().push(done);
-        }
+fn requests_waiting_for_a_server_signed_out_of_are_refused() {
+    // Asks the server for ten things whenever it is told of one (byte 10 of the event is "e").
+    let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "http://music.example:4600/{i}"}}"#)).collect();
+    let body = r#"(call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const 101)) (then (return (i64.const 0))))"#;
+    let net = Arc::new(Held::default());
+    let (w, rx) = start_with(guest(LOG, body, &format!(r#"{{"actions": [{}]}}"#, requests.join(","))), net.clone());
+    w.server_changed(Some(ServerInfo { kind: "subsonic".into(), url: Some("http://music.example:4600".into()) }));
+    let t = Instant::now();
+    while net.0.lock().unwrap().len() < MAX_IN_FLIGHT && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(5));
     }
+    w.server_changed(None);
+    // The two waiting, then the ten asked for again, which no server allows now.
+    let seen = until(&rx, logged(r#""server":null"#));
+    let refused = |o: &&Output| matches!(o, Output::Refused { .. });
+    let later: Vec<_> = std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(300)).ok()).collect();
+    assert_eq!(seen.iter().chain(&later).filter(refused).count(), 10 - MAX_IN_FLIGHT + 10);
+    // Once those out are answered, nothing that was waiting goes out.
+    for done in net.0.lock().unwrap().drain(..) {
+        done(HttpResult::Failed { why: "x".into() });
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(net.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn no_more_than_eight_requests_are_out_at_once() {
     let requests: Vec<String> = (0..10).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
     let net = Arc::new(Held::default());
     let (tx, rx) = crossbeam_channel::unbounded();
@@ -213,6 +286,128 @@ fn no_more_than_eight_requests_are_out_at_once() {
     until(&rx, logged(r#""id":"r0""#));
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(net.0.lock().unwrap().len(), 8);
+}
+
+#[test]
+fn no_more_requests_wait_than_the_queue_allows_nor_answers_to_refused_ones() {
+    let net = Arc::new(Held::default());
+    let requests: Vec<String> = (0..256).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
+    let (w, rx) = start_with(echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), net.clone());
+    until(&rx, logged("started"));
+    // 8 out and 248 waiting; of the next 256, 8 more wait and the rest are refused, unanswered.
+    w.send(Event::Timer { id: "again".into() });
+    let mut seen = until(&rx, logged("again"));
+    std::thread::sleep(Duration::from_millis(300));
+    seen.extend(rx.try_iter());
+    assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "http" && why.contains(&format!("more than {MAX_QUEUED}")))));
+    assert!(logs(&seen).iter().all(|l| !l.contains("http_done")), "{:?}", logs(&seen));
+}
+
+#[test]
+fn the_bodies_of_requests_waiting_are_capped() {
+    // Answers each event with a POST of 3 MiB, built in its memory.
+    let body = 3 * 1024 * 1024;
+    let (head, tail) = (r#"{"actions": [{"type": "http", "id": "b", "method": "POST", "url": "https://api.example.com/", "body": ""#, r#""}]}"#);
+    let q = |s: &str| s.replace('"', "\\\"");
+    let wasm = crate::guests::wat(&format!(r#"(module {LOG} (memory (export "memory") 128) (global $bump (mut i32) (i32.const 0x500000))
+        (data (i32.const 1024) "{head}") (data (i32.const {at}) "{tail}")
+        (func (export "mp_alloc") (param $n i32) (result i32) (local $p i32)
+            (local.set $p (global.get $bump)) (global.set $bump (i32.add (global.get $bump) (local.get $n))) (local.get $p))
+        (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+            (call $log (i32.const 3) (local.get $ptr) (local.get $len))
+            (memory.fill (i32.const {fill}) (i32.const 120) (i32.const {body}))
+            (global.set $bump (i32.const 0x500000))
+            (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {len}))))"#,
+        head = q(head), tail = q(tail), fill = 1024 + head.len(), at = 1024 + head.len() + body, len = head.len() + body + tail.len()));
+    let net = Arc::new(Held::default());
+    let (w, rx) = start_with(wasm, net.clone());
+    // 8 out, then two wait (6 MiB), and the third would make 9.
+    for i in 0..10 {
+        w.send(Event::Timer { id: format!("t{i}") });
+    }
+    let seen = until(&rx, |o| matches!(o, Output::Refused { .. }));
+    assert!(logs(&seen).last().unwrap().contains("t9"), "{:?}", logs(&seen));
+    assert_eq!(seen.last(), Some(&Output::Refused { action: "http".into(), why: format!("more than {} MiB of requests waiting", MAX_QUEUED_BODIES / (1024 * 1024)) }));
+    assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
+}
+
+/// Counts the module's calls: the test modules below store a value at each.
+struct Calls(Arc<std::sync::atomic::AtomicUsize>);
+
+impl plugin_host::Storage for Calls {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn set(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+const COUNTED: &str = r#"(import "marquee" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))"#;
+const COUNT: &str = "(drop (call $set (i32.const 512) (i32.const 1) (i32.const 513) (i32.const 1)))";
+
+fn start_counted(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>, Arc<std::sync::atomic::AtomicUsize>) {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Calls(calls.clone())), granted, net, pages: vec![] };
+    let w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    (w, rx, calls)
+}
+
+#[test]
+fn stopping_leaves_the_timers_due_and_the_refusals_still_to_tell() {
+    // Every answer sets all its timers again, holds actions it cannot read (each refusal is a
+    // call of its own) and a request; each call takes a while.
+    let timers: Vec<String> = (0..MAX_TIMERS).map(|i| format!(r#"{{"type": "set_timer", "id": "t{i}", "after": 250}}"#)).collect();
+    let reply = format!(r#"{{"actions": [{}, {}, {{"type": "http", "id": "r", "method": "GET", "url": "https://api.example.com/"}}]}}"#, timers.join(","), [r#"{"type": "fly"}"#; MAX_TOLD].join(","));
+    let body = format!("(local $i i32) {COUNT} (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 300000))))");
+    let net = Arc::new(Held::default());
+    let (w, rx, calls) = start_counted(guest(COUNTED, &body, &reply), net.clone());
+    // Into the timers, all due at once: 32 calls, each with 8 refusals to tell.
+    let into = |n: usize| {
+        let t = Instant::now();
+        while calls.load(std::sync::atomic::Ordering::Relaxed) < n && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    into(1 + MAX_TOLD + 3);
+    w.stop();
+    let (at_stop, sent) = (calls.load(std::sync::atomic::Ordering::Relaxed), net.0.lock().unwrap().len());
+    until(&rx, |o| matches!(o, Output::Stopped));
+    let after = calls.load(std::sync::atomic::Ordering::Relaxed) - at_stop;
+    assert!(after <= 2, "{after} calls after it was told to stop (the one under way, then stopping)");
+    assert!(net.0.lock().unwrap().len() <= sent + 1, "no request sent but the one under way's");
+}
+
+#[test]
+fn a_plugin_cannot_keep_itself_busy_with_answers_that_come_at_once() {
+    // Each answer asks for another: refused before it is sent, or answered at once.
+    for url in ["https://elsewhere.example/", "https://api.example.com/"] {
+        let reply = format!(r#"{{"actions": [{{"type": "http", "id": "n", "method": "GET", "url": "{url}"}}]}}"#);
+        let (_w, _rx, calls) = start_counted(guest(COUNTED, COUNT, &reply), Arc::new(FakeNet::default()));
+        let t = Instant::now();
+        std::thread::sleep(Duration::from_millis(1100));
+        let n = calls.load(std::sync::atomic::Ordering::Relaxed);
+        // Answered a quarter of a second after each was made: started and four answers, about.
+        assert!((3..=1 + t.elapsed().as_millis() as usize / 250 + 1).contains(&n), "{url}: {n} calls in {:?}", t.elapsed());
+    }
+}
+
+#[test]
+fn refusals_are_logged_at_most_so_many_a_minute() {
+    // Each answer to a refused request asks for ten more.
+    let reply = format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "http", "id": "n", "method": "GET", "url": "https://elsewhere.example/"}"#; 10].join(","));
+    let (_w, rx) = start(guest("", "", &reply));
+    let seen = until(&rx, |o| matches!(o, Output::Log { text, .. } if text.contains("left out")));
+    assert_eq!(seen.iter().filter(|o| matches!(o, Output::Refused { .. })).count(), LOG_LINES as usize);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rx.try_iter().all(|o| !matches!(o, Output::Refused { .. })));
 }
 
 #[test]
@@ -273,6 +468,23 @@ fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
         let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "show_search"));
         assert_eq!((shown, refused), (search, !search));
     }
+}
+
+#[test]
+fn a_plugin_is_told_of_no_more_refusals_than_the_limit_for_one_reply() {
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "fly"}"#; 10].join(","))));
+    until(&rx, logged("started"));
+    std::thread::sleep(Duration::from_millis(300));
+    let told = logs(&rx.try_iter().collect::<Vec<_>>()).iter().filter(|l| l.contains(r#""type":"refused""#)).count();
+    assert_eq!(told, MAX_TOLD);
+}
+
+#[test]
+fn a_reply_of_too_many_actions_stops_the_module() {
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "notify", "text": "x"}"#; plugin_api::message::MAX_ACTIONS + 1].join(","))));
+    let seen = until(&rx, |o| matches!(o, Output::Stopped));
+    assert!(seen.iter().any(|o| matches!(o, Output::Failed(Fault::Crashed(why)) if why.contains("actions"))), "{seen:?}");
+    assert!(!seen.iter().any(|o| matches!(o, Output::Actions(_))));
 }
 
 #[test]
