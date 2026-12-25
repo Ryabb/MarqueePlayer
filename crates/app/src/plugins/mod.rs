@@ -437,7 +437,7 @@ fn output(id: &str, run: u64, o: Output) {
             })
         }
         Output::Log { level, text } => log::log!(level, "plugin {id}: {text}"),
-        Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {why}"),
+        Output::Refused { action, why } => log::warn!("plugin {id}: {action} refused: {}", logged(&action, &why)),
         Output::Failed(fault) => {
             log::warn!("plugin {id} {fault}");
             let id = id.to_string();
@@ -448,6 +448,15 @@ fn output(id: &str, run: u64, o: Output) {
             });
         }
         Output::Stopped => log::info!("plugin {id} stopped"),
+    }
+}
+
+/// A refusal's reason as the log has it: a request's without the host it was for, which may be
+/// a server's address the plugin was given (the log goes into Copy diagnostics).
+fn logged(action: &str, why: &str) -> String {
+    match why.split_once(' ') {
+        Some((_, rest)) if action == "http" && rest.starts_with("is not one of the hosts") => format!("its host {rest}"),
+        _ => why.into(),
     }
 }
 
@@ -483,5 +492,14 @@ mod tests {
         assert!(!some.covers(&manifest("search = true").permissions) && Grant { search: true, ..Grant::default() }.covers(&manifest("search = true").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
+    }
+
+    #[test]
+    fn a_refused_request_is_logged_without_its_host() {
+        let req = plugin_api::HttpRequest { id: "r".into(), method: plugin_api::HttpMethod::Get, url: "https://music.example.net/rest".into(), headers: Default::default(), body: None, timeout: None };
+        let why = plugin_host::policy::check(req, &manifest("network = [\"api.example\"]").permissions, None).unwrap_err();
+        let line = logged("http", &why);
+        assert!(why.contains("music.example.net") && !line.contains("music.example") && line.contains("not one of the hosts"), "{line}");
+        assert_eq!(logged("show_page", "its manifest has no page \"x\""), "its manifest has no page \"x\"");
     }
 }
