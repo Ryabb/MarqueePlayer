@@ -1,5 +1,5 @@
 //! Settings > Interface > Sidebar: which of the sidebar's entries it lists. The entries themselves
-//! (their ids, groups, glyphs, names and pages) are in chrome.slint, `SidebarEntries.all`: a page
+//! (their ids, groups, glyphs, names and pages) are in chrome.slint, `SidebarEntries.builtin`: a page
 //! added later is one line there, and its switch comes with it. settings.json keeps the ids left
 //! out (`sidebar_hidden`), so everything shows by default and an entry added later shows until
 //! the user turns it off. An id the list does not have does nothing (and is kept, for the version
@@ -27,8 +27,8 @@ const FOOT: &str = "foot";
 /// folded).
 type Group = (String, String, bool, Vec<SidebarEntry>);
 
-/// The entries as the settings have them: each one's `hidden`, the sidebar's own list (`shown`)
-/// without those left out, and the same by group.
+/// The entries as the settings have them: each one's `hidden` (`all`), and those shown by group.
+/// The app's own come from `builtin` each time, in the language shown now.
 pub fn refresh(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
     let g = app.global::<SidebarEntries>();
@@ -36,7 +36,7 @@ pub fn refresh(st: &Rc<State>) {
         let s = st.settings.borrow();
         (s.sidebar_hidden.clone(), s.sidebar_folded.clone())
     };
-    let mut all: Vec<SidebarEntry> = g.get_all().iter().filter(|e| e.page != crate::Page::Plugin).collect();
+    let mut all: Vec<SidebarEntry> = g.get_builtin().iter().collect();
     // The running plugins' pages, after the app's own and before Settings.
     let at = all.iter().position(|e| e.group == FOOT).unwrap_or(all.len());
     let plugins = crate::plugins::pages::sidebar_entries(&app);
@@ -68,9 +68,6 @@ pub fn refresh(st: &Rc<State>) {
     let foot: Vec<SidebarEntry> = shown.iter().filter(|e| e.group == FOOT).cloned().collect();
     if !same(&g.get_foot(), &foot) {
         g.set_foot(ModelRc::from(Rc::new(VecModel::from(foot))));
-    }
-    if !same(&g.get_shown(), &shown) {
-        g.set_shown(ModelRc::from(Rc::new(VecModel::from(shown))));
     }
     if !same(&g.get_all(), &all) {
         g.set_all(ModelRc::from(Rc::new(VecModel::from(all))));

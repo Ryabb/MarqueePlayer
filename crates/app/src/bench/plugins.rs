@@ -216,9 +216,9 @@ fn search(app: &AppWindow, query: &str) {
     app.global::<Actions>().invoke_search(query.into());
 }
 
-/// The sidebar's entry for a page of bench-hello.
+/// The sidebar's entry for a page of bench-hello, shown (not left out in Settings).
 fn sidebar_has(app: &AppWindow, entry: &str) -> bool {
-    app.global::<crate::SidebarEntries>().get_shown().iter().any(|e| e.id == entry)
+    app.global::<crate::SidebarEntries>().get_all().iter().any(|e| e.id == entry && !e.hidden)
 }
 
 fn install(dir: &Path, id: &str, permissions: &str, wasm: &[u8]) {

@@ -119,12 +119,14 @@ component NavItem inherits Rectangle {
 }
 
 // The sidebar's entries, in order, by group. Settings > Interface lists the same, with a switch
-// for each one not fixed; `hidden`, `shown` and the groups follow the settings (sidebar.rs). A
+// for each one not fixed; `hidden` and the groups follow the settings (sidebar.rs). A
 // new page's entry is one line here, beside the others of its group: its id (its name in
 // settings.json), group, glyph, name, page, and where else the page opens from (said beside its
 // switch). The sidebar marks an entry as the current page by `Sidebar.family`.
 export global SidebarEntries {
-    in-out property <[SidebarEntry]> all: [
+    // The app's own, kept as they are here so they follow the language: sidebar.rs builds `all`
+    // from them and the running plugins' pages.
+    out property <[SidebarEntry]> builtin: [
         { id: "home", group: "top", glyph: Icons.home, text: @tr("Home"), page: Page.home, fixed: true, hint: @tr("Always shown.") },
         { id: "search", group: "top", glyph: Icons.search, text: @tr("Search"), page: Page.search, hint: @tr("Left out, its key still opens it.") },
         { id: "now_playing", group: "top", glyph: Icons.expand, text: @tr("Now playing"), page: Page.now-playing, hint: "" },
@@ -136,10 +138,11 @@ export global SidebarEntries {
         { id: "listening", group: "listen", glyph: Icons.bar-chart, text: @tr("Listening"), page: Page.listening, hint: @tr("Only the sidebar opens it.") },
         { id: "settings", group: "foot", glyph: Icons.settings, text: @tr("Settings"), page: Page.settings, fixed: true, hint: @tr("Always shown.") },
     ];
-    // The entries the sidebar shows: all of them until the settings are read.
-    in-out property <[SidebarEntry]> shown: all;
-    // The same by group under their headings, those with nothing to show left out, and the
-    // foot's (Settings), under what scrolls (sidebar.rs).
+    // Every entry, the plugins' too, each with its `hidden`: all the app's own until the
+    // settings are read.
+    in-out property <[SidebarEntry]> all: builtin;
+    // The entries shown, by group under their headings (those with nothing to show left out),
+    // and the foot's (Settings), under what scrolls (sidebar.rs).
     in-out property <[SidebarGroup]> groups;
     in-out property <[SidebarEntry]> foot;
     // The playlists and the stations folded away under their headings.
