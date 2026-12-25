@@ -213,6 +213,9 @@ body would make those waiting hold more than 8 MiB is refused. Refusals are logg
 120 a minute. The `result` of `http_done` is `ok`, `refused` or `failed`; another kind would
 come only with a later plugin API.
 
+An answer's body may be up to 8 MiB: a larger one is let go as it comes, and the request is
+answered `failed`.
+
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,
 up to 4 MiB and 2048 pixels a side; it is kept in memory for the session, and one that cannot be had is not asked for
