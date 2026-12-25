@@ -86,7 +86,7 @@ fn spawn_workers() -> Sender<Key> {
         let _ = std::thread::Builder::new().name("mp-plugin-images".into()).spawn(move || {
             // Ends when the app's side is gone.
             while let Ok(key) = rx.recv() {
-                let pixels = if super::net::inside(&key.1).is_some() { None } else { crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b)) };
+                let pixels = if super::net::inside(&key.0, &key.1).is_some() { None } else { crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b)) };
                 crate::state::post(move |st| settled(st, key, pixels));
             }
         });

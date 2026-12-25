@@ -46,6 +46,7 @@ network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
 search = true                # told what is searched, to add to Search's results (below)
+user_network = "Your server's address"   # the user may type hosts for it in Settings (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
 id = "picks"
@@ -66,6 +67,10 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   means whichever music server the user is signed in to. Requests go nowhere else. An IPv4
   address is written as four plain numbers (`192.0.2.1`); one written any other way
   (`3221225985`, `0xc0.0.2.1`) is refused.
+- `user_network` labels a field on the plugin's row in Settings where the user types a host of
+  their own (their server, say) and allows it, up to 4. Those hosts are the user's: they are
+  kept in the app's settings, not in `plugin.toml`, so an update keeps them. The plugin is told
+  them with `hosts_changed`; see [Network](#network).
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
@@ -178,6 +183,7 @@ timer set uses no time at all until it is sent something.
 | --- | --- |
 | `started` | First, once the module is loaded, with the `api` the app speaks |
 | `timer` | A timer it set fired |
+| `hosts_changed` | After `started`, to a plugin with `user_network`: the `hosts` the user typed for it and allowed, each `host` or `host:port`, as in `network`. A change starts the plugin again, so it is told them again |
 | `server_changed` | The user signed in to a music server, to another, or out; also after `started` when signed in. Its `server` has a `kind`, `subsonic` or `plex`, and a `url` given only to a plugin allowed `$server`; it is `null` when signed out |
 | `track_started` | A track started (never a radio station): its `track`, with a `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` (0 for a file from outside the library) and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
@@ -223,8 +229,8 @@ how text reads (direction overrides and isolates, zero-width spaces).
 
 ## Network
 
-A plugin reaches only the hosts its manifest's `network` lists and the user allowed, over
-`http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
+A plugin reaches only the hosts its manifest's `network` lists and the user allowed, and those
+the user typed for it (`user_network`), over `http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
 while they are signed out. The plugin is not given the sign-in: a request to the server carries
 only what the plugin puts in it. A redirect is followed only to the same scheme, host and port.
 
@@ -254,6 +260,8 @@ or shared address) is not reached, and the request is answered `refused`, unless
 see from the manifest that it is local: `$server`, an IP address, `localhost`, or a name
 without a dot or ending `.local`, `.lan`, `.home.arpa` or `.internal`. So a plugin that lists
 `api.example.com` cannot reach a router or another service on the user's network through it.
+A host the user typed for it is reached wherever it leads: the user chose it, and their own
+server is often on their own network.
 The name is looked up again when the request is sent, so one pointed elsewhere in between (DNS
 rebinding) is not caught.
 

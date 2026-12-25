@@ -57,6 +57,11 @@ row says what:
 - **Is told what you search for**: what you type in Search, once you stop typing (never a
   search with operators such as `year:`), so it can add a section of its own under your
   library's results, such as artists you don't have yet.
+- **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
+  it: **Your server's address**, say). Type a host there, with its port if it needs one
+  (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one
+  on your own network. **Remove** takes one away. Up to 4; they are kept when the plugin is
+  updated, and the plugin starts again whenever they change.
 
 Turning a plugin on allows all it asks for. If an update asks for more, it stays off, and its
 row says so until you turn it on again.

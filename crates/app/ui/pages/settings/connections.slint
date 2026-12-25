@@ -210,6 +210,36 @@ export component ConnectionsSection inherits VerticalLayout {
                 checked: p.allowed;
                 toggled => { Actions.plugin-allow(p.id, !p.allowed); }
             }
+            // The hosts the user types for it: a field to allow one, and each allowed with Remove.
+            if p.host-label != "": SettingRow {
+                divider: false;
+                label: p.host-label;
+                hint: p.hosts.length == 0 ? @tr("A name or address, with its port if it needs one. It reaches only what you allow here.") : "";
+                HorizontalLayout {
+                    spacing: 8px;
+                    host := LineField {
+                        preferred-width: 220px;
+                        placeholder: "music.example.net:4533";
+                        label: p.host-label;
+                        accepted(text) => { Actions.plugin-add-host(p.id, text); self.text = ""; }
+                    }
+                    TextButton {
+                        text: @tr("Allow");
+                        label: @tr("Allow {} to reach it", p.name);
+                        clicked => { Actions.plugin-add-host(p.id, host.text); host.text = ""; }
+                    }
+                }
+            }
+            for h in p.hosts: SettingRow {
+                divider: false;
+                label: h;
+                hint: @tr("You allowed {} to reach it.", p.name);
+                TextButton {
+                    text: @tr("Remove");
+                    label: @tr("Stop {} from reaching {}", p.name, h);
+                    clicked => { Actions.plugin-remove-host(p.id, h); }
+                }
+            }
             if p.page != "": SettingRow {
                 divider: false;
                 label: p.page-title;

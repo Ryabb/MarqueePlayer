@@ -49,16 +49,37 @@ pub struct Grant {
     pub library: bool,
     /// It may be told what is searched for.
     pub search: bool,
+    /// It may be given hosts the user types (`user_network`).
+    pub user_network: bool,
+    /// The hosts the user typed for it and allowed (Settings > Connections > Plugins), as
+    /// `plugin_api::manifest::host` reads them. They are the user's, so an update keeps them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
 }
 
 impl Grant {
     /// All that a manifest asks for.
     fn of(p: &Permissions) -> Grant {
-        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search }
+        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search, user_network: p.user_network.is_some(), hosts: Vec::new() }
     }
 
     fn covers(&self, p: &Permissions) -> bool {
-        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search)
+        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search) && (self.user_network || p.user_network.is_none())
+    }
+
+    /// What a plugin asking `p` runs with: `p`, and the hosts the user typed for it when it asks
+    /// for them.
+    fn granted(&self, p: &Permissions) -> Permissions {
+        let mut granted = p.clone();
+        if p.user_network.is_some() {
+            granted.network.extend(self.typed(p).iter().map(|h| Network::Host(h.clone())));
+        }
+        granted
+    }
+
+    /// The hosts the user typed for a plugin asking `p`: none unless it asks for them.
+    fn typed(&self, p: &Permissions) -> &[String] {
+        if p.user_network.is_some() { &self.hosts } else { &[] }
     }
 }
 
@@ -82,6 +103,8 @@ struct Entry {
     /// The thread last started for it, to start or stop a worker: the next waits for it, so
     /// that two of its workers never run on its storage at once.
     pending: Option<JoinHandle<()>>,
+    /// What its worker runs with: its manifest's permissions and the hosts the user typed.
+    granted: Permissions,
 }
 
 thread_local! {
@@ -114,7 +137,7 @@ pub fn install(st: &Rc<State>) {
     let server = current_server();
     net::set_server(server.as_ref().and_then(|s| s.url.as_deref()));
     SERVER.with(|s| *s.borrow_mut() = server);
-    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None, run: 0, pending: None }).collect();
+    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None, run: 0, pending: None, granted: Permissions::default() }).collect();
     // Read again (the bench): the workers already running stop first.
     let mut old = PLUGINS.with(|p| std::mem::take(&mut *p.borrow_mut()));
     for o in &mut old {
@@ -221,7 +244,11 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
             }
         };
         let pages = m.pages.iter().map(|p| p.id.clone()).collect();
-        let setup = Setup { id: id.into(), wasm, storage: Box::new(storage), granted: m.permissions.clone(), net: Arc::new(net::HttpNet), pages };
+        let grant = st.settings.borrow().plugins.get(id).cloned().unwrap_or_default();
+        let typed = grant.typed(&m.permissions).to_vec();
+        net::set_typed(id, typed.clone());
+        e.granted = grant.granted(&m.permissions);
+        let setup = Setup { id: id.into(), wasm, storage: Box::new(storage), granted: e.granted.clone(), net: Arc::new(net::HttpNet { plugin: id.into() }), pages };
         let of = id.to_string();
         match Worker::start(setup, move |o| output(&of, run, o)) {
             Ok(w) => {
@@ -230,6 +257,9 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
                     w.server_changed(Some(server));
                 }
                 w.send(language());
+                if m.permissions.user_network.is_some() {
+                    w.send(Event::HostsChanged { hosts: typed });
+                }
                 e.worker = Some(w);
                 e.problem = None;
             }
@@ -253,7 +283,9 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
         let mut p = p.borrow_mut();
         let Some(e) = p.iter_mut().find(|e| e.found.manifest.id == id) else { return };
         if on {
-            st.settings.borrow_mut().plugins.insert(id.into(), Grant::of(&e.found.manifest.permissions));
+            // Allowed again (it asked for more): the hosts the user typed stay.
+            let hosts = st.settings.borrow().plugins.get(id).map(|g| g.hosts.clone()).unwrap_or_default();
+            st.settings.borrow_mut().plugins.insert(id.into(), Grant { hosts, ..Grant::of(&e.found.manifest.permissions) });
             if e.run == 0 {
                 start(st, e);
             }
@@ -327,6 +359,63 @@ fn reload(st: &Rc<State>, id: &str) {
     crate::sidebar::refresh(st);
 }
 
+/// A host typed for the plugin `id` on its row in Settings, and Allow clicked: kept with what it
+/// was allowed, and the plugin started again with it. Said so when it is not a host, or one too
+/// many.
+pub fn add_host(st: &Rc<State>, id: &str, typed: &str) {
+    let Some(host) = plugin_api::manifest::host(typed) else {
+        return crate::views::flash(st, &tr!("Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"));
+    };
+    let asks = PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.found.manifest.permissions.user_network.is_some()));
+    {
+        let mut settings = st.settings.borrow_mut();
+        let Some(g) = settings.plugins.get_mut(id).filter(|_| asks) else { return };
+        if g.hosts.contains(&host) {
+            return;
+        }
+        if g.hosts.len() >= plugin_api::manifest::MAX_USER_HOSTS {
+            drop(settings);
+            return crate::views::flash(st, &tr!("A plugin may be allowed at most {} hosts you type", plugin_api::manifest::MAX_USER_HOSTS));
+        }
+        g.hosts.push(host);
+    }
+    // Not which: the log goes into Copy diagnostics.
+    log::info!("plugin {id}: a host the user typed allowed");
+    hosts_changed(st, id);
+}
+
+/// Remove clicked by one of the hosts the user typed for the plugin `id`: no longer reached,
+/// once the plugin has started again without it.
+pub fn remove_host(st: &Rc<State>, id: &str, host: &str) {
+    let removed = st.settings.borrow_mut().plugins.get_mut(id).is_some_and(|g| {
+        let before = g.hosts.len();
+        g.hosts.retain(|h| h != host);
+        g.hosts.len() < before
+    });
+    if removed {
+        log::info!("plugin {id}: a host the user typed no longer allowed");
+        hosts_changed(st, id);
+    }
+}
+
+/// The hosts the user typed for the plugin `id` changed: kept, and the plugin started again with
+/// them, as when it is turned off and on.
+fn hosts_changed(st: &Rc<State>, id: &str) {
+    st.save_settings_soon();
+    forget(st, id);
+    PLUGINS.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(e) = p.iter_mut().find(|e| e.found.manifest.id == id) else { return };
+        let running = e.run != 0;
+        stop_worker(e);
+        if running {
+            start(st, e);
+        }
+    });
+    show(st);
+    crate::sidebar::refresh(st);
+}
+
 /// The plugin `id` stopped with an error: its worker let go, what it showed forgotten (its
 /// pages leave the sidebar), and its row says so.
 fn failed(st: &Rc<State>, id: &str) {
@@ -367,6 +456,9 @@ fn asks(p: &Permissions) -> String {
     if p.search {
         parts.push(tr!("Is told what you search for."));
     }
+    if p.user_network.is_some() {
+        parts.push(tr!("Reaches the hosts you type for it."));
+    }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));
     }
@@ -387,7 +479,10 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     let more = if m.description.is_empty() { by } else { format!("{by} \u{b7} {}", m.description) };
     let (update, updating) = update::offered(&m.id);
     let (page, page_title) = if e.worker.is_some() { pages::unlisted(m).unwrap_or_default() } else { Default::default() };
-    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed: grant.is_some_and(|g| g.covers(&m.permissions)), update: update.into(), updating, page: page.into(), page_title: page_title.into() }
+    let allowed = grant.is_some_and(|g| g.covers(&m.permissions));
+    let host_label = m.permissions.user_network.as_deref().filter(|_| allowed).unwrap_or_default();
+    let hosts: Vec<slint::SharedString> = grant.map(|g| g.typed(&m.permissions).iter().map(|h| h.as_str().into()).collect()).unwrap_or_default();
+    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed, update: update.into(), updating, page: page.into(), page_title: page_title.into(), host_label: host_label.into(), hosts: ModelRc::new(VecModel::from(hosts)) }
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
@@ -414,7 +509,7 @@ fn show(st: &Rc<State>) {
 fn may_reach(id: &str, url: &str) -> bool {
     let Ok(host) = plugin_host::policy::authority(url) else { return false };
     let server = SERVER.with(|s| s.borrow().as_ref().and_then(|s| s.url.as_deref()).and_then(|u| plugin_host::policy::authority(u).ok()));
-    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && e.found.manifest.id == id && e.found.manifest.permissions.may_reach(&host, server.as_deref())))
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && e.found.manifest.id == id && e.granted.may_reach(&host, server.as_deref())))
 }
 
 fn current_server() -> Option<ServerInfo> {
@@ -554,15 +649,27 @@ mod tests {
     #[test]
     fn a_plugin_runs_only_with_all_it_asks_for_allowed() {
         let m = manifest("network = [\"api.example\", \"$server\"]");
-        let some = Grant { network: vec!["api.example".into()], listening: true, library: true, search: false };
+        let some = Grant { network: vec!["api.example".into()], listening: true, library: true, search: false, ..Grant::default() };
         assert!(!some.covers(&m.permissions));
-        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false, library: false, search: false };
+        let all = Grant { network: vec!["$server".into(), "api.example".into(), "more.example".into()], listening: false, library: false, search: false, ..Grant::default() };
         assert!(all.covers(&m.permissions));
         assert!(!all.covers(&manifest("listening = true").permissions));
         assert!(!all.covers(&manifest("library = \"read\"").permissions) && some.covers(&manifest("library = \"read\"").permissions));
         assert!(!some.covers(&manifest("search = true").permissions) && Grant { search: true, ..Grant::default() }.covers(&manifest("search = true").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
+    }
+
+    #[test]
+    fn hosts_the_user_typed_are_reached_only_by_one_asking_for_them() {
+        let asks = manifest("network = [\"api.example\"]\nuser_network = \"Your server\"");
+        let grant = Grant { hosts: vec!["music.example.net:4533".into()], ..Grant::of(&asks.permissions) };
+        assert!(grant.covers(&asks.permissions) && !Grant::default().covers(&asks.permissions), "asking for them is a permission of its own");
+        let granted = grant.granted(&asks.permissions);
+        assert!(granted.may_reach("music.example.net:4533", None) && granted.may_reach("api.example", None) && !granted.may_reach("music.example.net", None));
+        let updated = manifest("network = [\"api.example\"]");
+        assert!(!grant.granted(&updated.permissions).may_reach("music.example.net:4533", None), "an update that no longer asks for them does not reach them");
+        assert!(grant.typed(&updated.permissions).is_empty() && grant.typed(&asks.permissions) == ["music.example.net:4533"]);
     }
 
     #[test]

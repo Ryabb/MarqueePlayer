@@ -100,6 +100,20 @@ fn updates_name_a_github_repository_and_a_minisign_key() {
 }
 
 #[test]
+fn hosts_the_user_types_are_asked_for_with_the_field_s_label() {
+    let user = |s: &str| with("id = \"ok-id\"", s).map(|m| m.permissions.user_network);
+    assert_eq!(user(""), Ok(None));
+    assert_eq!(user("[permissions]\nuser_network = \" Your server's address \""), Ok(Some("Your server's address".into())));
+    assert!(user("[permissions]\nuser_network = \"  \"").is_err());
+    assert!(user("[permissions]\nuser_network = true").is_err());
+    assert_eq!(host(" Music.Example.net:443 "), Some("music.example.net".into()), "read as a manifest's host is");
+    assert_eq!(host("music.example.net:4533"), Some("music.example.net:4533".into()));
+    for typed in ["https://music.example.net", "music.example.net/rest", "3221225985", "a b", ""] {
+        assert_eq!(host(typed), None, "{typed}");
+    }
+}
+
+#[test]
 fn unknown_keys_are_listed_not_refused() {
     let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
     assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);

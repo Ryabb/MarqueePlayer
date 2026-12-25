@@ -26,7 +26,8 @@ the app run code or write outside its own folders and the chosen download folder
 A plugin is code, but it runs only once the user has turned it on in Settings, and then only
 inside the app's sandbox ([docs/features/plugins.md](docs/features/plugins.md)). A way for a
 plugin to run before it is turned on, to keep running once it is turned off, or to reach past
-what it was allowed is a vulnerability: to reach a host it was not granted, to see what plays,
+what it was allowed is a vulnerability: to reach a host it was not granted (one its manifest
+lists that the user allowed, or one the user typed for it in Settings), to see what plays,
 the library or what is searched for without being allowed to, to read the secrets above or
 another plugin's data, to touch files outside its own storage, to open one of its pages other
 than in answer to the user's press or Enter, or to stop the app rather than itself. A plugin
@@ -34,9 +35,10 @@ that misuses what the user allowed it (sending what plays to the host it was gra
 not; report it to its author. A way to have an update installed that the key in the installed
 plugin's `plugin.toml` did not sign for that plugin and version
 ([docs/writing-plugins.md](docs/writing-plugins.md#updates)), or installed without the user
-choosing Update, is a vulnerability too. Nor is a host name the user allowed a plugin
-that is pointed at the local network after the app looked it up (DNS rebinding): the app
-refuses a name that leads there when it checks, but not a change in between
+choosing Update, is a vulnerability too. Two things that reach the local network are not: a
+manifest's host name pointed there after the app looked it up (DNS rebinding), since the app
+refuses a name that leads there when it checks but not a change in between; and a host the
+user typed for a plugin, which is reached wherever it leads
 ([docs/writing-plugins.md](docs/writing-plugins.md#network)).
 
 Only the latest release is supported.
