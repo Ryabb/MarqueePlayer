@@ -105,7 +105,7 @@ pub fn fill(st: &Rc<State>, plugin: &str, page: &str) -> bool {
     true
 }
 
-/// Another page is shown (`views::show`, before it fills the next).
+/// Another page is shown (`views::show`, once it has filled it).
 pub fn leave() {
     OPEN.with(|o| o.borrow_mut().take());
 }

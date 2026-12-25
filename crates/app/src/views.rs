@@ -262,7 +262,6 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
     // not guaranteed when the page is destroyed). About stops measuring.
     crate::keys::edit::leave(st);
     crate::about::leave();
-    crate::plugins::pages::leave();
     // A selection belongs to the page it was made on.
     crate::selected::clear_all(st);
     let page = match route {
@@ -338,6 +337,12 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
             *p
         }
     };
+    // Only once the next page is filled: when it no longer exists, the plugin page on screen
+    // stays, and what is pressed on it still reaches its plugin. A plugin page in place of
+    // another has said so itself (`pages::fill`).
+    if page != Page::Plugin {
+        crate::plugins::pages::leave();
+    }
     // The scroll goes in before the page switch, so the page is created already there.
     app.global::<Nav>().set_page_scroll(scroll);
     app.global::<Nav>().set_page(page);
