@@ -82,6 +82,23 @@ fn searches_are_seen_only_when_asked_for() {
 }
 
 #[test]
+fn updates_name_a_github_repository_and_a_minisign_key() {
+    const KEY: &str = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC";
+    let update = |s: &str| with("id = \"ok-id\"", &format!("[update]\n{s}")).map(|m| m.update);
+    assert_eq!(with("id = \"ok-id\"", "").unwrap().update, None);
+    assert_eq!(update(&format!("repository = \"some-one/my.plugin_2\"\nkey = \"{KEY}\"")), Ok(Some(Update { repository: "some-one/my.plugin_2".into(), key: KEY.into() })));
+    assert!(update(&format!("repository = \"a/b\"\nkey = \"U0{}\"", &KEY[2..])).is_ok(), "minisign 2's");
+    assert_eq!(update(&format!("key = \"{KEY}\"")), Err(ManifestError::Missing("update.repository")));
+    assert_eq!(update("repository = \"a/b\""), Err(ManifestError::Missing("update.key")));
+    for repo in ["a", "a/b/c", "-a/b", "a/..", "a/b c", "https://github.com/a/b", "a/"] {
+        assert!(update(&format!("repository = \"{repo}\"\nkey = \"{KEY}\"")).is_err(), "{repo}");
+    }
+    for key in ["RWS3", &KEY[1..], "untrusted comment: minisign public key", &format!("RW{}?", &KEY[3..])] {
+        assert!(update(&format!("repository = \"a/b\"\nkey = \"{key}\"")).is_err(), "{key}");
+    }
+}
+
+#[test]
 fn unknown_keys_are_listed_not_refused() {
     let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
     assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);

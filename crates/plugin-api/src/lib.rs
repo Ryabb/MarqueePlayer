@@ -14,7 +14,7 @@ pub mod message;
 pub mod ui;
 
 #[cfg(feature = "manifest")]
-pub use manifest::{Manifest, ManifestError, Network, PageDecl, Permissions};
+pub use manifest::{Manifest, ManifestError, Network, PageDecl, Permissions, Update};
 pub use message::{Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, Reply, SEARCH, ServerInfo, TrackInfo};
 
 /// The API this app speaks. A manifest's `api` above it needs a newer app.

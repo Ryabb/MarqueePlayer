@@ -30,6 +30,8 @@ pub struct Manifest {
     pub permissions: Permissions,
     /// Its pages, each with an entry in the sidebar, in order.
     pub pages: Vec<PageDecl>,
+    /// Where its updates are published (`[update]`), if anywhere.
+    pub update: Option<Update>,
     /// Keys this app does not know (`plugin.homepage`), for the log.
     pub unknown: Vec<String>,
 }
@@ -56,6 +58,16 @@ pub struct PageDecl {
     pub title: String,
     /// A name from the app's own icons (`sparkle`, `radio`); a plain one for a name it lacks.
     pub icon: String,
+}
+
+/// Where a plugin's updates are published, and the key each is signed with (`[update]`). An
+/// update is taken only when signed with the key the installed manifest names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Update {
+    /// A GitHub repository, `owner/name`, whose latest release is the update.
+    pub repository: String,
+    /// A minisign public key, the second line of its `.pub` file.
+    pub key: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -117,6 +129,13 @@ struct Raw {
     permissions: RawPermissions,
     #[serde(default)]
     pages: Vec<RawPage>,
+    update: Option<RawUpdate>,
+}
+
+#[derive(Deserialize)]
+struct RawUpdate {
+    repository: Option<String>,
+    key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -155,6 +174,7 @@ const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
     ("permissions", &["network", "listening", "library", "search"]),
+    ("update", &["repository", "key"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon"];
 
@@ -191,6 +211,20 @@ fn valid_id(id: &str) -> bool {
 /// A name Windows keeps for a device, which no folder or file there may have.
 fn windows_device(id: &str) -> bool {
     matches!(id, "con" | "prn" | "aux" | "nul") || (id.len() == 4 && (id.starts_with("com") || id.starts_with("lpt")) && id.as_bytes()[3].is_ascii_digit())
+}
+
+/// `owner/name`, as GitHub allows them: an owner of 1 to 39 letters, digits and `-`, not starting
+/// with `-`; a name of 1 to 100 letters, digits, `-`, `_` and `.`, other than `.` and `..`.
+fn valid_repository(s: &str) -> bool {
+    let Some((owner, name)) = s.split_once('/') else { return false };
+    (1..=39).contains(&owner.len()) && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !owner.starts_with('-')
+        && (1..=100).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')) && name != "." && name != ".."
+}
+
+/// A minisign public key as its `.pub` file's second line has it: 56 characters of base64,
+/// Ed25519 (`RW…`) or minisign 2's SLH-DSA (`U0…`).
+fn valid_key_text(s: &str) -> bool {
+    s.len() == 56 && (s.starts_with("RW") || s.starts_with("U0")) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
 fn valid_entry(entry: &str) -> bool {
@@ -282,6 +316,20 @@ impl Manifest {
             }
             pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32) });
         }
+        let update = match raw.update {
+            None => None,
+            Some(u) => {
+                let repository = u.repository.map(|r| r.trim().to_string()).ok_or(ManifestError::Missing("update.repository"))?;
+                if !valid_repository(&repository) {
+                    return Err(ManifestError::Invalid { key: "update.repository", why: "a GitHub repository, owner/name".into() });
+                }
+                let key = u.key.map(|k| k.trim().to_string()).ok_or(ManifestError::Missing("update.key"))?;
+                if !valid_key_text(&key) {
+                    return Err(ManifestError::Invalid { key: "update.key", why: "the second line of a minisign public key file".into() });
+                }
+                Some(Update { repository, key })
+            }
+        };
         Ok(Manifest {
             id,
             name: required(p.name, "plugin.name", 60)?,
@@ -292,6 +340,7 @@ impl Manifest {
             entry,
             permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search },
             pages,
+            update,
             unknown,
         })
     }
