@@ -6,3 +6,5 @@ packaging/linux/** text eol=lf
 *.sh text eol=lf
 *.png binary
 *.webp binary
+# Signed as they are: a checkout that changed their line endings would break the signatures.
+crates/app/src/plugins/update/fixtures/** binary
