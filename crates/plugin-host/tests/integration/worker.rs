@@ -119,6 +119,15 @@ fn a_page_goes_to_the_app_only_when_it_can_be_drawn() {
 }
 
 #[test]
+fn only_the_last_of_what_replaces_itself_goes_to_the_app() {
+    let page = |t: &str| format!(r#"{{"type": "show_page", "page": "picks", "children": [{{"kind": "text", "text": "{t}"}}]}}"#);
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}, {{"type": "notify", "text": "One"}}, {}, {{"type": "notify", "text": "Two"}}]}}"#, page("A"), page("B"))));
+    let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
+    let text = plugin_api::ui::Node { id: None, body: plugin_api::ui::Body::Text { text: "B".into(), tone: Default::default() } };
+    assert_eq!(seen.last(), Some(&Output::Actions(vec![Action::ShowPage { page: "picks".into(), children: vec![text] }, Action::Notify { text: "Two".into() }])));
+}
+
+#[test]
 fn a_module_that_faults_is_not_called_again() {
     let (w, rx) = start(guest("", "unreachable", ""));
     let seen = until(&rx, |o| matches!(o, Output::Stopped));

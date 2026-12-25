@@ -9,7 +9,7 @@
 //! [`Output::Actions`]. A module that faults is not called again; the app hears
 //! [`Output::Failed`] once.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -239,6 +239,19 @@ impl Run {
                 },
             }
         }
+        // Each replaces what was shown before, so only the last of each counts: a page's, an
+        // artist's sections, Search's section; and one notice at most.
+        let mut seen = BTreeSet::new();
+        for_app.reverse();
+        for_app.retain(|a| {
+            seen.insert(match a {
+                Action::ShowPage { page, .. } => (0, page.clone()),
+                Action::ArrangeArtist { artist, .. } => (1, artist.clone()),
+                Action::ShowSearch { .. } => (2, String::new()),
+                _ => (3, String::new()),
+            })
+        });
+        for_app.reverse();
         if !for_app.is_empty() {
             (self.out)(Output::Actions(for_app));
         }

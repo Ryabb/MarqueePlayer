@@ -175,9 +175,10 @@ timer set uses no time at all until it is sent something.
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
-other actions still run. The other way round, a plugin should leave alone an event `type` and
-fields it does not know: a later app may send more of both. IDs (of timers, requests, pages
-and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
+other actions still run. Of a reply's `show_page`s for one page, `arrange_artist`s for one
+artist, `show_search`s and `notify`s, only the last is carried out. The other way round, a
+plugin should leave alone an event `type` and fields it does not know: a later app may send
+more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
 
 ## Network
 
