@@ -24,9 +24,10 @@ mod storage;
 pub mod update;
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
@@ -485,13 +486,29 @@ fn current(id: &str, run: u64) -> bool {
     PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.run == run && e.worker.is_some()))
 }
 
+/// What each plugin's worker handed over that the window has not taken yet, by ID, with the run
+/// it is from. One post at a time takes it, however fast a plugin answers, so a plugin that
+/// answers faster than the window can draw does not queue up work (or memory) without end:
+/// what it showed meanwhile is only the last of each (`plugin_host::keep_last`).
+static WAITING: Mutex<BTreeMap<String, (u64, Vec<Action>)>> = Mutex::new(BTreeMap::new());
+
 /// What the worker of `id`'s `run` hands over, on its thread; on the UI thread, left out unless
 /// that run is still the plugin's (`current`).
 fn output(id: &str, run: u64, o: Output) {
     match o {
         Output::Actions(actions) => {
+            let mut waiting = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((was, held)) = waiting.get_mut(id) {
+                if *was != run {
+                    (*was, *held) = (run, Vec::new());
+                }
+                held.extend(actions);
+                return plugin_host::keep_last(held);
+            }
+            waiting.insert(id.to_string(), (run, actions));
             let id = id.to_string();
             state::post(move |st| {
+                let Some((run, actions)) = WAITING.lock().unwrap_or_else(PoisonError::into_inner).remove(&id) else { return };
                 if !current(&id, run) {
                     return log::debug!("plugin {id}: what it did after it was stopped is left out");
                 }
