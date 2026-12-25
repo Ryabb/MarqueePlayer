@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
-use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, Net, Output, Setup, Worker};
+use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
@@ -153,6 +153,14 @@ fn timers_fire_on_the_worker_and_repeat() {
     assert!(first >= Duration::from_millis(250), "{first:?}");
     until(&rx, logged(r#""id":"poll""#));
     assert!(t.elapsed() >= first + Duration::from_millis(250));
+}
+
+#[test]
+fn no_more_timers_are_set_than_the_limit() {
+    let timers: Vec<String> = (0..=MAX_TIMERS).map(|i| format!(r#"{{"type": "set_timer", "id": "t{i}", "after": 60000}}"#)).collect();
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}]}}"#, timers.join(","))));
+    let seen = until(&rx, |o| matches!(o, Output::Refused { .. }));
+    assert_eq!(seen.last(), Some(&Output::Refused { action: "set_timer".into(), why: format!("more than {MAX_TIMERS} timers") }));
 }
 
 #[test]
@@ -350,6 +358,23 @@ fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
         let refused = seen.iter().any(|o| matches!(o, Output::Refused { action, .. } if action == "show_search"));
         assert_eq!((shown, refused), (search, !search));
     }
+}
+
+#[test]
+fn a_plugin_is_told_of_no_more_refusals_than_the_limit_for_one_reply() {
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "fly"}"#; 10].join(","))));
+    until(&rx, logged("started"));
+    std::thread::sleep(Duration::from_millis(300));
+    let told = logs(&rx.try_iter().collect::<Vec<_>>()).iter().filter(|l| l.contains(r#""type":"refused""#)).count();
+    assert_eq!(told, MAX_TOLD);
+}
+
+#[test]
+fn a_reply_of_too_many_actions_stops_the_module() {
+    let (_w, rx) = start(echo(&format!(r#"{{"actions": [{}]}}"#, [r#"{"type": "notify", "text": "x"}"#; plugin_api::message::MAX_ACTIONS + 1].join(","))));
+    let seen = until(&rx, |o| matches!(o, Output::Stopped));
+    assert!(seen.iter().any(|o| matches!(o, Output::Failed(Fault::Crashed(why)) if why.contains("actions"))), "{seen:?}");
+    assert!(!seen.iter().any(|o| matches!(o, Output::Actions(_))));
 }
 
 #[test]
