@@ -106,7 +106,15 @@ fn ids_entries_and_hosts_that_could_reach_elsewhere_are_refused() {
     for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm"] {
         assert!(with(&format!("id = \"ok-id\"\nentry = {entry:?}"), "").is_err(), "{entry}");
     }
+    let hosts = |host: &str| with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{host:?}]"));
     for host in ["https://a.example", "a.example/path", "user@example.com", "a..example", "-a.example", "a.example:0", "a.example:99999", ""] {
-        assert!(with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{host:?}]")).is_err(), "{host}");
+        assert!(hosts(host).is_err(), "{host}");
+    }
+    // An IPv4 address only as four plain numbers, so it is one address however it is written.
+    for host in ["3221225985", "0xc0.0.2.1", "192.0.513", "192.0.2.01", "192.0.2.256", "1.192.0.2.1", "a.0x1"] {
+        assert!(hosts(host).is_err(), "{host}");
+    }
+    for host in ["192.0.2.1", "192.0.2.1:8080", "1password.example", "a.2b", "0x.example"] {
+        assert!(hosts(host).is_ok(), "{host}");
     }
 }

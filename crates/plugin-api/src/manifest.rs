@@ -183,8 +183,22 @@ fn valid_entry(entry: &str) -> bool {
     entry.strip_suffix(".wasm").is_some_and(|stem| (1..=64).contains(&stem.len()) && !stem.starts_with('.') && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
 }
 
+/// Whether a host is read as an IPv4 address, as a URL's is when its last label is a number,
+/// decimal or `0x` hex (`2130706433`, `0x7f.1`).
+fn numeric(name: &str) -> bool {
+    let last = name.rsplit('.').next().unwrap_or(name);
+    !last.is_empty() && (last.bytes().all(|b| b.is_ascii_digit()) || last.strip_prefix("0x").is_some_and(|h| h.bytes().all(|b| b.is_ascii_hexdigit())))
+}
+
+/// An IPv4 address as four decimal numbers of 0 to 255, without leading zeros.
+fn dotted_quad(name: &str) -> bool {
+    name.split('.').count() == 4 && name.split('.').all(|l| l.parse::<u8>().is_ok_and(|n| n.to_string() == l))
+}
+
 /// A host name, lower case, with a port unless it is 80 or 443 (a request's address is
-/// compared without the scheme's own): letters, digits and `-` in labels of 1 to 63.
+/// compared without the scheme's own): letters, digits and `-` in labels of 1 to 63. One read as
+/// an IPv4 address is taken only as four plain numbers (`192.0.2.1`), so it can be only one
+/// address however it is written.
 fn host(s: &str) -> Option<String> {
     let s = s.trim().to_ascii_lowercase();
     let (name, port) = match s.rsplit_once(':') {
@@ -192,6 +206,7 @@ fn host(s: &str) -> Option<String> {
         None => (s.as_str(), None),
     };
     let ok = name.len() <= 253 && name.split('.').all(|l| (1..=63).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !l.starts_with('-') && !l.ends_with('-'));
+    let ok = ok && (!numeric(name) || dotted_quad(name));
     ok.then(|| match port {
         None | Some(80 | 443) => name.to_string(),
         Some(p) => format!("{name}:{p}"),
@@ -234,7 +249,7 @@ impl Manifest {
         for n in &raw.permissions.network {
             network.insert(match n.trim() {
                 "$server" => Network::SignedInServer,
-                _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name (no scheme or path)", label(n, 80)) })?),
+                _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name or an address such as 192.0.2.1 (no scheme or path)", label(n, 80)) })?),
             });
         }
         let library = match raw.permissions.library.as_deref().map(str::trim) {
