@@ -254,6 +254,7 @@ const CREDITS_B: &[Credit] = &[
 const CREDITS_C: &[Credit] = &[
     Credit { name: "rfd", what: tr_noop!("The folder and file dialogs"), licence: "MIT", package: "rfd", package_licence: "MIT" },
     Credit { name: "serde, serde_json, toml", what: tr_noop!("Settings and theme files"), licence: "MIT or Apache-2.0", package: "serde_json", package_licence: "MIT OR Apache-2.0" },
+    Credit { name: "wasmi", what: tr_noop!("Running plugins"), licence: "MIT or Apache-2.0", package: "wasmi", package_licence: "MIT/Apache-2.0" },
 ];
 
 /// Under the list: everything else.
