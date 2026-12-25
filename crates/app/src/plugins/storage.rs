@@ -1,6 +1,7 @@
 //! A plugin's own keys and values (docs/writing-plugins.md, "How a module talks to the app"), in
-//! a JSON file of its own in the data folder, written whole at each change, as a file only the
-//! user can read (`platform::secret::write_private`, then renamed over the last). One that does
+//! a JSON file of its own in the data folder, written whole after a call that changed it (once,
+//! however many it set), as a file only the user can read (`platform::secret::write_private`,
+//! then renamed over the last). One that does
 //! not read, or is larger than `LIMIT` allows, is kept as `<id>.json.bad` and the plugin starts
 //! with none.
 
@@ -15,6 +16,8 @@ pub struct FileStorage {
     path: PathBuf,
     values: BTreeMap<String, String>,
     size: usize,
+    /// Changed since it was last written.
+    dirty: bool,
 }
 
 /// What a key and its value take in the file: each as a JSON string, with the `:` and `,`.
@@ -41,7 +44,7 @@ impl FileStorage {
             Err(_) => BTreeMap::new(),
         };
         let size = values.iter().map(|(k, v): (&String, &String)| cost(k, v)).sum();
-        Self { path, values, size }
+        Self { path, values, size, dirty: false }
     }
 }
 
@@ -64,6 +67,15 @@ impl plugin_host::Storage for FileStorage {
             None => self.values.remove(key),
         };
         self.size = self.size - old + new;
+        self.dirty = true;
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), String> {
+        if !self.dirty {
+            return Ok(());
+        }
+        self.dirty = false;
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -92,6 +104,8 @@ mod tests {
         s.set("gone", Some("x")).unwrap();
         s.set("gone", None).unwrap();
         assert!(s.set("Not A Key", Some("x")).is_err());
+        assert!(!path.exists(), "written once the call is over");
+        s.flush().unwrap();
         let s = FileStorage::open(path.clone());
         assert_eq!((s.get("session").as_deref(), s.get("gone")), (Some("abc"), None));
 
@@ -127,6 +141,7 @@ mod tests {
         let nul = "\0".repeat(1 << 20);
         s.set("a", Some(&nul)).unwrap();
         assert!(s.set("b", Some(&nul)).is_err(), "12 MiB in the file");
+        s.flush().unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() <= LIMIT as u64);
         assert_eq!(FileStorage::open(path.clone()).get("a").map(|v| v.len()), Some(1 << 20));
         #[cfg(unix)]

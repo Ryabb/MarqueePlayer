@@ -203,8 +203,8 @@ fn calls_past_a_limit_are_refused_and_the_module_goes_on() {
     assert_eq!(texts(&lines), [key, "refused", "storage: a value over 1024 KiB", "refused", key, "refused", key, "kvrefused", "kv"]);
 }
 
-/// Counts what it is asked to keep.
-struct Counted(Arc<AtomicUsize>);
+/// Counts what it is asked to keep, and how often to write it down.
+struct Counted(Arc<AtomicUsize>, Arc<AtomicUsize>);
 
 impl Storage for Counted {
     fn get(&self, _: &str) -> Option<String> {
@@ -215,16 +215,23 @@ impl Storage for Counted {
         self.0.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
+
+    fn flush(&mut self) -> Result<(), String> {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
 }
 
 #[test]
 fn the_apps_functions_spend_the_calls_fuel() {
     // Storing "k" = "v" over and over: about a hundred are kept before the call is stopped.
-    let sets = Arc::new(AtomicUsize::new(0));
+    let (sets, flushes) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let body = "(loop $l (drop (call $set (i32.const 512) (i32.const 1) (i32.const 513) (i32.const 1))) (br $l))";
-    let mut i = Instance::load(&guest(STORAGE, body, ""), Box::new(Counted(sets.clone())), |_, _| {}).unwrap();
+    let mut i = Instance::load(&guest(STORAGE, body, ""), Box::new(Counted(sets.clone(), flushes.clone())), |_, _| {}).unwrap();
+    let started = flushes.load(Ordering::Relaxed);
     assert_eq!(i.call(b"x"), Err(Fault::TooSlow));
     assert!((90..=100).contains(&sets.load(Ordering::Relaxed)), "{sets:?}");
+    assert_eq!(flushes.load(Ordering::Relaxed) - started, 1, "written down once for the call, however many it kept");
     // Asking the time over and over: 300,000 times is past the call's fuel.
     let imports = r#"(import "marquee" "now" (func $now (result i64)))"#;
     let body = "(local $i i32) (loop $l (drop (call $now)) (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 300000))))";

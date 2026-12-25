@@ -45,4 +45,9 @@ pub trait Storage: Send {
     fn get(&self, key: &str) -> Option<String>;
     /// `None` removes. An error (a key the app does not take, no room left) keeps the old value.
     fn set(&mut self, key: &str, value: Option<&str>) -> Result<(), String>;
+    /// Called after each call of the module: what `set` changed during it is written down, once,
+    /// however many values it set. An error is why it was not.
+    fn flush(&mut self) -> Result<(), String> {
+        Ok(())
+    }
 }
