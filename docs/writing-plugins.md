@@ -307,7 +307,8 @@ and the plugin is told an empty `query` when the search becomes one of those or 
 ```
 
 The `query` must be the one it was told: an answer that comes after something else is searched
-is dropped, and each new search takes the plugins' sections away until they answer it. The
+is dropped, and each new search takes the plugins' sections away until they answer it: it is
+told again even when it is the one told last (typed on, then back before typing stopped). The
 sections follow the library's results, in the order of Settings > Connections > Plugins; a
 plugin's answer replaces its last, and one with no `children` takes its section away. A press,
 Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page` `$search`.

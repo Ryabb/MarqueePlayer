@@ -20,7 +20,9 @@
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
 //!   placeholder for the one that is not there; a secret field, its text hidden;
 //! - one allowed `search`: told what is searched once typing stops, its section under the
-//!   library's results; gone for a search with operators; one not allowed it, never told;
+//!   library's results; told again when typed on and back; an answer for another query left
+//!   out; gone for a search with operators, and once turned off; one not allowed it, never
+//!   told;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -159,6 +161,12 @@ fn pictures() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
         })
         .expect("the stand-in's thread");
     (root, paths)
+}
+
+/// `query` typed in Search.
+fn search(app: &AppWindow, query: &str) {
+    app.global::<crate::Search>().set_query(query.into());
+    app.global::<Actions>().invoke_search(query.into());
 }
 
 /// The sidebar's entry for a page of bench-hello.
@@ -449,14 +457,31 @@ pub fn run() {
         check(r, "told what was searched once typing stopped, and its section shown under the library's", sections == [("bench-search".to_owned(), vec![(0, "Beyond your library".to_owned(), 0), (7, String::new(), 2)])], format!("{sections:?}"));
         check(r, "a plugin not allowed search is not told what is searched", !kept(st).contains(r#""sea":"#), String::new());
         snapshot(app, "plugins-06-search");
-        app.global::<crate::Search>().set_query("aardvark year:1990s".into());
-        app.global::<Actions>().invoke_search("aardvark year:1990s".into());
+        // Typed on, and back, before typing stopped: told again.
+        search(app, "aardvarks");
+        search(app, "aardvark");
+    });
+    step!(2000, |_st, app, r| {
+        let n = app.global::<crate::Search>().get_plugins().row_count();
+        check(r, "typed on and back before typing stopped: told again, its section back", n == 1, format!("{n} sections"));
+        search(app, "zebra crossing");
+    });
+    // It answers every search with its section for "aardvark".
+    step!(1500, |_st, app, r| {
+        let n = app.global::<crate::Search>().get_plugins().row_count();
+        check(r, "its answer for another query than the one searched: left out", n == 0, format!("{n} sections"));
+        search(app, "aardvark year:1990s");
     });
     step!(1500, |_st, app, r| {
         let n = app.global::<crate::Search>().get_plugins().row_count();
         check(r, "a search with operators: its section gone, and nothing told", n == 0, format!("{n} sections"));
-        app.global::<crate::Search>().set_query(String::new().into());
-        app.global::<Actions>().invoke_search(String::new().into());
+        search(app, "aardvark");
+    });
+    step!(2000, |_st, app, _r| app.global::<Actions>().invoke_plugin_allow("bench-search".into(), false));
+    step!(800, |_st, app, r| {
+        let n = app.global::<crate::Search>().get_plugins().row_count();
+        check(r, "turned off: its section gone", n == 0, format!("{n} sections"));
+        search(app, "");
     });
 
     // ---- updated to ask for more -------------------------------------------------------------------

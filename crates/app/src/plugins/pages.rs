@@ -129,13 +129,17 @@ pub fn toggled(st: &Rc<State>, id: &str, on: bool) {
         }
     });
     if let Some(app) = st.app.upgrade() {
-        let blocks = app.global::<Plugins>().get_blocks();
-        // Only that block: the rest of the page, and what its fields hold, stays as it is.
-        if let Some(i) = blocks.iter().position(|b| b.kind == 5 && b.id == id) {
-            blocks.set_row_data(i, PluginBlock { on, ..blocks.row_data(i).unwrap_or_default() });
-        }
+        turn_block(&app.global::<Plugins>().get_blocks(), id, on);
     }
     tell(|page| Event::Toggled { page, id: id.into(), on });
+}
+
+/// The switch `id` drawn turned: only that block, so the rest, and what fields hold, stays as
+/// it is.
+pub(super) fn turn_block(blocks: &ModelRc<PluginBlock>, id: &str, on: bool) {
+    if let Some(i) = blocks.iter().position(|b| b.kind == 5 && b.id == id) {
+        blocks.set_row_data(i, PluginBlock { on, ..blocks.row_data(i).unwrap_or_default() });
+    }
 }
 
 /// The switch `id` in a tree, turned.
@@ -156,7 +160,12 @@ pub fn pictures_came(st: &Rc<State>, plugin: &str) {
         return;
     }
     let Some(app) = st.app.upgrade() else { return };
-    for b in app.global::<Plugins>().get_blocks().iter().filter(|b| b.kind == 7) {
+    fill_pictures(plugin, &app.global::<Plugins>().get_blocks());
+}
+
+/// Each tile of `blocks` waiting for its picture given it, if it has come.
+pub(super) fn fill_pictures(plugin: &str, blocks: &ModelRc<PluginBlock>) {
+    for b in blocks.iter().filter(|b| b.kind == 7) {
         for (i, t) in b.tiles.iter().enumerate() {
             if !t.has_image
                 && let Some(image) = super::images::get(plugin, &t.url)

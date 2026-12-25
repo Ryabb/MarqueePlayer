@@ -11,17 +11,18 @@ use std::time::Duration;
 
 use plugin_api::ui::Node;
 use plugin_api::{Event, MAX_QUERY, SEARCH};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::state::State;
-use crate::{PluginSection, Search};
+use crate::{PluginBlock, PluginSection, Search};
 
 /// How long typing must have stopped for a query to be told: no request a keystroke.
 const QUIET_MS: u64 = 600;
 
 thread_local! {
-    /// What the plugins were last told, and what they will be once typing stops.
-    static TOLD: RefCell<String> = const { RefCell::new(String::new()) };
+    /// What the plugins were last told, and what they will be once typing stops. `None` since
+    /// their sections went for another query: told again, even what they were told last.
+    static TOLD: RefCell<Option<String>> = const { RefCell::new(None) };
     static NEXT: RefCell<String> = const { RefCell::new(String::new()) };
     static QUIET: slint::Timer = slint::Timer::default();
     /// Each plugin's section for the query told, in the plugins list's order.
@@ -44,11 +45,12 @@ pub fn searched(st: &Rc<State>, query: &str, operators: bool) {
         return;
     }
     SHOWN.with(|s| s.borrow_mut().clear());
+    TOLD.with(|t| t.borrow_mut().take());
     redraw(st);
     QUIET.with(|t| {
         t.start(slint::TimerMode::SingleShot, Duration::from_millis(QUIET_MS), || {
             let next = NEXT.with(|n| n.borrow().clone());
-            if TOLD.with(|t| t.replace(next.clone())) != next {
+            if TOLD.with(|t| t.replace(Some(next.clone()))).as_ref() != Some(&next) {
                 let e = Event::Searched { query: next };
                 super::workers(|w| w.send(e.clone()));
             }
@@ -58,7 +60,7 @@ pub fn searched(st: &Rc<State>, query: &str, operators: bool) {
 
 /// A plugin's `show_search`: drawn, if it answers what is searched now.
 pub fn shown(st: &Rc<State>, plugin: &str, query: String, children: Vec<Node>) {
-    if query.is_empty() || TOLD.with(|t| *t.borrow() != query) || NEXT.with(|n| *n.borrow() != query) {
+    if query.is_empty() || TOLD.with(|t| t.borrow().as_ref() != Some(&query)) || NEXT.with(|n| *n.borrow() != query) {
         return log::debug!("plugin {plugin}: show_search for a query no longer searched");
     }
     SHOWN.with(|s| {
@@ -78,11 +80,18 @@ pub fn forget(st: &Rc<State>, plugin: &str) {
     redraw(st);
 }
 
-/// Pictures of `plugin`'s came in (`images.rs`): its section shows them.
+/// Pictures of `plugin`'s came in (`images.rs`): its section's tiles that were waiting show
+/// them, and the rest stays as it is.
 pub fn pictures_came(st: &Rc<State>, plugin: &str) {
-    if SHOWN.with(|s| s.borrow().iter().any(|(p, _)| p == plugin)) {
-        redraw(st);
+    if let Some(blocks) = section(st, plugin) {
+        super::pages::fill_pictures(plugin, &blocks);
     }
+}
+
+/// What `plugin`'s section on screen draws.
+fn section(st: &Rc<State>, plugin: &str) -> Option<ModelRc<PluginBlock>> {
+    let app = st.app.upgrade()?;
+    app.global::<Search>().get_plugins().iter().find(|s| s.plugin == plugin).map(|s| s.blocks)
 }
 
 pub fn pressed(plugin: &str, id: &str) {
@@ -93,14 +102,17 @@ pub fn submitted(plugin: &str, id: &str, value: &str) {
     super::send(plugin, Event::Submitted { page: SEARCH.into(), id: id.into(), value: value.chars().take(plugin_api::ui::MAX_VALUE).collect() });
 }
 
-/// A switch in a plugin's section turned: so at once, and told.
+/// A switch in a plugin's section turned: so at once (that block only, so what its fields hold
+/// stays), and told.
 pub fn toggled(st: &Rc<State>, plugin: &str, id: &str, on: bool) {
     SHOWN.with(|s| {
         if let Some((_, tree)) = s.borrow_mut().iter_mut().find(|(p, _)| p == plugin) {
             super::pages::turn(tree, id, on);
         }
     });
-    redraw(st);
+    if let Some(blocks) = section(st, plugin) {
+        super::pages::turn_block(&blocks, id, on);
+    }
     super::send(plugin, Event::Toggled { page: SEARCH.into(), id: id.into(), on });
 }
 
