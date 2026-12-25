@@ -31,7 +31,7 @@ found, started, refused or stopped, and each line a plugin logs, all starting `p
 
 ```toml
 [plugin]
-id = "now-playing-file"      # a-z, 0-9 and -, 3 to 48; also its folder's name
+id = "now-playing-file"      # a-z, 0-9 and - (not first or last), 3 to 48; its folder's name
 name = "Now playing to a file"
 version = "1.0.0"
 api = 1                      # the plugin API it was written for
@@ -51,9 +51,9 @@ title = "Picks"
 icon = "sparkle"             # one of the app's own (below); a plain one otherwise
 ```
 
-- `network` lists host names, with a port when it is not the scheme's own. `$server` means
-  whichever music server you are signed in to. Requests go nowhere else. An IPv4 address is
-  written as four plain numbers (`192.0.2.1`); one written any other way (`3221225985`,
+- `network` lists up to 16 host names, with a port when it is not the scheme's own. `$server`
+  means whichever music server you are signed in to. Requests go nowhere else. An IPv4 address
+  is written as four plain numbers (`192.0.2.1`); one written any other way (`3221225985`,
   `0xc0.0.2.1`) is refused.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
@@ -123,13 +123,17 @@ It may import these from module `marquee`, and nothing else:
 | `storage_remove(ptr: i32, len: i32)` | Forget a key |
 
 A call past one of these limits is refused, and the log says why, within the same 120 lines a
-minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Only a
-pointer outside the module's own memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
-machine; an ordinary one uses a ten-thousandth of it. The app's functions count towards it by
-the bytes they read or write, and a `storage_set` or `storage_remove` uses a hundredth of it,
-so one call keeps at most about a hundred values. A module that takes longer, or stops with
-an error, is not called again. Its memory is capped at 64 MiB, each of its tables at 100,000
+minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Each
+call may use a fixed amount of work, about a second and a half on a fast machine; an ordinary
+one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
+or write, and a `storage_set` or `storage_remove` uses a hundredth of it, so one call keeps at
+most about a hundred values. Its memory is capped at 64 MiB, each of its tables at 100,000
 elements, and what it stores at 8 MiB in all.
+
+A module larger than 32 MiB is not loaded. A module is stopped, and not called again, when a
+call takes longer than its work allows, stops with an error (a Rust `panic!`, an
+`unreachable`) or passes the app a pointer outside its own memory, or when its reply is not
+JSON, is larger than 4 MiB or holds more than 256 actions. An empty reply is nothing to do.
 
 ## Events and actions
 
@@ -189,15 +193,25 @@ how text reads (direction overrides and isolates, zero-width spaces).
 A plugin reaches only the hosts its manifest's `network` lists and the user allowed, over
 `http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
 while they are signed out. The plugin is not given the sign-in: a request to the server carries
-only what the plugin puts in it. A request with a user name or password in its address, a
-header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
-`Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
-`Proxy-` one), a header value with a control character other than a tab, a body over 8 MiB,
-or to any other host is not sent; it is logged and answered `refused`. A redirect is followed only to the same scheme, host and port.
-The timeout is 1 to 300 seconds, 30 when left out. At most 8 requests are out at once, and up
-to 256 more wait their turn, counting the answers to refused ones not yet told; past that a
-request is refused and not answered. A request whose body would make those waiting hold more
-than 8 MiB is refused. Refusals are logged, at most 120 a minute.
+only what the plugin puts in it. A redirect is followed only to the same scheme, host and port.
+
+A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
+action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
+seconds, 30 when left out. A request is not sent, but logged and answered `refused`, when:
+
+- it goes to any other host, or its address holds a user name or password or is longer than
+  8192 characters;
+- it has more than 32 headers, a header name of anything but letters, digits and `-`, a
+  header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
+  `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
+  `Proxy-` one), or a header value with a control character other than a tab;
+- its body is over 8 MiB.
+
+At most 8 requests are out at once, and up to 256 more wait their turn, counting the answers
+to refused ones not yet told; past that a request is refused and not answered. A request whose
+body would make those waiting hold more than 8 MiB is refused. Refusals are logged, at most
+120 a minute. The `result` of `http_done` is `ok`, `refused` or `failed`; another kind would
+come only with a later plugin API.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,
