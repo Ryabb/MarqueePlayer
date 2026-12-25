@@ -5,8 +5,8 @@
 //!
 //! - the list: each plugin with what it asks for, none allowed, nothing running; Find a setting;
 //! - one allowed: settings.json keeps what it was allowed; it starts, shows its notice, keeps a
-//!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed;
-//!   told what plays, paused and resumed;
+//!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed,
+//!   Enter in its field, its switch turned; told what plays, paused and resumed;
 //! - one whose module does not load: allowed, marked as stopped with an error;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -41,8 +41,12 @@ fn module() -> Vec<u8> {
     let page = r#"{"actions": [{"type": "show_page", "page": "picks", "children": [{"kind": "section", "title": "This week", "note": "From the bench", "children": [
         {"kind": "text", "text": "Three albums for you.", "tone": "dim"}, {"id": "refresh", "kind": "button", "label": "Refresh", "primary": true},
         {"kind": "row", "title": "First Light", "line": "Aardvark Quartet", "status": "New", "buttons": [{"id": "keep:1", "label": "Keep"}, {"id": "skip:1", "label": "Skip"}]},
-        {"kind": "row", "title": "Second Wind", "line": "Not found yet", "tone": "attention", "buttons": [{"id": "keep:2", "label": "Keep"}]}]}]}]}"#.replace('\n', "");
+        {"kind": "row", "title": "Second Wind", "line": "Not found yet", "tone": "attention", "buttons": [{"id": "keep:2", "label": "Keep"}]}]},
+        {"kind": "section", "title": "Look for more", "children": [{"id": "find", "kind": "field", "label": "Artist", "placeholder": "An artist or a band"},
+        {"id": "new-only", "kind": "switch", "label": "Only new releases", "hint": "Leave out what is in your library"}]}]}]}"#.replace('\n', "");
     let pressed = format!(r#"{{"actions": [{{"type": "notify", "text": "{PRESSED}"}}]}}"#);
+    // Each in the 1024 bytes before the next.
+    assert!([&started, &page, &pressed].iter().all(|r| r.len() < 1024), "a bench plugin reply over 1024 bytes");
     let data = |s: &str| s.replace('"', "\\22");
     // The reply at `at`, of `len` bytes, when the type's first three letters are `a b c`.
     let answer = |a: u8, b: u8, c: u8, at: u32, len: usize| format!(
@@ -171,10 +175,19 @@ pub fn run() {
         let p = app.global::<Plugins>();
         let blocks: Vec<_> = p.get_blocks().iter().map(|b| (b.kind, b.text.to_string())).collect();
         check(r, "its page opened: told so, and drawn as it showed it", app.global::<Nav>().get_page() == Page::Plugin && p.get_title() == "Picks" && kept(st).contains(r#""pag":"#)
-            && blocks == [(0, "This week".into()), (1, "Three albums for you.".into()), (2, "Refresh".into()), (3, "First Light".into()), (3, "Second Wind".into())], format!("{blocks:?}"));
+            && blocks == [(0, "This week".into()), (1, "Three albums for you.".into()), (2, "Refresh".into()), (3, "First Light".into()), (3, "Second Wind".into()),
+                (0, "Look for more".into()), (4, "Artist".into()), (5, "Only new releases".into())], format!("{blocks:?}"));
         check(r, "the pill names it", st.history.borrow().current.title() == "Picks", String::new());
         snapshot(app, "plugins-02-page");
         app.global::<Nav>().set_sidebar_pinned(false);
+        app.global::<Actions>().invoke_plugin_submitted("find".into(), "Aardvark Quartet".into());
+        app.global::<Actions>().invoke_plugin_toggled("new-only".into(), true);
+    });
+    step!(600, |st, app, r| {
+        let k = kept(st);
+        check(r, "Enter in its field: told what it held", k.contains(r#"\"id\":\"find\",\"value\":\"Aardvark Quartet\""#), k.clone());
+        let on = app.global::<Plugins>().get_blocks().iter().find(|b| b.id == "new-only").is_some_and(|b| b.on);
+        check(r, "its switch turned: on at once, and told so", on && k.contains(r#"\"id\":\"new-only\",\"on\":true"#), k);
         app.global::<Actions>().invoke_plugin_pressed("skip:1".into());
     });
     step!(600, |st, app, r| {

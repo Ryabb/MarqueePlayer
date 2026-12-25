@@ -1,15 +1,16 @@
 //! A plugin's pages (docs/features/plugins.md, "Pages"): an entry in the sidebar for each page
 //! of a running plugin, after the app's own, and the page itself (Page.plugin, plugin.slint),
 //! drawn from what the plugin last showed on it. The plugin hears `page_opened` each time it is
-//! opened, and `pressed` for a button pressed on it.
+//! opened, `pressed` for a button pressed on it, `submitted` for Enter in a field, and `toggled`
+//! for a switch turned.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use plugin_api::Event;
-use plugin_api::ui::{Body, Node};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use plugin_api::ui::{Body, MAX_VALUE, Node};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::nav::Route;
 use crate::state::State;
@@ -101,10 +102,50 @@ pub fn shown(st: &Rc<State>, plugin: &str, page: String, children: Vec<Node>) {
     SHOWN.with(|s| s.borrow_mut().insert(key, children));
 }
 
+/// Sent to the plugin of the page on screen, with that page's ID.
+fn tell(event: impl FnOnce(String) -> Event) {
+    if let Some((plugin, page)) = OPEN.with(|o| o.borrow().clone()) {
+        super::send(&plugin, event(page));
+    }
+}
+
 /// A button of the page on screen was pressed.
 pub fn pressed(id: &str) {
-    if let Some((plugin, page)) = OPEN.with(|o| o.borrow().clone()) {
-        super::send(&plugin, Event::Pressed { page, id: id.into() });
+    tell(|page| Event::Pressed { page, id: id.into() });
+}
+
+/// Enter in a field of the page on screen.
+pub fn submitted(id: &str, value: &str) {
+    tell(|page| Event::Submitted { page, id: id.into(), value: value.chars().take(MAX_VALUE).collect() });
+}
+
+/// A switch of the page on screen was turned. It shows so at once, and again when the page is
+/// opened, until the plugin shows the page again.
+pub fn toggled(st: &Rc<State>, id: &str, on: bool) {
+    let Some(key) = OPEN.with(|o| o.borrow().clone()) else { return };
+    SHOWN.with(|s| {
+        if let Some(tree) = s.borrow_mut().get_mut(&key) {
+            turn(tree, id, on);
+        }
+    });
+    if let Some(app) = st.app.upgrade() {
+        let blocks = app.global::<Plugins>().get_blocks();
+        // Only that block: the rest of the page, and what its fields hold, stays as it is.
+        if let Some(i) = blocks.iter().position(|b| b.kind == 5 && b.id == id) {
+            blocks.set_row_data(i, PluginBlock { on, ..blocks.row_data(i).unwrap_or_default() });
+        }
+    }
+    tell(|page| Event::Toggled { page, id: id.into(), on });
+}
+
+/// The switch `id` in a tree, turned.
+fn turn(nodes: &mut [Node], id: &str, on: bool) {
+    for n in nodes {
+        match &mut n.body {
+            Body::Switch { on: o, .. } if n.id.as_deref() == Some(id) => *o = on,
+            Body::Section { children, .. } => turn(children, id, on),
+            _ => {}
+        }
     }
 }
 
@@ -137,6 +178,11 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
                 let buttons: Vec<PluginButton> = buttons.iter().map(|x| PluginButton { id: x.id.as_str().into(), label: x.label.as_str().into() }).collect();
                 out.push(PluginBlock { kind: 3, text: title.into(), note: line.into(), tone: *tone as i32, status: status.into(), buttons: ModelRc::new(VecModel::from(buttons)), joined, ..b });
             }
+            Body::Field { label, value, placeholder } => out.push(PluginBlock { kind: 4, text: label.into(), note: placeholder.into(), value: value.into(), ..b }),
+            Body::Switch { label, hint, on } => {
+                let joined = out.last().is_some_and(|l| l.kind == 5 && l.depth == depth);
+                out.push(PluginBlock { kind: 5, text: label.into(), note: hint.into(), on: *on, joined, ..b });
+            }
         }
     }
 }
@@ -144,7 +190,6 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
 #[cfg(test)]
 mod tests {
     use plugin_api::ui::Tone;
-    use slint::Model;
 
     use super::*;
 
@@ -176,5 +221,26 @@ mod tests {
         flatten(&tree, 0, &mut out);
         assert_eq!(out.iter().map(|b| b.joined).collect::<Vec<_>>(), [false, true, false, false]);
         assert_eq!((out[0].status.as_str(), out[0].buttons.row_data(0).map(|b| b.id)), ("New", Some("ok:1".into())));
+    }
+
+    #[test]
+    fn a_field_brings_its_value_and_switches_stand_together() {
+        let mut tree: Vec<Node> = serde_json::from_str(r#"[
+            {"id": "find", "kind": "field", "label": "Look for", "value": "Aardvark", "placeholder": "An artist"},
+            {"kind": "section", "title": "S", "children": [
+                {"id": "a", "kind": "switch", "label": "A", "hint": "h", "on": true},
+                {"id": "b", "kind": "switch", "label": "B"}
+            ]}
+        ]"#).unwrap();
+        let mut out = Vec::new();
+        flatten(&tree, 0, &mut out);
+        assert_eq!((out[0].kind, out[0].text.as_str(), out[0].note.as_str(), out[0].value.as_str()), (4, "Look for", "An artist", "Aardvark"));
+        let switches: Vec<_> = out[2..].iter().map(|b| (b.kind, b.id.as_str(), b.note.as_str(), b.on, b.joined)).collect();
+        assert_eq!(switches, [(5, "a", "h", true, false), (5, "b", "", false, true)]);
+        // Turned on the page: kept, for when it is drawn again.
+        turn(&mut tree, "b", true);
+        let mut again = Vec::new();
+        flatten(&tree, 0, &mut again);
+        assert!(again[3].on && again[2].on);
     }
 }

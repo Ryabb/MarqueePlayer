@@ -263,7 +263,8 @@ export struct PluginButton {
 // A line of a plugin's page (plugins/pages.rs): the plugin's tree, flattened.
 export struct PluginBlock {
     // 0 a section's heading (`text`, `note`), 1 text, 2 a button, 3 a row of a list (its title
-    // in `text`, its line in `note`, in `tone`).
+    // in `text`, its line in `note`, in `tone`), 4 a field (its label in `text`, its placeholder
+    // in `note`), 5 a switch (its label in `text`, its hint in `note`).
     kind: int,
     // How many sections it is inside.
     depth: int,
@@ -277,8 +278,12 @@ export struct PluginBlock {
     // A row's status pill, and its buttons.
     status: string,
     buttons: [PluginButton],
-    // A row right after another, as one list: no gap, a line between.
+    // A row right after another, as one list: no gap, a line between (a switch after a switch
+    // too).
     joined: bool,
+    // A field's text, and whether a switch is on.
+    value: string,
+    on: bool,
 }
 
 // Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).

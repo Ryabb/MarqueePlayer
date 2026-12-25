@@ -1381,6 +1381,9 @@ export global Actions {
     // A plugin page's sidebar entry (its id), and a button pressed on the page shown.
     callback plugin-page-open(string);
     callback plugin-pressed(string /* node id */);
+    // Enter in a field of the page shown, with what it holds; a switch of it turned.
+    callback plugin-submitted(string /* node id */, string /* value */);
+    callback plugin-toggled(string /* node id */, bool /* on */);
     callback plugins-open-folder();
     callback toggle-prevent-clipping();
     callback toggle-close-action();

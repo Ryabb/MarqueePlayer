@@ -17,17 +17,26 @@ pub use message::{Action, Event, HttpMethod, HttpRequest, HttpResult, Reply, Ser
 /// The API this app speaks. A manifest's `api` above it needs a newer app.
 pub const API: u32 = 1;
 
-/// A plugin's text as the app shows it: trimmed, no control characters nor [`unseen`] ones, at
-/// most `limit` characters.
+/// A plugin's text as the app shows it: without [`unseen`] characters, each run of control
+/// characters and spaces one space (so words do not run together), trimmed, at most `limit`
+/// characters.
 pub fn label(s: &str, limit: usize) -> String {
-    s.trim().chars().filter(|&c| !c.is_control() && !unseen(c)).take(limit).collect()
+    let mut out = String::new();
+    for c in s.chars().filter(|&c| !unseen(c)) {
+        let space = c.is_control() || c.is_whitespace();
+        if !(space && (out.is_empty() || out.ends_with(' '))) {
+            out.push(if space { ' ' } else { c });
+        }
+    }
+    out.chars().take(limit).collect::<String>().trim_end().to_string()
 }
 
 /// Format characters that are not seen but change how the text around them reads: the
 /// direction marks, embeddings, overrides and isolates, zero-width spaces and the byte order
-/// mark. The joiners (U+200C, U+200D) stay, as emoji and several scripts need them.
-fn unseen(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}')
+/// mark; and the fillers drawn as nothing (Hangul's, the combining grapheme joiner). The
+/// joiners (U+200C, U+200D) stay, as emoji and several scripts need them.
+pub(crate) fn unseen(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}')
 }
 
 /// A plugin's own name for a timer, a request or a node: 1 to 64 of `a-z 0-9 - _ . :`. Only
@@ -42,9 +51,13 @@ mod tests {
 
     #[test]
     fn labels_lose_control_characters_and_stop_at_the_limit() {
-        assert_eq!(label("  Now\u{7}\nplaying  ", 80), "Nowplaying");
+        assert_eq!(label("  Now\u{7}\nplaying  ", 80), "Now playing");
+        assert_eq!(label("Line one\n\nLine\u{2028}two", 80), "Line one Line two");
         assert_eq!(label("ééé", 2), "éé");
+        assert_eq!(label("ab cd", 3), "ab");
         assert_eq!(label("\u{202e}gpj.exe\u{2066}\u{200b}x\u{feff}", 80), "gpj.exex");
+        assert_eq!(label("\u{200b} Name", 80), "Name");
+        assert_eq!(label("\u{200b} \u{3164}", 80), "", "nothing but what is not seen");
         assert_eq!(label("👩\u{200d}💻", 80), "👩\u{200d}💻");
     }
 

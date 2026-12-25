@@ -120,6 +120,8 @@ app. A plugin with no timer set uses no time at all until it is sent something.
 | `paused`, `resumed` | Only with `listening` |
 | `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
 | `pressed` | A button on one of its pages was pressed: the `page` and the button's `id` |
+| `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 1000 characters) |
+| `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `http_done` | A request it made was answered (`ok`, with status, headers and body), `refused` or `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `stopping` | Last, before the app quits or the plugin is turned off |
 
@@ -172,6 +174,14 @@ the plugin shows something, the page says there is nothing to show yet.
 | `text` | A paragraph; `tone` is `plain`, `dim` or `attention` |
 | `button` | A `label`, `primary` for the page's main one; it needs an `id`, which `pressed` reports |
 | `row` | A line of a list: a `title`, a quieter `line` under it (in a `tone`), a `status` pill, and up to 4 `buttons` (`id`, `label`) at its right. Rows one after another stand together |
+| `field` | A one-line text box: a `label` over it, a `placeholder` while it is empty, and its `value`; it needs an `id`, which `submitted` reports with what it holds when Enter is pressed |
+| `switch` | A setting's row: a `label`, a quieter `hint` under it and a switch, `on` or not; it needs an `id`, which `toggled` reports. Switches one after another stand together, as in Settings |
+
+A field shows its `value` each time the page is drawn: when the plugin shows the page again,
+or it is opened again, what was typed gives way to it, so a plugin that wants to keep what was
+typed shows it back as the `value`. A switch turns as soon as it is clicked, and stays so
+until the plugin shows the page again.
 
 A page of more than 2000 nodes, nested more than 8 deep, with a node of a kind the app does not
-know, or with an ID that is not plain is not shown, and the page keeps what it showed.
+know, with an ID that is not plain, or with a button, field or switch without one is not
+shown, and the page keeps what it showed.
