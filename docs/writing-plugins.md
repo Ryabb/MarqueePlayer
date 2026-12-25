@@ -80,8 +80,8 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   line of its `.pub` file) that every update must be signed with; see [Updates](#updates).
 - A manifest larger than 64 KiB, an `api` newer than the app speaks, or an ID, entry or host
   that is not plain is refused, and the reason is given. Keys the app does not know are
-  listed in the log and otherwise left alone, so a plugin written for a later version still
-  loads where it can.
+  listed in the log (the first 20) and otherwise left alone, so a plugin written for a later
+  version still loads where it can.
 
 ## Writing it in Rust
 

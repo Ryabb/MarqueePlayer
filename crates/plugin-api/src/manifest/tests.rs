@@ -117,6 +117,9 @@ fn hosts_the_user_types_are_asked_for_with_the_field_s_label() {
 fn unknown_keys_are_listed_not_refused() {
     let m = Manifest::parse("colour = 1\n[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1\nhomepage = \"x\"\n[permissions]\nfiles = true").unwrap();
     assert_eq!(m.unknown, ["colour", "permissions.files", "plugin.homepage"]);
+    let many: String = (0..30).map(|i| format!("\"k{i}\u{202e}{}\" = 1\n", "x".repeat(100))).collect();
+    let m = Manifest::parse(&format!("{many}[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 1")).unwrap();
+    assert_eq!((m.unknown.len(), m.unknown[0].chars().count(), m.unknown.last().unwrap().as_str()), (21, 64, "and 10 more"));
 }
 
 #[test]

@@ -190,6 +190,9 @@ const KNOWN: &[(&str, &[&str])] = &[
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
 
+/// The most keys [`Manifest::unknown`] names.
+const MAX_UNKNOWN: usize = 20;
+
 fn unknown_keys(table: &toml::Table) -> Vec<String> {
     let mut out = BTreeSet::new();
     for (key, value) in table {
@@ -204,7 +207,13 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     for page in table.get("pages").and_then(|p| p.as_array()).into_iter().flatten() {
         out.extend(page.as_table().into_iter().flat_map(|t| t.keys()).filter(|k| !PAGE_KEYS.contains(&k.as_str())).map(|k| format!("pages.{k}")));
     }
-    out.into_iter().collect()
+    // Each as it may be shown (a key may be any string), and a few at most: they go in the log.
+    let n = out.len();
+    let mut shown: Vec<String> = out.into_iter().take(MAX_UNKNOWN).map(|k| crate::label(&k, 64)).collect();
+    if n > MAX_UNKNOWN {
+        shown.push(format!("and {} more", n - MAX_UNKNOWN));
+    }
+    shown
 }
 
 fn valid_id(id: &str) -> bool {
