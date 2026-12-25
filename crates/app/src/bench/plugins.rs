@@ -11,7 +11,8 @@
 //!   paused and resumed;
 //! - one whose module does not load: allowed, marked as stopped with an error;
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
-//!   the albums it left out in the page's own; turned off, the page as the app arranges it;
+//!   the albums it left out in the page's own; turned off, the page as the app arranges it,
+//!   and an answer that comes after it was turned off left out;
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
 //!   placeholder for the one that is not there; a secret field, its text hidden;
@@ -310,9 +311,11 @@ pub fn run() {
     // An artist with two albums or more: the plugin puts the second in a section of its own
     // and names an album that is not theirs.
     let own: Rc<RefCell<Vec<i64>>> = Rc::default();
-    let o = own.clone();
+    let artist: Rc<RefCell<String>> = Rc::default();
+    let (o, n) = (own.clone(), artist.clone());
     step!(500, move |st, app, r| {
         let name = library::query::album_artists(&st.db).unwrap_or_default().into_iter().find(|g| g.albums >= 2).map(|g| g.name).unwrap_or_default();
+        *n.borrow_mut() = name.clone();
         let artist = library::query::find_artist(&st.db, &name).ok().flatten();
         let (albums, _) = library::query::artist_albums(&st.db, artist.as_ref().map_or(-1, |a| a.id)).unwrap_or_default();
         *o.borrow_mut() = albums.iter().map(|a| a.id).collect();
@@ -338,9 +341,20 @@ pub fn run() {
         snapshot(app, "plugins-04-artist");
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), false);
     });
+    let o = own.clone();
     step!(800, move |_st, app, r| {
         let got = sections(app);
-        check(r, "turned off: the page as the app arranges it", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
+        check(r, "turned off: the page as the app arranges it", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *o.borrow()), format!("{got:?}"));
+        app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
+    });
+    // Turned off as soon as the page opens: its answer, which comes after, is left out.
+    step!(800, move |st, app, _r| {
+        views::open_artist(st, &artist.borrow());
+        app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), false);
+    });
+    step!(1000, move |_st, app, r| {
+        let got = sections(app);
+        check(r, "turned off before it answered: its answer left out", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
     });
 
     // ---- a page of tiles -------------------------------------------------------------------

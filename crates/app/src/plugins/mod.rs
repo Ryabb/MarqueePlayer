@@ -72,6 +72,10 @@ struct Entry {
     found: catalog::Found,
     worker: Option<Worker>,
     problem: Option<Problem>,
+    /// Its worker's run (`start`), 0 while none runs. What a worker hands over is carried out
+    /// only while its run is this one: a plugin turned off is not heard from again, even when
+    /// its worker answers before it has stopped.
+    run: u64,
 }
 
 thread_local! {
@@ -80,6 +84,8 @@ thread_local! {
     static SERVER: RefCell<Option<ServerInfo>> = const { RefCell::new(None) };
     /// Whether the plugins were last told the player is playing.
     static PLAYING: Cell<bool> = const { Cell::new(false) };
+    /// The last run started, of any plugin.
+    static RUNS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// At start: the plugins folder read, and the plugins the user allowed started.
@@ -89,7 +95,7 @@ pub fn install(st: &Rc<State>) {
         log::warn!("plugins: {folder} left out: {why}");
     }
     SERVER.with(|s| *s.borrow_mut() = current_server());
-    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None }).collect();
+    let mut entries: Vec<Entry> = found.into_iter().map(|found| Entry { found, worker: None, problem: None, run: 0 }).collect();
     for e in &mut entries {
         let m = &e.found.manifest;
         if !m.unknown.is_empty() {
@@ -148,7 +154,11 @@ fn start(st: &Rc<State>, e: &mut Entry) {
     let id = m.id.clone();
     let pages = m.pages.iter().map(|p| p.id.clone()).collect();
     let setup = Setup { id: id.clone(), wasm, storage, granted: m.permissions.clone(), net: Arc::new(net::HttpNet), pages };
-    match Worker::start(setup, move |o| output(&id, o)) {
+    let run = RUNS.with(|r| {
+        r.set(r.get() + 1);
+        r.get()
+    });
+    match Worker::start(setup, move |o| output(&id, run, o)) {
         Ok(w) => {
             log::info!("plugin {} {} started", m.id, m.version);
             if let Some(server) = SERVER.with(|s| s.borrow().clone()) {
@@ -156,6 +166,7 @@ fn start(st: &Rc<State>, e: &mut Entry) {
             }
             w.send(language());
             e.worker = Some(w);
+            e.run = run;
             e.problem = None;
         }
         Err(err) => {
@@ -178,6 +189,7 @@ pub fn allow(st: &Rc<State>, id: &str, on: bool) {
         } else {
             st.settings.borrow_mut().plugins.remove(id);
             e.problem = None;
+            e.run = 0;
             // Off the UI thread: a call under way may take up to its fuel to end.
             if let Some(w) = e.worker.take() {
                 let _ = std::thread::Builder::new().name("mp-plugin-stop".into()).spawn(move || drop(w));
@@ -316,12 +328,21 @@ pub fn playing(now: bool) {
     }
 }
 
-/// What a plugin's worker hands over, on its thread.
-fn output(id: &str, o: Output) {
+/// Whether `run` is the plugin `id`'s, and it is running.
+fn current(id: &str, run: u64) -> bool {
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.run == run && e.worker.is_some()))
+}
+
+/// What the worker of `id`'s `run` hands over, on its thread; on the UI thread, left out unless
+/// that run is still the plugin's (`current`).
+fn output(id: &str, run: u64, o: Output) {
     match o {
         Output::Actions(actions) => {
             let id = id.to_string();
             state::post(move |st| {
+                if !current(&id, run) {
+                    return log::debug!("plugin {id}: what it did after it was stopped is left out");
+                }
                 for a in actions {
                     match a {
                         Action::Notify { text } => crate::views::flash(st, &text),
@@ -339,6 +360,9 @@ fn output(id: &str, o: Output) {
             log::warn!("plugin {id} {fault}");
             let id = id.to_string();
             state::post(move |st| {
+                if !current(&id, run) {
+                    return;
+                }
                 PLUGINS.with(|p| {
                     if let Some(e) = p.borrow_mut().iter_mut().find(|e| e.found.manifest.id == id) {
                         e.problem = Some(Problem::Failed);
