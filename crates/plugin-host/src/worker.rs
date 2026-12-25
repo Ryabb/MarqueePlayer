@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,7 @@ pub struct Setup {
 
 pub struct Worker {
     tx: Sender<Msg>,
+    stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -78,8 +80,18 @@ impl Worker {
     pub fn start(setup: Setup, out: impl Fn(Output) + Send + Sync + 'static) -> std::io::Result<Worker> {
         let (tx, rx) = crossbeam_channel::unbounded();
         let (out, own): (Out, _) = (Arc::new(out), tx.clone());
-        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out))?;
-        Ok(Worker { tx, thread: Some(thread) })
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out, &stopped))?;
+        Ok(Worker { tx, stop, thread: Some(thread) })
+    }
+
+    /// Tells the worker to stop without waiting for it: what is still queued is left, the module
+    /// is sent `stopping` (after the event under way, which ends within its fuel), and the app
+    /// hears [`Output::Stopped`]. Dropping the worker then waits for that.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.tx.send(Msg::Stop);
     }
 
     pub fn send(&self, event: Event) {
@@ -94,17 +106,16 @@ impl Worker {
 }
 
 impl Drop for Worker {
-    /// Sends `stopping` and waits for the worker (an event under way ends within its fuel).
+    /// [`Worker::stop`], and waits for the worker.
     fn drop(&mut self) {
-        let _ = self.tx.send(Msg::Event(Event::Stopping));
-        let _ = self.tx.send(Msg::Stop);
+        self.stop();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
     }
 }
 
-fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
+fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &AtomicBool) {
     let log = out.clone();
     let instance = match Instance::load(&setup.wasm, setup.storage, move |level, text| log(Output::Log { level, text })) {
         Ok(i) => i,
@@ -117,6 +128,9 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             Some(at) => rx.recv_deadline(at),
         };
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
         ok = match msg {
             Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
             Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
@@ -135,6 +149,9 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => run.fire_timers(),
         };
+    }
+    if ok {
+        run.event(&Event::Stopping);
     }
     (run.out)(Output::Stopped);
 }

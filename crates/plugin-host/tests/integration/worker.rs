@@ -68,6 +68,26 @@ fn a_module_is_told_it_started_each_event_and_that_it_is_stopping() {
 }
 
 #[test]
+fn stopping_leaves_what_is_queued() {
+    // Each event takes a while: a loop of a million.
+    let body = r#"(local $i i32) (call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 1000000))))"#;
+    let (w, rx) = start(guest(LOG, body, ""));
+    until(&rx, logged("started"));
+    for _ in 0..1000 {
+        w.send(Event::Timer { id: "x".into() });
+    }
+    let t = Instant::now();
+    w.stop();
+    let rest = until(&rx, |o| matches!(o, Output::Stopped));
+    let timers = logs(&rest).iter().filter(|l| l.contains("timer")).count();
+    assert!(timers < 10, "{timers} of the 1000 queued were sent");
+    assert_eq!(logs(&rest).last(), Some(&r#"{"type":"stopping"}"#));
+    drop(w);
+    assert!(t.elapsed() < Duration::from_secs(5), "stopped in {:?}", t.elapsed());
+}
+
+#[test]
 fn checked_actions_go_to_the_app_and_the_rest_are_refused() {
     let (_w, rx) = start(echo(r#"{"actions": [{"type": "fly"}, {"type": "notify", "text": " "}, {"type": "notify", "text": "Done"}]}"#));
     let seen = until(&rx, |o| matches!(o, Output::Actions(_)));

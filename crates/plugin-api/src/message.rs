@@ -14,7 +14,8 @@ use serde_json::Value;
 pub enum Event {
     /// The first event, once the module is loaded.
     Started { api: u32 },
-    /// The last, before the app quits or the plugin is turned off.
+    /// The last, before the app quits or the plugin is turned off; events still waiting are not
+    /// sent.
     Stopping,
     /// The language the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), for a plugin to write
     /// its own text in: after `started`, and whenever it is changed.
