@@ -140,7 +140,8 @@ fn start(st: &Rc<State>, e: &mut Entry) {
     }
     let storage = Box::new(storage::FileStorage::open(st.paths.plugin_data().join(format!("{}.json", m.id))));
     let id = m.id.clone();
-    let setup = Setup { id: id.clone(), wasm, storage, granted: m.permissions.clone(), net: Arc::new(net::HttpNet) };
+    let pages = m.pages.iter().map(|p| p.id.clone()).collect();
+    let setup = Setup { id: id.clone(), wasm, storage, granted: m.permissions.clone(), net: Arc::new(net::HttpNet), pages };
     match Worker::start(setup, move |o| output(&id, o)) {
         Ok(w) => {
             log::info!("plugin {} {} started", m.id, m.version);

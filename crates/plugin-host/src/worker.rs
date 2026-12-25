@@ -24,6 +24,8 @@ pub const MAX_TIMERS: usize = 32;
 pub const MAX_IN_FLIGHT: usize = 8;
 /// Requests waiting their turn, at most; more are refused.
 pub const MAX_QUEUED: usize = 256;
+/// The `refused` events sent for one reply, at most: each is a call of its own.
+pub const MAX_TOLD: usize = 8;
 
 enum Msg {
     Event(Event),
@@ -40,6 +42,8 @@ pub struct Setup {
     /// What the user allowed, which may be less than the manifest asks.
     pub granted: Permissions,
     pub net: Arc<dyn Net>,
+    /// The IDs of its manifest's pages, the only ones `show_page` may name.
+    pub pages: Vec<String>,
 }
 
 pub struct Worker {
@@ -64,6 +68,9 @@ struct Run {
     queued: VecDeque<HttpRequest>,
     tx: Sender<Msg>,
     out: Out,
+    pages: Vec<String>,
+    /// What the reply being carried out had refused, to tell the plugin.
+    refusals: Vec<(String, String)>,
 }
 
 impl Worker {
@@ -106,7 +113,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out) {
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), tx, out };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), tx, out, pages: setup.pages, refusals: Vec::new() };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let msg = match run.timers.values().map(|t| t.next).min() {
@@ -143,16 +150,32 @@ impl Run {
         match reply {
             Ok(reply) => {
                 for (action, why) in reply.refused {
-                    (self.out)(Output::Refused { action, why });
+                    self.refuse(&action, why);
                 }
                 self.act(reply.actions);
-                true
+                // Told, but not of what its answer to being told had refused: that could go on.
+                let refusals = std::mem::take(&mut self.refusals);
+                if matches!(event, Event::Refused { .. }) {
+                    return true;
+                }
+                refusals.into_iter().take(MAX_TOLD).all(|(action, why)| self.event(&Event::Refused { action, why }))
             }
             Err(failed) => {
                 (self.out)(failed);
                 false
             }
         }
+    }
+
+    /// Logged, and kept to tell the plugin once its reply is carried out.
+    fn refuse(&mut self, action: &str, why: String) {
+        self.note(action, &why);
+        self.refusals.push((action.into(), why));
+    }
+
+    /// Logged only: a request, which `http_done` answers.
+    fn note(&mut self, action: &str, why: &str) {
+        (self.out)(Output::Refused { action: action.into(), why: why.into() });
     }
 
     fn act(&mut self, actions: Vec<Action>) {
@@ -164,16 +187,17 @@ impl Run {
                 Action::CancelTimer { id } => {
                     self.timers.remove(&id);
                 }
-                Action::Notify { text } if text.trim().is_empty() => (self.out)(Output::Refused { action: "notify".into(), why: "an empty message".into() }),
+                Action::Notify { text } if text.trim().is_empty() => self.refuse("notify", "an empty message".into()),
                 Action::Notify { text } => for_app.push(Action::Notify { text: label(&text, 200) }),
+                Action::ShowPage { page, .. } if !self.pages.contains(&page) => self.refuse("show_page", format!("its manifest has no page {:?}", label(&page, 64))),
                 Action::ShowPage { page, mut children } => match plugin_api::ui::prepare(&mut children) {
                     Ok(()) => for_app.push(Action::ShowPage { page, children }),
-                    Err(why) => (self.out)(Output::Refused { action: "show_page".into(), why }),
+                    Err(why) => self.refuse("show_page", why),
                 },
-                Action::ArrangeArtist { .. } if !self.granted.library => (self.out)(Output::Refused { action: "arrange_artist".into(), why: "not allowed the library".into() }),
+                Action::ArrangeArtist { .. } if !self.granted.library => self.refuse("arrange_artist", "not allowed the library".into()),
                 Action::ArrangeArtist { artist, mut sections } => match plugin_api::message::prepare_groups(&mut sections) {
                     Ok(()) => for_app.push(Action::ArrangeArtist { artist, sections }),
-                    Err(why) => (self.out)(Output::Refused { action: "arrange_artist".into(), why }),
+                    Err(why) => self.refuse("arrange_artist", why),
                 },
             }
         }
@@ -190,7 +214,7 @@ impl Run {
             Ok(_) => format!("more than {MAX_QUEUED} requests waiting"),
             Err(why) => why,
         };
-        (self.out)(Output::Refused { action: "http".into(), why: refused.clone() });
+        self.note("http", &refused);
         // Answered too, so the plugin is not left waiting.
         self.in_flight += 1;
         let _ = self.tx.send(Msg::HttpDone(id, HttpResult::Refused { why: refused }));
@@ -213,12 +237,11 @@ impl Run {
     }
 
     fn set_timer(&mut self, id: String, after: u64, every: Option<u64>) {
-        let refuse = |why: String| Output::Refused { action: "set_timer".into(), why };
         if !valid_key(&id) {
-            return (self.out)(refuse("a timer ID that is not a key".into()));
+            return self.refuse("set_timer", "a timer ID that is not a key".into());
         }
         if !self.timers.contains_key(&id) && self.timers.len() >= MAX_TIMERS {
-            return (self.out)(refuse(format!("more than {MAX_TIMERS} timers")));
+            return self.refuse("set_timer", format!("more than {MAX_TIMERS} timers"));
         }
         let ms = |v: u64| Duration::from_millis(v.max(MIN_TIMER_MS));
         self.timers.insert(id, Timer { next: Instant::now() + ms(after), every: every.map(ms) });
