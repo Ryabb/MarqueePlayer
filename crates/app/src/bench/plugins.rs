@@ -20,6 +20,7 @@
 //! - one allowed `search`: told what is searched once typing stops, its section under the
 //!   library's results; gone for a search with operators; one not allowed it, never told;
 //! - one updated to ask for more: not started, marked, until allowed again;
+//! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
 
 use std::cell::{Cell, RefCell};
@@ -357,8 +358,10 @@ pub fn run() {
         let more = row(app, "bench-arranger").map(|r| r.2).unwrap_or_default();
         check(r, "what it asks for is shown: the library", more.contains("Reads your library"), more);
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
-        views::open_artist(st, &name);
     });
+    // Once it has started (its module is read off the UI thread).
+    let n = artist.clone();
+    step!(500, move |st, _app, _r| views::open_artist(st, &n.borrow()));
     let o = own.clone();
     step!(1500, move |st, app, r| {
         let own = o.borrow().clone();
@@ -402,8 +405,8 @@ pub fn run() {
         install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-tiles".into(), true);
-        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-tiles/discover".into());
     });
+    step!(500, |_st, app, _r| app.global::<Actions>().invoke_plugin_page_open("plugin:bench-tiles/discover".into()));
     step!(2000, move |_st, app, r| {
         let blocks = app.global::<Plugins>().get_blocks();
         let tiles: Vec<_> = blocks.row_data(1).map(|b| b.tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.round, t.has_image)).collect()).unwrap_or_default();
@@ -459,6 +462,14 @@ pub fn run() {
         let grant = st.settings.borrow().plugins.get("bench-hello").cloned();
         check(r, "allowed again, with the server too", grant.as_ref().is_some_and(|g| g.network.iter().any(|n| n == "$server")), format!("{grant:?}"));
         check(r, "started again", app.global::<Nav>().get_flash() == NOTICE, String::new());
+        // Off and on again at once: the new worker starts once the last has stopped.
+        app.global::<Nav>().set_flash("".into());
+        app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);
+        app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), true);
+    });
+    step!(1500, |st, app, r| {
+        let k = kept(st);
+        check(r, "turned off and on at once: started again, with what it kept", app.global::<Nav>().get_flash() == NOTICE && row(app, "bench-hello").is_some_and(|h| h.0) && k.contains(r#""pag":"#) && k.contains(r#""sto":"#), k);
         // Turned off with its page on screen: Home in its place.
         app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
         app.global::<Actions>().invoke_plugin_allow("bench-hello".into(), false);
