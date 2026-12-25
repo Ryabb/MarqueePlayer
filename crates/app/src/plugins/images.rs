@@ -1,16 +1,19 @@
 //! The pictures of a plugin's tiles (pages.rs): each fetched from where the tile says, only
 //! from a host the plugin may reach (its `network`, as its own requests; a redirect is followed
 //! only to the same host), on a few threads of their own (`mp-plugin-images`, `WORKERS`).
-//! What comes is decoded as a station logo is (`radio::logos`: at most its `MAX_BYTES`, with
-//! limits), scaled to `KEEP_PX` at most, and kept for the session, in memory only, the last
-//! `MAX_KEPT` of them. One that cannot be had is not asked for again this session: its tile
-//! keeps its placeholder. A plugin turned off is forgotten.
+//! What comes is decoded as a station logo is (`radio::logos`: at most its `MAX_BYTES`), with
+//! a tile's limits (`MAX_SIDE`, `MAX_ALLOC`), scaled to `KEEP_PX` at most, and kept for the
+//! session, in memory only, the last `MAX_KEPT` of them. One that cannot be had is not asked
+//! for again this session: its tile keeps its placeholder. A plugin's pictures wait their turn
+//! (`MAX_ASKED` of its own at a time, `QUEUE` of all plugins'): one not asked for yet is asked
+//! for when another of its plugin's comes in. A plugin turned off is forgotten, and what comes
+//! for it after is let go.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use crossbeam_channel::{Sender, unbounded};
+use crossbeam_channel::{Sender, bounded};
 
 use crate::state::State;
 
@@ -19,6 +22,14 @@ const KEEP_PX: u32 = 400;
 /// Pictures kept, of all plugins together: the oldest go first.
 const MAX_KEPT: usize = 300;
 const WORKERS: usize = 4;
+/// Pictures waiting for a worker, of all plugins together.
+const QUEUE: usize = 64;
+/// One plugin's pictures asked for and not settled, at most.
+const MAX_ASKED: usize = 16;
+/// The largest picture decoded, in pixels a side, and the most decoding it may take: a tile's,
+/// not a poster's.
+const MAX_SIDE: u32 = 2048;
+const MAX_ALLOC: u64 = 32 << 20;
 
 /// A plugin's picture, by plugin ID and address.
 type Key = (String, String);
@@ -45,9 +56,18 @@ pub fn get(plugin: &str, url: &str) -> Option<slint::Image> {
     if let Some(found) = LOADED.with(|l| l.borrow().get(&key).cloned()) {
         return found;
     }
-    if super::may_reach(plugin, url) && ASKED.with(|a| a.borrow_mut().insert(key.clone())) {
+    if !super::may_reach(plugin, url) {
+        return None;
+    }
+    let ask = ASKED.with(|a| {
+        let mut a = a.borrow_mut();
+        !a.contains(&key) && a.iter().filter(|(p, _)| p == plugin).count() < MAX_ASKED && a.insert(key.clone())
+    });
+    if ask {
         let tx = WORKER.with(|w| w.borrow_mut().get_or_insert_with(spawn_workers).clone());
-        let _ = tx.send(key);
+        if tx.try_send(key.clone()).is_err() {
+            ASKED.with(|a| a.borrow_mut().remove(&key));
+        }
     }
     None
 }
@@ -56,10 +76,11 @@ pub fn get(plugin: &str, url: &str) -> Option<slint::Image> {
 pub fn forget(plugin: &str) {
     LOADED.with(|l| l.borrow_mut().retain(|(p, _), _| p != plugin));
     ORDER.with(|o| o.borrow_mut().retain(|(p, _)| p != plugin));
+    ASKED.with(|a| a.borrow_mut().retain(|(p, _)| p != plugin));
 }
 
 fn spawn_workers() -> Sender<Key> {
-    let (tx, rx) = unbounded::<Key>();
+    let (tx, rx) = bounded::<Key>(QUEUE);
     for _ in 0..WORKERS {
         let rx = rx.clone();
         let _ = std::thread::Builder::new().name("mp-plugin-images".into()).spawn(move || {
@@ -75,14 +96,18 @@ fn spawn_workers() -> Sender<Key> {
 
 /// Decoded, and scaled to `KEEP_PX` at most. Blocking: a worker's.
 fn picture(bytes: &[u8]) -> Option<Pixels> {
-    let img = crate::radio::logos::decode(bytes)?;
-    let img = if img.width().max(img.height()) > KEEP_PX { image::DynamicImage::ImageRgba8(img).resize(KEEP_PX, KEEP_PX, image::imageops::FilterType::Lanczos3).to_rgba8() } else { img };
+    let img = crate::radio::logos::decode_within(bytes, MAX_SIDE, MAX_ALLOC)?;
+    let img = if img.width().max(img.height()) > KEEP_PX { img.thumbnail(KEEP_PX, KEEP_PX).to_rgba8() } else { img.to_rgba8() };
     Some(Pixels::clone_from_slice(img.as_raw(), img.width(), img.height()))
 }
 
-/// On the UI thread: a picture has come (or not), and its tiles on screen show it.
+/// On the UI thread: a picture has come (or not), and its tiles on screen show it; let go when
+/// its plugin may no longer reach it (turned off).
 fn settled(st: &Rc<State>, key: Key, pixels: Option<Pixels>) {
     ASKED.with(|a| a.borrow_mut().remove(&key));
+    if !super::may_reach(&key.0, &key.1) {
+        return;
+    }
     LOADED.with(|l| l.borrow_mut().insert(key.clone(), pixels.map(slint::Image::from_rgba8)));
     ORDER.with(|o| {
         let mut o = o.borrow_mut();
@@ -95,4 +120,24 @@ fn settled(st: &Rc<State>, key: Key, pixels: Option<Pixels>) {
     });
     super::pages::pictures_came(st, &key.0);
     super::search::pictures_came(st, &key.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::RgbaImage::new(w, h).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        out
+    }
+
+    #[test]
+    fn a_picture_is_scaled_to_a_tile_and_a_huge_one_refused() {
+        let size = |b: &[u8]| picture(b).map(|p| (p.width(), p.height()));
+        assert_eq!(size(&png(1000, 500)), Some((400, 200)));
+        assert_eq!(size(&png(120, 60)), Some((120, 60)), "a small one as it is");
+        assert_eq!(size(&png(MAX_SIDE + 1, 8)), None);
+        assert_eq!(size(b"not a picture"), None);
+    }
 }

@@ -215,7 +215,7 @@ come only with a later plugin API.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, following a redirect only to the same host. It may be PNG, JPEG or WebP,
-up to 4 MiB; it is kept in memory for the session, and one that cannot be had is not asked for
+up to 4 MiB and 2048 pixels a side; it is kept in memory for the session, and one that cannot be had is not asked for
 again until the app starts again.
 
 ## Pages

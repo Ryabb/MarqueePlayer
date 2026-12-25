@@ -205,13 +205,19 @@ pub(crate) fn fetch(url: &str, same_server: bool) -> Option<Vec<u8>> {
 
 /// Decode a picture (PNG, JPEG, WebP, ICO: its largest), refusing one over `MAX_SIDE` before reading its pixels.
 pub(crate) fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
+    Some(decode_within(bytes, MAX_SIDE, 256 << 20)?.to_rgba8())
+}
+
+/// As `decode`, refusing a picture over `max_side` pixels a side, or one that would take more
+/// than `max_alloc` bytes to decode, before reading its pixels (a plugin's, plugins/images.rs).
+pub(crate) fn decode_within(bytes: &[u8], max_side: u32, max_alloc: u64) -> Option<image::DynamicImage> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(256 << 20);
+    limits.max_image_width = Some(max_side);
+    limits.max_image_height = Some(max_side);
+    limits.max_alloc = Some(max_alloc);
     reader.limits(limits);
-    Some(reader.decode().ok()?.to_rgba8())
+    reader.decode().ok()
 }
 
 /// Decode `bytes`; keep it as `file` (scaled to `KEEP_PX` at most) when it is big enough, and
