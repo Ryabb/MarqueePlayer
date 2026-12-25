@@ -278,8 +278,9 @@ another service on the user's network through it by those addresses. The app kno
 network only by them: an IPv6 address the network was given from outside (as most home
 networks are), or its public IPv4 address, is not recognised as local, so a name that leads
 there is reached. A host the user typed for it is reached wherever it leads: the user chose
-it, and their own server is often on their own network. The name is looked up again when the
-request is sent, so one pointed elsewhere in between (DNS rebinding) is not caught.
+it, and their own server is often on their own network. A name that cannot be looked up when it
+is checked is refused too. The name is looked up again when the request is sent, so one
+pointed elsewhere in between (DNS rebinding) is not caught.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, and not one on the local network by a name that does not show it, following

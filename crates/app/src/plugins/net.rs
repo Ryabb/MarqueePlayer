@@ -120,7 +120,8 @@ pub(super) fn inside(plugin: &str, url: &str) -> Option<String> {
     if !looked_up(name) {
         return None;
     }
-    let mut found = (name, port).to_socket_addrs().ok()?;
+    // A name that cannot be looked up now is not reached either, rather than let through unchecked.
+    let Ok(mut found) = (name, port).to_socket_addrs() else { return Some(format!("{name} could not be looked up")) };
     found.any(|a| local(a.ip())).then(|| format!("{name} leads to this computer or the local network"))
 }
 
