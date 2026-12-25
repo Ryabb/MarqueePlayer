@@ -12,7 +12,7 @@ One section at a time:
 | Now playing | Looking up lyrics online, the visualizer |
 | Interface | [Appearance](theming.md), interface size, language, technical details, hiding the player bar, middle-click scrolling, home shelves, the sidebar |
 | System | Closing the window, starting with the system, the default app for music files, the tray icon (the menu bar on macOS) |
-| Connections | Last.fm, ListenBrainz, Discord |
+| Connections | Last.fm, ListenBrainz, Discord, [plugins](plugins.md) |
 | Keys | See [Keys](navigation.md#keys) |
 | About | See [About](#about) |
 
