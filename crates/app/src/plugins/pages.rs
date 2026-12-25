@@ -2,7 +2,9 @@
 //! of a running plugin, after the app's own, and the page itself (Page.plugin, plugin.slint),
 //! drawn from what the plugin last showed on it. The plugin hears `page_opened` each time it is
 //! opened, `pressed` for a button pressed on it, `submitted` for Enter in a field, and `toggled`
-//! for a switch turned. A tile's picture comes from `images.rs`.
+//! for a switch turned. A tile's picture comes from `images.rs`. A page declared with
+//! `sidebar = false` has no entry; it opens from the plugin's row in Settings, or by its
+//! `open_page`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -54,11 +56,29 @@ fn glyph(app: &AppWindow, name: &str) -> SharedString {
 pub fn sidebar_entries(app: &AppWindow) -> Vec<SidebarEntry> {
     let mut out = Vec::new();
     super::each_running(|m| {
-        for p in &m.pages {
-            out.push(SidebarEntry { id: entry_id(&m.id, &p.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, ..Default::default() });
+        for p in m.pages.iter().filter(|p| p.sidebar) {
+            out.push(SidebarEntry { id: entry_id(&m.id, &p.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, hint: tr!("A page of {}.", m.name).into(), ..Default::default() });
         }
     });
     out
+}
+
+/// The entry id and title of the plugin's first page without a sidebar entry, for its row in
+/// Settings, to open it from.
+pub(super) fn unlisted(m: &plugin_api::Manifest) -> Option<(String, String)> {
+    m.pages.iter().find(|p| !p.sidebar).map(|p| (entry_id(&m.id, &p.id), p.title.clone()))
+}
+
+/// The plugin's `open_page`, in answer to a press or Enter of the user's: its page opened, if
+/// the user is still on one of its pages or on Search, where its section is.
+pub fn open_page(st: &Rc<State>, plugin: &str, page: &str) {
+    let Some(app) = st.app.upgrade() else { return };
+    let here = OPEN.with(|o| o.borrow().as_ref().is_some_and(|(p, _)| p == plugin)) || app.global::<crate::Nav>().get_page() == Page::Search;
+    if here {
+        open(st, &entry_id(plugin, page));
+    } else {
+        log::info!("plugin {plugin}: open_page left out: the user had gone to another page");
+    }
 }
 
 /// Its sidebar entry was clicked.

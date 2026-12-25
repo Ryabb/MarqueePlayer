@@ -3,7 +3,8 @@
 //! later is one line there, and its switch comes with it. settings.json keeps the ids left out
 //! (`sidebar_hidden`), so everything shows by default and an entry added later shows until the
 //! user turns it off. An id the list does not have does nothing (and is kept, for the version
-//! that has it); a fixed entry (Home, Settings) always shows.
+//! that has it); a fixed entry (Home, Settings) always shows. The running plugins' pages are
+//! listed among them, each with its switch, by its entry's id (`plugin:<id>/<page>`).
 
 use std::rc::Rc;
 
@@ -18,11 +19,12 @@ pub fn refresh(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
     let g = app.global::<SidebarEntries>();
     let hidden = st.settings.borrow().sidebar_hidden.clone();
-    let all: Vec<SidebarEntry> = g.get_all().iter().map(|e| SidebarEntry { hidden: left_out(&e, &hidden), ..e }).collect();
-    let mut shown: Vec<SidebarEntry> = all.iter().filter(|e| !e.hidden).cloned().collect();
+    let mut all: Vec<SidebarEntry> = g.get_all().iter().filter(|e| e.page != crate::Page::Plugin).collect();
     // The running plugins' pages, after the app's own and before Now playing and Settings.
-    let at = shown.iter().position(|e| e.id == "now_playing" || e.id == "settings").unwrap_or(shown.len());
-    shown.splice(at..at, crate::plugins::pages::sidebar_entries(&app));
+    let at = all.iter().position(|e| e.id == "now_playing" || e.id == "settings").unwrap_or(all.len());
+    all.splice(at..at, crate::plugins::pages::sidebar_entries(&app));
+    let all: Vec<SidebarEntry> = all.into_iter().map(|e| SidebarEntry { hidden: left_out(&e, &hidden), ..e }).collect();
+    let shown: Vec<SidebarEntry> = all.iter().filter(|e| !e.hidden).cloned().collect();
     if !same(&g.get_shown(), &shown) {
         g.set_shown(ModelRc::from(Rc::new(VecModel::from(shown))));
     }

@@ -210,6 +210,16 @@ export component ConnectionsSection inherits VerticalLayout {
                 checked: p.allowed;
                 toggled => { Actions.plugin-allow(p.id, !p.allowed); }
             }
+            if p.page != "": SettingRow {
+                divider: false;
+                label: p.page-title;
+                hint: @tr("A page of {} kept out of the sidebar.", p.name);
+                TextButton {
+                    text: @tr("Open");
+                    label: @tr("Open {}", p.page-title);
+                    clicked => { Actions.plugin-page-open(p.page); }
+                }
+            }
             if p.update != "": SettingRow {
                 divider: false;
                 label: @tr("Version {} is out", p.update);

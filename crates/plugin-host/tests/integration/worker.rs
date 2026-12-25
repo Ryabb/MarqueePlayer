@@ -128,6 +128,22 @@ fn only_the_last_of_what_replaces_itself_goes_to_the_app() {
 }
 
 #[test]
+fn a_page_is_opened_only_in_answer_to_a_press_or_enter() {
+    let (w, rx) = start(echo(r#"{"actions": [{"type": "open_page", "page": "picks"}, {"type": "open_page", "page": "nope"}]}"#));
+    let seen = until(&rx, |o| matches!(o, Output::Refused { why, .. } if why.contains("no page")));
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "open_page" && why.contains("in answer to a press"))), "told it started: {seen:?}");
+    assert!(!seen.iter().any(|o| matches!(o, Output::Actions(_))));
+    for event in [Event::Pressed { page: "picks".into(), id: "b".into() }, Event::Submitted { page: "$search".into(), id: "f".into(), value: "v".into() }] {
+        w.send(event);
+        let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
+        assert_eq!(seen.last(), Some(&Output::Actions(vec![Action::OpenPage { page: "picks".into() }])));
+    }
+    w.send(Event::Toggled { page: "picks".into(), id: "s".into(), on: true });
+    let seen = until(&rx, |o| matches!(o, Output::Refused { action, why } if action == "open_page" && why.contains("in answer")));
+    assert!(!seen.iter().any(|o| matches!(o, Output::Actions(_))), "a switch turned is not a press: {seen:?}");
+}
+
+#[test]
 fn a_module_that_faults_is_not_called_again() {
     let (w, rx) = start(guest("", "unreachable", ""));
     let seen = until(&rx, |o| matches!(o, Output::Stopped));

@@ -58,6 +58,9 @@ pub struct PageDecl {
     pub title: String,
     /// A name from the app's own icons (`sparkle`, `radio`); a plain one for a name it lacks.
     pub icon: String,
+    /// `sidebar = false`: no entry in the sidebar. It opens from the plugin's row in Settings,
+    /// or by `open_page`.
+    pub sidebar: bool,
 }
 
 /// Where a plugin's updates are published, and the key each is signed with (`[update]`). An
@@ -144,6 +147,7 @@ struct RawPage {
     title: Option<String>,
     #[serde(default)]
     icon: String,
+    sidebar: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -176,7 +180,7 @@ const KNOWN: &[(&str, &[&str])] = &[
     ("permissions", &["network", "listening", "library", "search"]),
     ("update", &["repository", "key"]),
 ];
-const PAGE_KEYS: &[&str] = &["id", "title", "icon"];
+const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
 
 fn unknown_keys(table: &toml::Table) -> Vec<String> {
     let mut out = BTreeSet::new();
@@ -300,7 +304,7 @@ impl Manifest {
             if !valid_key(&id) || pages.iter().any(|o| o.id == id) {
                 return Err(ManifestError::Invalid { key: "pages.id", why: format!("{:?} is not 1 to 64 of a-z 0-9 - _ . :, or is there twice", label(&id, 64)) });
             }
-            pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32) });
+            pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32), sidebar: p.sidebar.unwrap_or(true) });
         }
         let update = match raw.update {
             None => None,

@@ -217,6 +217,9 @@ pub enum Action {
     Notify { text: String },
     /// What one of its pages (`[[pages]]`) shows, in place of what it showed.
     ShowPage { page: String, #[serde(default)] children: Vec<crate::ui::Node> },
+    /// One of its pages opened on screen, as its sidebar entry would: only in answer to a
+    /// `pressed` or `submitted` of its own, so that it cannot take the screen by itself.
+    OpenPage { page: String },
     /// The sections of an artist's page, from the albums `artist_opened` gave; those it leaves
     /// out stay in the page's own. Only with the `library` permission.
     ArrangeArtist { artist: String, sections: Vec<AlbumGroup> },

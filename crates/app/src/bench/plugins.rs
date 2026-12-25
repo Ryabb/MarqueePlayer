@@ -24,6 +24,9 @@
 //!   library's results; told again when typed on and back; an answer for another query left
 //!   out; gone for a search with operators, and once turned off; one not allowed it, never
 //!   told;
+//! - one with a page kept out of the sidebar (`sidebar = false`): no entry for it, an Open
+//!   button on its row that opens it, `open_page` in answer to a press on its other page; its
+//!   other page's entry listed in Settings > Interface > Sidebar, and left out by its switch;
 //! - one that names where its updates are published, against a stand-in for GitHub on
 //!   127.0.0.1: not asked about with Check for plugin updates off; asked once turned on, the
 //!   newer release offered on its row; one whose module is not signed with its key refused, the
@@ -537,6 +540,45 @@ pub fn run() {
         search(app, "");
     });
 
+    // ---- a page kept out of the sidebar ----------------------------------------------------------
+    // bench-account's Account page has `sidebar = false`; a press on its other page answers with
+    // `open_page` for it.
+    step!(500, |st, app, _r| {
+        let pages = "[[pages]]\nid = \"main\"\ntitle = \"Main\"\n\n[[pages]]\nid = \"account\"\ntitle = \"Account\"\nsidebar = false";
+        install(&st.paths.plugins(), "bench-account", pages, &answering(b'p', b'r', r#"{"actions": [{"type": "open_page", "page": "account"}]}"#));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-account".into(), true);
+    });
+    step!(1200, |st, app, r| {
+        let row = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-account").map(|p| (p.page.to_string(), p.page_title.to_string()));
+        check(r, "its page with sidebar = false: no entry, the other one has; Open on its row", sidebar_has(app, "plugin:bench-account/main") && !sidebar_has(app, "plugin:bench-account/account") && row == Some(("plugin:bench-account/account".into(), "Account".into())), format!("{row:?}"));
+        let listed = app.global::<crate::SidebarEntries>().get_all().iter().any(|e| e.id == "plugin:bench-account/main" && e.hint.contains("bench-account"));
+        check(r, "Settings > Interface > Sidebar lists its entry", listed, String::new());
+        app.global::<Actions>().invoke_sidebar_toggle("plugin:bench-account/main".into());
+        let hidden = !sidebar_has(app, "plugin:bench-account/main") && st.settings.borrow().sidebar_hidden.iter().any(|h| h == "plugin:bench-account/main");
+        app.global::<Actions>().invoke_sidebar_toggle("plugin:bench-account/main".into());
+        check(r, "its switch there leaves the entry out, kept in sidebar_hidden, and back", hidden && sidebar_has(app, "plugin:bench-account/main"), String::new());
+        views::go(st, Page::Settings);
+        views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
+    });
+    step!(2600, |_st, app, _r| app.global::<Nav>().set_page_scroll(-1200.0));
+    step!(600, |_st, app, _r| {
+        snapshot(app, "plugins-07-account-row");
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-account/account".into());
+    });
+    step!(800, |st, app, r| {
+        let open = app.global::<Plugins>().get_open().to_string();
+        check(r, "Open on its row: the page on screen, told it opened", app.global::<Nav>().get_page() == Page::Plugin && open == "plugin:bench-account/account" && std::fs::read_to_string(st.paths.plugin_data().join("bench-account.json")).unwrap_or_default().contains("account"), open);
+        app.global::<Actions>().invoke_plugin_page_open("plugin:bench-account/main".into());
+    });
+    step!(600, |_st, app, _r| app.global::<Actions>().invoke_plugin_pressed("sign-in".into()));
+    step!(800, |_st, app, r| {
+        let open = app.global::<Plugins>().get_open().to_string();
+        check(r, "a press on its other page answered with open_page: that page on screen", app.global::<Nav>().get_page() == Page::Plugin && open == "plugin:bench-account/account", open);
+        snapshot(app, "plugins-07-account-page");
+        app.global::<Actions>().invoke_plugin_allow("bench-account".into(), false);
+    });
+
     // ---- an update -----------------------------------------------------------------------------
     // bench-updating 1.0 names where its updates are published: a stand-in for GitHub whose
     // latest release, 1.1.0, asks to be told what plays.
@@ -569,7 +611,7 @@ pub fn run() {
     step!(2600, |_st, app, _r| app.global::<Nav>().set_page_scroll(-1200.0));
     let f = forged.clone();
     step!(600, move |_st, app, _r| {
-        snapshot(app, "plugins-07-update");
+        snapshot(app, "plugins-08-update");
         f.store(true, std::sync::atomic::Ordering::SeqCst);
         app.global::<Actions>().invoke_plugin_update("bench-updating".into());
     });

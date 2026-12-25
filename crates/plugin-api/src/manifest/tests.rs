@@ -27,6 +27,7 @@ fn a_manifest_reads_as_written() {
         [[pages]]
         id = "queue.status"
         title = "Status"
+        sidebar = false
     "#).unwrap();
     assert_eq!((m.id.as_str(), m.name.as_str(), m.entry.as_str()), ("now-playing-file", "Now playing to a file", "plugin.wasm"));
     assert_eq!(m.permissions.network, vec![
@@ -37,8 +38,8 @@ fn a_manifest_reads_as_written() {
     ]);
     assert!(m.permissions.listening);
     assert_eq!(m.pages, [
-        PageDecl { id: "picks".into(), title: "Picks".into(), icon: "sparkle".into() },
-        PageDecl { id: "queue.status".into(), title: "Status".into(), icon: String::new() },
+        PageDecl { id: "picks".into(), title: "Picks".into(), icon: "sparkle".into(), sidebar: true },
+        PageDecl { id: "queue.status".into(), title: "Status".into(), icon: String::new(), sidebar: false },
     ]);
     assert!(m.unknown.is_empty());
 }
