@@ -123,7 +123,9 @@ It may import these from module `marquee`, and nothing else:
 A call past one of these limits is refused, and the log says why, within the same 120 lines a
 minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Only a
 pointer outside the module's own memory stops it. Each call may use a fixed amount of work, about a second and a half on a fast
-machine; an ordinary one uses a ten-thousandth of it. A module that takes longer, or stops with
+machine; an ordinary one uses a ten-thousandth of it. The app's functions count towards it by
+the bytes they read or write, and a `storage_set` or `storage_remove` uses a hundredth of it,
+so one call keeps at most about a hundred values. A module that takes longer, or stops with
 an error, is not called again. Its memory is capped at 64 MiB, each of its tables at 100,000
 elements, and what it stores at 8 MiB in all.
 

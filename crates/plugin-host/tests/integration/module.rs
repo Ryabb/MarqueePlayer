@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -197,6 +198,38 @@ fn calls_past_a_limit_are_refused_and_the_module_goes_on() {
     i.unwrap().call(b"x").unwrap();
     let key = "storage: a key over 64 bytes";
     assert_eq!(texts(&lines), [key, "refused", "storage: a value over 1024 KiB", "refused", key, "refused", key, "kvrefused", "kv"]);
+}
+
+/// Counts what it is asked to keep.
+struct Counted(Arc<AtomicUsize>);
+
+impl Storage for Counted {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn set(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+#[test]
+fn the_apps_functions_spend_the_calls_fuel() {
+    // Storing "k" = "v" over and over: about a hundred are kept before the call is stopped.
+    let sets = Arc::new(AtomicUsize::new(0));
+    let body = "(loop $l (drop (call $set (i32.const 512) (i32.const 1) (i32.const 513) (i32.const 1))) (br $l))";
+    let mut i = Instance::load(&guest(STORAGE, body, ""), Box::new(Counted(sets.clone())), |_, _| {}).unwrap();
+    assert_eq!(i.call(b"x"), Err(Fault::TooSlow));
+    assert!((90..=100).contains(&sets.load(Ordering::Relaxed)), "{sets:?}");
+    // 64 KiB of random bytes over and over: stopped once the bytes add up to the call's fuel.
+    let imports = r#"(import "marquee" "random" (func $random (param i32 i32)))"#;
+    let mut i = load(&guest(imports, "(loop $l (call $random (i32.const 65536) (i32.const 65536)) (br $l))", "")).0.unwrap();
+    let t = Instant::now();
+    assert_eq!(i.call(b"x"), Err(Fault::TooSlow));
+    if !cfg!(debug_assertions) {
+        assert!(t.elapsed() < Duration::from_secs(10), "stopped in {:?}", t.elapsed());
+    }
 }
 
 #[test]

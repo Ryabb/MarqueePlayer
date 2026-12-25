@@ -8,8 +8,8 @@
 //! is one. A module may import the [`IMPORTS`] from `marquee` and nothing else: one that
 //! imports more (WASI's `fd_write`, say) is refused with the import's name.
 //!
-//! Each call may spend [`FUEL`]: a module that runs past it is stopped. Its memory is capped at
-//! [`MEMORY`], and each of its tables at [`TABLE`] elements.
+//! Each call may spend [`FUEL`], its calls of the host functions too: a module that runs past it
+//! is stopped. Its memory is capped at [`MEMORY`], and each of its tables at [`TABLE`] elements.
 
 use std::sync::Arc;
 
@@ -33,6 +33,12 @@ pub const LOG_TEXT: usize = 2000;
 pub const LOG_LINES: u32 = 120;
 /// A stored value, at most; the app's [`Storage`] caps them all together.
 pub const STORAGE_VALUE: usize = 1024 * 1024;
+/// What a call of the app's functions costs, from the call's [`FUEL`], besides a unit for each
+/// byte it reads or writes.
+const CALL_FUEL: u64 = 1_000;
+/// What `storage_set` and `storage_remove` cost besides, for a key and value that may be kept:
+/// each may write the plugin's file, so one call's fuel covers a hundred.
+const WRITE_FUEL: u64 = FUEL / 100;
 
 /// The host functions a module may import from `marquee`, with their parameters and results.
 const IMPORTS: &[(&str, &[ValType], &[ValType])] = &[
@@ -142,6 +148,16 @@ fn read(memory: &Memory, ctx: impl AsContext, ptr: i32, len: i32, max: usize) ->
     Ok(buf)
 }
 
+/// Spends `fuel` of the call's: running out of it is the same fault as running out in the module.
+fn charge(caller: &mut Caller<'_, HostState>, fuel: u64) -> Result<(), Error> {
+    let left = caller.get_fuel()?;
+    caller.set_fuel(left.saturating_sub(fuel))?;
+    if left < fuel {
+        return Err(TrapCode::OutOfFuel.into());
+    }
+    Ok(())
+}
+
 /// Puts `bytes` in the module's memory, in room its `mp_alloc` gives.
 fn give(mut ctx: impl AsContextMut, memory: &Memory, alloc: &TypedFunc<i32, i32>, bytes: &[u8]) -> Result<i64, Error> {
     let len = i32::try_from(bytes.len()).map_err(|_| Error::new("too large"))?;
@@ -173,6 +189,7 @@ fn linker(engine: &Engine) -> Linker<HostState> {
     l.func_wrap("marquee", "log", |mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32| -> Result<(), Error> {
         // Cut, not refused: no more is read than the longest line kept could take.
         let len = (len as u32).min(LOG_TEXT as u32 * 4) as i32;
+        charge(&mut caller, CALL_FUEL + len as u64)?;
         let bytes = read(&memory_of(&caller)?, &caller, ptr, len, LOG_TEXT * 4)?;
         let text: String = String::from_utf8_lossy(&bytes).chars().filter(|c| !c.is_control()).take(LOG_TEXT).collect();
         let level = match level {
@@ -190,6 +207,7 @@ fn linker(engine: &Engine) -> Linker<HostState> {
     l.func_wrap("marquee", "random", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
         let memory = memory_of(&caller)?;
         let (ptr, len) = (ptr as u32 as usize, len as u32 as usize);
+        charge(&mut caller, CALL_FUEL + len as u64)?;
         if ptr.checked_add(len).is_none_or(|end| end > memory.data_size(&caller)) {
             return Err(Error::new("a pointer outside its memory"));
         }
@@ -200,6 +218,7 @@ fn linker(engine: &Engine) -> Linker<HostState> {
     // -1 when there is no value (or no such key can be); else where it was put, with the
     // module's own mp_alloc.
     l.func_wrap("marquee", "storage_get", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<i64, Error> {
+        charge(&mut caller, CALL_FUEL)?;
         let memory = memory_of(&caller)?;
         let key = match key(&memory, &caller, ptr, len)? {
             Ok(k) => k,
@@ -209,19 +228,27 @@ fn linker(engine: &Engine) -> Linker<HostState> {
             }
         };
         let Some(value) = caller.data().storage.get(&key) else { return Ok(-1) };
+        charge(&mut caller, value.len() as u64)?;
         let alloc = caller.get_export("mp_alloc").and_then(Extern::into_func).ok_or_else(|| Error::new("no mp_alloc export"))?.typed(&caller)?;
         give(&mut caller, &memory, &alloc, value.as_bytes())
     }).expect("one definition");
     // 0 when kept; 1 when refused (a key that is not plain, a value over STORAGE_VALUE or not
     // UTF-8, or no room left), which is logged.
     l.func_wrap("marquee", "storage_set", |mut caller: Caller<'_, HostState>, kp: i32, kl: i32, vp: i32, vl: i32| -> Result<i32, Error> {
+        charge(&mut caller, CALL_FUEL + (vl as u32 as usize).min(STORAGE_VALUE) as u64)?;
         let memory = memory_of(&caller)?;
         let value = if vl as u32 as usize > STORAGE_VALUE {
             Err(format!("a value over {} KiB", STORAGE_VALUE / 1024))
         } else {
             String::from_utf8(read(&memory, &caller, vp, vl, STORAGE_VALUE)?).map_err(|_| "a value that is not UTF-8".into())
         };
-        let kept = key(&memory, &caller, kp, kl)?.and_then(|key| caller.data_mut().storage.set(&key, Some(&value?)));
+        let kept = match (key(&memory, &caller, kp, kl)?, value) {
+            (Ok(key), Ok(value)) => {
+                charge(&mut caller, WRITE_FUEL)?;
+                caller.data_mut().storage.set(&key, Some(&value))
+            }
+            (Err(why), _) | (_, Err(why)) => Err(why),
+        };
         match kept {
             Ok(()) => Ok(0),
             Err(why) => {
@@ -231,8 +258,10 @@ fn linker(engine: &Engine) -> Linker<HostState> {
         }
     }).expect("one definition");
     l.func_wrap("marquee", "storage_remove", |mut caller: Caller<'_, HostState>, ptr: i32, len: i32| -> Result<(), Error> {
+        charge(&mut caller, CALL_FUEL)?;
         match key(&memory_of(&caller)?, &caller, ptr, len)? {
             Ok(key) => {
+                charge(&mut caller, WRITE_FUEL)?;
                 let _ = caller.data_mut().storage.set(&key, None);
             }
             Err(why) => refused(&mut caller, why),
