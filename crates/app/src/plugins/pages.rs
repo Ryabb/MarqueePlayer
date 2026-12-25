@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use plugin_api::Event;
-use plugin_api::ui::{Body, MAX_VALUE, Node};
+use plugin_api::ui::{Body, MAX_VALUE, Node, RowButton};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::nav::Route;
@@ -175,16 +175,23 @@ fn flatten(nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>) {
             Body::Button { label, primary } => out.push(PluginBlock { kind: 2, text: label.into(), primary: *primary, ..b }),
             Body::Row { title, line, tone, status, buttons } => {
                 let joined = out.last().is_some_and(|l| l.kind == 3 && l.depth == depth);
-                let buttons: Vec<PluginButton> = buttons.iter().map(|x| PluginButton { id: x.id.as_str().into(), label: x.label.as_str().into() }).collect();
-                out.push(PluginBlock { kind: 3, text: title.into(), note: line.into(), tone: *tone as i32, status: status.into(), buttons: ModelRc::new(VecModel::from(buttons)), joined, ..b });
+                out.push(PluginBlock { kind: 3, text: title.into(), note: line.into(), tone: *tone as i32, status: status.into(), buttons: plugin_buttons(buttons), joined, ..b });
             }
             Body::Field { label, value, placeholder } => out.push(PluginBlock { kind: 4, text: label.into(), note: placeholder.into(), value: value.into(), ..b }),
             Body::Switch { label, hint, on } => {
                 let joined = out.last().is_some_and(|l| l.kind == 5 && l.depth == depth);
                 out.push(PluginBlock { kind: 5, text: label.into(), note: hint.into(), on: *on, joined, ..b });
             }
+            Body::Notice { title, text, tone, busy, button } => {
+                out.push(PluginBlock { kind: 6, text: title.into(), note: text.into(), tone: *tone as i32, busy: *busy, buttons: plugin_buttons(button), ..b });
+            }
         }
     }
+}
+
+fn plugin_buttons<'a>(buttons: impl IntoIterator<Item = &'a RowButton>) -> ModelRc<PluginButton> {
+    let buttons: Vec<PluginButton> = buttons.into_iter().map(|x| PluginButton { id: x.id.as_str().into(), label: x.label.as_str().into() }).collect();
+    ModelRc::new(VecModel::from(buttons))
 }
 
 #[cfg(test)]
@@ -242,5 +249,18 @@ mod tests {
         let mut again = Vec::new();
         flatten(&tree, 0, &mut again);
         assert!(again[3].on && again[2].on);
+    }
+
+    #[test]
+    fn a_notice_brings_its_button_when_it_has_one() {
+        let tree: Vec<Node> = serde_json::from_str(r#"[
+            {"kind": "notice", "title": "Looking", "text": "A moment.", "busy": true, "button": {"id": "cancel", "label": "Cancel"}},
+            {"kind": "notice", "title": "Nothing here", "tone": "dim"}
+        ]"#).unwrap();
+        let mut out = Vec::new();
+        flatten(&tree, 0, &mut out);
+        let seen: Vec<_> = out.iter().map(|b| (b.kind, b.text.as_str(), b.note.as_str(), b.tone, b.busy, b.buttons.row_count())).collect();
+        assert_eq!(seen, [(6, "Looking", "A moment.", 0, true, 1), (6, "Nothing here", "", Tone::Dim as i32, false, 0)]);
+        assert_eq!(out[0].buttons.row_data(0).map(|b| b.id), Some("cancel".into()));
     }
 }

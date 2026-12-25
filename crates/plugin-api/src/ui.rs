@@ -86,12 +86,26 @@ pub enum Body {
         #[serde(default)]
         on: bool,
     },
+    /// Where the page stands, on its own and centred: loading (`busy`, with the app's own mark
+    /// of work under way), failed (in the `attention` tone) or empty. A `button` under it
+    /// reports its `id` as a row's does (Try again).
+    Notice {
+        title: String,
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        tone: Tone,
+        #[serde(default)]
+        busy: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        button: Option<RowButton>,
+    },
 }
 
 /// The most a field holds, in characters: its `value`, and what `submitted` reports.
 pub const MAX_VALUE: usize = 1000;
 
-/// A row's button: a press reports its `id`.
+/// A row's or a notice's button: a press reports its `id`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RowButton {
     pub id: String,
@@ -153,12 +167,7 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
                 *title = label(title, 200);
                 *line = label(line, 500);
                 *status = label(status, 30);
-                for b in buttons {
-                    if !valid_key(&b.id) {
-                        return Err(format!("button ID {:?} is not 1 to 64 of a-z 0-9 - _ . :", label(&b.id, 64)));
-                    }
-                    b.label = label(&b.label, 40);
-                }
+                buttons.iter_mut().try_for_each(row_button)?;
             }
             Body::Field { label: l, value, placeholder } => {
                 if node.id.is_none() {
@@ -175,8 +184,21 @@ fn walk(nodes: &mut [Node], depth: usize, count: &mut usize) -> Result<(), Strin
                 *l = label(l, 120);
                 *hint = label(hint, 500);
             }
+            Body::Notice { title, text, button, .. } => {
+                *title = label(title, 120);
+                *text = label(text, 500);
+                button.iter_mut().try_for_each(row_button)?;
+            }
         }
     }
+    Ok(())
+}
+
+fn row_button(b: &mut RowButton) -> Result<(), String> {
+    if !valid_key(&b.id) {
+        return Err(format!("button ID {:?} is not 1 to 64 of a-z 0-9 - _ . :", label(&b.id, 64)));
+    }
+    b.label = label(&b.label, 40);
     Ok(())
 }
 
@@ -238,6 +260,17 @@ mod tests {
         assert_eq!(tree[1].body, Body::Switch { label: "Only new".into(), hint: "Leave out what you have".into(), on: true });
         assert!(prepare(&mut nodes(r#"[{"kind": "field"}]"#)).unwrap_err().contains("field"));
         assert!(prepare(&mut nodes(r#"[{"kind": "switch", "label": "x"}]"#)).unwrap_err().contains("switch"));
+    }
+
+    #[test]
+    fn a_notice_reads_with_its_button_or_without_one() {
+        let mut tree = nodes(r#"[{"kind": "notice", "title": "Could not reach the server", "text": "It did not answer.", "tone": "attention", "button": {"id": "retry", "label": " Try again "}},
+            {"kind": "notice", "title": "Looking", "busy": true}]"#);
+        prepare(&mut tree).unwrap();
+        let Body::Notice { tone, busy, button, .. } = &tree[0].body else { panic!() };
+        assert_eq!((*tone, *busy, button.as_ref().map(|b| (b.id.as_str(), b.label.as_str()))), (Tone::Attention, false, Some(("retry", "Try again"))));
+        assert!(matches!(&tree[1].body, Body::Notice { busy: true, button: None, .. }));
+        assert!(prepare(&mut nodes(r#"[{"kind": "notice", "title": "x", "button": {"id": "Try Again", "label": "Go"}}]"#)).unwrap_err().contains("button ID"));
     }
 
     #[test]

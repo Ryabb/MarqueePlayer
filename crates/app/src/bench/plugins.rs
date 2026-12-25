@@ -6,7 +6,8 @@
 //! - the list: each plugin with what it asks for, none allowed, nothing running; Find a setting;
 //! - one allowed: settings.json keeps what it was allowed; it starts, shows its notice, keeps a
 //!   value in `plugin-data`; its page in the sidebar, opened, drawn, a button on it pressed,
-//!   Enter in its field, its switch turned; told what plays, paused and resumed;
+//!   Enter in its field, its switch turned, shown again as a busy notice; told what plays,
+//!   paused and resumed;
 //! - one whose module does not load: allowed, marked as stopped with an error;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -31,11 +32,12 @@ thread_local! {
 const NOTICE: &str = "Hello from a bench plugin";
 
 const PRESSED: &str = "Pressed refresh";
+const LOOKING: &str = "Looking for new picks";
 const HELLO: &str = "network = [\"api.example.test\"]\nlistening = true\n\n[[pages]]\nid = \"picks\"\ntitle = \"Picks\"\nicon = \"sparkle\"";
 
 /// Keeps each event under the first three letters of its type (`tra` for track_started, `pau`
 /// for paused), by storage_set. Answers `started` with a notice, `page_opened` with its page,
-/// and `pressed` with another notice.
+/// and `pressed` with another notice and its page as a busy notice.
 fn module() -> Vec<u8> {
     let started = format!(r#"{{"actions": [{{"type": "notify", "text": "{NOTICE}"}}]}}"#);
     let page = r#"{"actions": [{"type": "show_page", "page": "picks", "children": [{"kind": "section", "title": "This week", "note": "From the bench", "children": [
@@ -44,7 +46,8 @@ fn module() -> Vec<u8> {
         {"kind": "row", "title": "Second Wind", "line": "Not found yet", "tone": "attention", "buttons": [{"id": "keep:2", "label": "Keep"}]}]},
         {"kind": "section", "title": "Look for more", "children": [{"id": "find", "kind": "field", "label": "Artist", "placeholder": "An artist or a band"},
         {"id": "new-only", "kind": "switch", "label": "Only new releases", "hint": "Leave out what is in your library"}]}]}]}"#.replace('\n', "");
-    let pressed = format!(r#"{{"actions": [{{"type": "notify", "text": "{PRESSED}"}}]}}"#);
+    let pressed = format!(r#"{{"actions": [{{"type": "notify", "text": "{PRESSED}"}}, {{"type": "show_page", "page": "picks", "children": [{{"kind": "notice", "title": "{LOOKING}",
+        "text": "Asking api.example.test for new albums.", "busy": true, "button": {{"id": "cancel", "label": "Cancel"}}}}]}}]}}"#).replace('\n', "");
     // Each in the 1024 bytes before the next.
     assert!([&started, &page, &pressed].iter().all(|r| r.len() < 1024), "a bench plugin reply over 1024 bytes");
     let data = |s: &str| s.replace('"', "\\22");
@@ -197,6 +200,14 @@ pub fn run() {
     step!(1000, |st, app, r| {
         let flash = app.global::<Nav>().get_flash().to_string();
         check(r, "a button pressed: told which, and it answered", flash == PRESSED && kept(st).contains(r#"\"id\":\"refresh\""#), flash);
+        let blocks = app.global::<Plugins>().get_blocks();
+        let notice = blocks.row_data(0).map(|b| (b.kind, b.text.to_string(), b.busy, b.buttons.row_data(0).map(|x| x.id.to_string())));
+        check(r, "the page shown again as a notice: busy, with its button", blocks.row_count() == 1 && notice == Some((6, LOOKING.into(), true, Some("cancel".into()))), format!("{notice:?}"));
+        snapshot(app, "plugins-02-notice");
+        app.global::<Actions>().invoke_plugin_pressed("cancel".into());
+    });
+    step!(600, |st, _app, r| {
+        check(r, "the notice's button pressed: told which", kept(st).contains(r#"\"id\":\"cancel\""#), String::new());
         views::back(st);
     });
     step!(800, |st, _app, r| {
