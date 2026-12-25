@@ -27,6 +27,8 @@ pub const MAX_IN_FLIGHT: usize = 8;
 /// Requests waiting their turn, and answers to refused ones waiting to be told, at most: more
 /// requests are refused, and not answered.
 pub const MAX_QUEUED: usize = 256;
+/// The bodies of the requests waiting their turn, at most, in bytes; more are refused.
+pub const MAX_QUEUED_BODIES: usize = 8 * 1024 * 1024;
 /// The `refused` events sent for one reply, at most: each is a call of its own.
 pub const MAX_TOLD: usize = 8;
 
@@ -72,6 +74,8 @@ struct Run {
     net: Arc<dyn Net>,
     in_flight: usize,
     queued: VecDeque<HttpRequest>,
+    /// The bytes of their bodies.
+    queued_bodies: usize,
     /// Refused requests whose answers are on their way.
     answers: usize,
     tx: Sender<Msg>,
@@ -132,7 +136,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &Atomic
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), answers: 0, tx, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: 0, tx, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let msg = match run.timers.values().map(|t| t.next).min() {
@@ -169,6 +173,10 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: &Atomic
         run.event(&Event::Stopping);
     }
     (run.out)(Output::Stopped);
+}
+
+fn body_len(req: &HttpRequest) -> usize {
+    req.body.as_ref().map_or(0, String::len)
 }
 
 impl Run {
@@ -262,8 +270,12 @@ impl Run {
         let waiting = self.queued.len() + self.answers;
         let refused = match policy::check(req, &self.granted, self.server.as_deref()) {
             Ok(req) if self.in_flight < MAX_IN_FLIGHT => return self.send(req),
-            Ok(req) if waiting < MAX_QUEUED => return self.queued.push_back(req),
-            Ok(_) => format!("more than {MAX_QUEUED} requests waiting"),
+            Ok(_) if waiting >= MAX_QUEUED => format!("more than {MAX_QUEUED} requests waiting"),
+            Ok(req) if self.queued_bodies + body_len(&req) > MAX_QUEUED_BODIES => format!("more than {} MiB of requests waiting", MAX_QUEUED_BODIES / (1024 * 1024)),
+            Ok(req) => {
+                self.queued_bodies += body_len(&req);
+                return self.queued.push_back(req);
+            }
             Err(why) => why,
         };
         self.note("http", &refused);
@@ -287,6 +299,7 @@ impl Run {
         while self.in_flight < MAX_IN_FLIGHT
             && let Some(req) = self.queued.pop_front()
         {
+            self.queued_bodies -= body_len(&req);
             self.send(req);
         }
     }

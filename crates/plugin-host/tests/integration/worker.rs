@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
-use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, Net, Output, Setup, Worker};
+use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
@@ -251,6 +251,34 @@ fn no_more_requests_wait_than_the_queue_allows_nor_answers_to_refused_ones() {
     assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
     assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "http" && why.contains(&format!("more than {MAX_QUEUED}")))));
     assert!(logs(&seen).iter().all(|l| !l.contains("http_done")), "{:?}", logs(&seen));
+}
+
+#[test]
+fn the_bodies_of_requests_waiting_are_capped() {
+    // Answers each event with a POST of 3 MiB, built in its memory.
+    let body = 3 * 1024 * 1024;
+    let (head, tail) = (r#"{"actions": [{"type": "http", "id": "b", "method": "POST", "url": "https://api.example.com/", "body": ""#, r#""}]}"#);
+    let q = |s: &str| s.replace('"', "\\\"");
+    let wasm = crate::guests::wat(&format!(r#"(module {LOG} (memory (export "memory") 128) (global $bump (mut i32) (i32.const 0x500000))
+        (data (i32.const 1024) "{head}") (data (i32.const {at}) "{tail}")
+        (func (export "mp_alloc") (param $n i32) (result i32) (local $p i32)
+            (local.set $p (global.get $bump)) (global.set $bump (i32.add (global.get $bump) (local.get $n))) (local.get $p))
+        (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+            (call $log (i32.const 3) (local.get $ptr) (local.get $len))
+            (memory.fill (i32.const {fill}) (i32.const 120) (i32.const {body}))
+            (global.set $bump (i32.const 0x500000))
+            (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {len}))))"#,
+        head = q(head), tail = q(tail), fill = 1024 + head.len(), at = 1024 + head.len() + body, len = head.len() + body + tail.len()));
+    let net = Arc::new(Held::default());
+    let (w, rx) = start_with(wasm, net.clone());
+    // 8 out, then two wait (6 MiB), and the third would make 9.
+    for i in 0..10 {
+        w.send(Event::Timer { id: format!("t{i}") });
+    }
+    let seen = until(&rx, |o| matches!(o, Output::Refused { .. }));
+    assert!(logs(&seen).last().unwrap().contains("t9"), "{:?}", logs(&seen));
+    assert_eq!(seen.last(), Some(&Output::Refused { action: "http".into(), why: format!("more than {} MiB of requests waiting", MAX_QUEUED_BODIES / (1024 * 1024)) }));
+    assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
 }
 
 #[test]
