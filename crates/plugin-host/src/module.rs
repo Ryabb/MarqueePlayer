@@ -9,7 +9,7 @@
 //! imports more (WASI's `fd_write`, say) is refused with the import's name.
 //!
 //! Each call may spend [`FUEL`]: a module that runs past it is stopped. Its memory is capped at
-//! [`MEMORY`].
+//! [`MEMORY`], and each of its tables at [`TABLE`] elements.
 
 use std::sync::Arc;
 
@@ -20,6 +20,9 @@ use crate::Storage;
 /// Larger modules are refused before they are read.
 pub const MAX_MODULE: usize = 32 * 1024 * 1024;
 pub const MEMORY: usize = 64 * 1024 * 1024;
+/// A table's elements, at most: a module with a larger one is refused, and `table.grow` past it
+/// gives -1.
+pub const TABLE: usize = 100_000;
 /// What one call may cost: about a second and a half of a fast machine's time. An ordinary
 /// event costs a ten-thousandth of it.
 pub const FUEL: u64 = 200_000_000;
@@ -271,7 +274,7 @@ impl Instance {
         let engine = Engine::new(&config);
         let module = Module::new(&engine, wasm).map_err(|e| Fault::Load(short(e)))?;
         check_shape(&module).map_err(Fault::Load)?;
-        let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(4).build();
+        let limits = StoreLimitsBuilder::new().memory_size(MEMORY).table_elements(TABLE).instances(1).memories(1).tables(4).build();
         let mut store = Store::new(&engine, HostState { limits, storage, log: Arc::new(log), log_minute: 0, log_lines: 0 });
         store.limiter(|s| &mut s.limits);
         store.set_fuel(FUEL).map_err(|e| Fault::Load(short(e)))?;

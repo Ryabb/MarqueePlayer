@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use plugin_host::{Fault, Instance, LOG_LINES, Storage};
+use plugin_host::{Fault, Instance, LOG_LINES, Storage, TABLE};
 
 use crate::guests::{LOG, echo, guest, wat};
 
@@ -90,6 +90,19 @@ fn memory_past_the_limit_is_not_given() {
     // Growing by 1100 pages (69 MiB with the 4 it has) gives -1, which it logs.
     let body = r#"(if (i32.eq (memory.grow (i32.const 1100)) (i32.const -1)) (then (call $log (i32.const 2) (i32.const 512) (i32.const 2))))"#;
     let (i, lines) = load(&guest(LOG, body, ""));
+    i.unwrap().call(b"x").unwrap();
+    assert_eq!(texts(&lines), ["kv"]);
+}
+
+#[test]
+fn tables_past_the_limit_are_not_given() {
+    let module = |table: &str, body: &str| wat(&format!(r#"(module (import "marquee" "log" (func $log (param i32 i32 i32))) (memory (export "memory") 1) (table $t {table} funcref)
+        (data (i32.const 512) "kv")
+        (func (export "mp_alloc") (param i32) (result i32) (i32.const 0)) (func (export "mp_event") (param i32 i32) (result i64) {body} (i64.const 0)))"#));
+    assert!(matches!(load(&module("100000000", "")).0, Err(Fault::Load(_))), "a table of 10^8 to start with");
+    // Growing to one past the limit gives -1, which it logs.
+    let body = format!(r#"(if (i32.eq (table.grow $t (ref.null func) (i32.const {})) (i32.const -1)) (then (call $log (i32.const 2) (i32.const 512) (i32.const 2))))"#, TABLE);
+    let (i, lines) = load(&module("1", &body));
     i.unwrap().call(b"x").unwrap();
     assert_eq!(texts(&lines), ["kv"]);
 }
