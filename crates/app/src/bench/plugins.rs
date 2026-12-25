@@ -52,6 +52,8 @@ thread_local! {
     static KEPT: RefCell<String> = const { RefCell::new(String::new()) };
     /// The plugins list before a switch is turned.
     static LIST: RefCell<Option<slint::ModelRc<crate::PluginRow>>> = const { RefCell::new(None) };
+    /// The language chosen before the bench changes it, and Home's entry in it.
+    static LANG: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
 }
 
 const NOTICE: &str = "Hello from a bench plugin";
@@ -213,9 +215,14 @@ fn search(app: &AppWindow, query: &str) {
     app.global::<Actions>().invoke_search(query.into());
 }
 
-/// The sidebar's entry for a page of bench-hello.
+/// The sidebar's entry for a plugin's page: under its plugin's heading, not folded away.
 fn sidebar_has(app: &AppWindow, entry: &str) -> bool {
-    app.global::<crate::SidebarEntries>().get_shown().iter().any(|e| e.id == entry)
+    app.global::<crate::SidebarEntries>().get_plugin_groups().iter().any(|g| g.entries.iter().any(|e| e.id == entry))
+}
+
+/// The words on Home's entry in the sidebar.
+fn home_entry(app: &AppWindow) -> String {
+    app.global::<crate::SidebarEntries>().get_shown().iter().find(|e| e.id == "home").map(|e| e.text.to_string()).unwrap_or_default()
 }
 
 fn install(dir: &Path, id: &str, permissions: &str, wasm: &[u8]) {
@@ -313,6 +320,10 @@ pub fn run() {
         check(r, "told the app's language after it started", k.contains(&format!(r#"\"language\":\"{}\""#, marquee_i18n::current().code)), k);
         snapshot(app, "plugins-02-allowed");
         check(r, "its page has an entry in the sidebar", sidebar_has(app, "plugin:bench-hello/picks"), String::new());
+        // Before any entry is left out or any plugin stops (either sets the app's own list from
+        // Rust): its entry only in its group.
+        let own: Vec<String> = app.global::<crate::SidebarEntries>().get_shown().iter().filter(|e| e.page == Page::Plugin).map(|e| e.id.to_string()).collect();
+        check(r, "not among the app's own entries too", own.is_empty(), format!("{own:?}"));
         app.global::<Actions>().invoke_plugin_page_open("plugin:bench-hello/picks".into());
         // Pinned open for the snapshot: its entry beside the page.
         app.global::<Nav>().set_sidebar_pinned(true);
@@ -550,6 +561,10 @@ pub fn run() {
         app.global::<Actions>().invoke_plugin_allow("bench-account".into(), true);
     });
     step!(1200, |st, app, r| {
+        let g = app.global::<crate::SidebarEntries>();
+        let group = g.get_plugin_groups().iter().find(|g| g.id == "plugin:bench-account").map(|g| (g.title.to_string(), g.entries.iter().map(|e| e.id.to_string()).collect::<Vec<_>>()));
+        let apart = !g.get_shown().iter().any(|e| e.page == Page::Plugin);
+        check(r, "in the sidebar under its name, after the app's own entries", apart && group == Some(("BENCH-ACCOUNT".into(), vec!["plugin:bench-account/main".into()])), format!("{group:?}"));
         let row = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-account").map(|p| (p.page.to_string(), p.page_title.to_string()));
         check(r, "its page with sidebar = false: no entry, the other one has; Open on its row", sidebar_has(app, "plugin:bench-account/main") && !sidebar_has(app, "plugin:bench-account/account") && row == Some(("plugin:bench-account/account".into(), "Account".into())), format!("{row:?}"));
         let listed = app.global::<crate::SidebarEntries>().get_all().iter().any(|e| e.id == "plugin:bench-account/main" && e.hint.contains("bench-account"));
@@ -558,6 +573,29 @@ pub fn run() {
         let hidden = !sidebar_has(app, "plugin:bench-account/main") && st.settings.borrow().sidebar_hidden.iter().any(|h| h == "plugin:bench-account/main");
         app.global::<Actions>().invoke_sidebar_toggle("plugin:bench-account/main".into());
         check(r, "its switch there leaves the entry out, kept in sidebar_hidden, and back", hidden && sidebar_has(app, "plugin:bench-account/main"), String::new());
+        app.global::<Actions>().invoke_sidebar_fold("plugin:bench-account".into());
+        let folded = !sidebar_has(app, "plugin:bench-account/main") && g.get_plugin_groups().iter().any(|g| g.id == "plugin:bench-account" && g.folded) && st.settings.borrow().sidebar_folded.iter().any(|f| f == "plugin:bench-account");
+        app.global::<Actions>().invoke_sidebar_fold("plugin:bench-account".into());
+        check(r, "its heading folds its entries away, kept in sidebar_folded, and back", folded && sidebar_has(app, "plugin:bench-account/main") && st.settings.borrow().sidebar_folded.is_empty(), String::new());
+        app.global::<Nav>().set_sidebar_forced(true);
+    });
+    // Another language while a plugin's entries are in the sidebar: the app's own follow it.
+    step!(300, |st, app, _r| {
+        let home = home_entry(app);
+        let was = st.settings.borrow().language.clone();
+        let other = if marquee_i18n::current().code == "de" { "fr" } else { "de" };
+        LANG.with(|l| *l.borrow_mut() = (was, home));
+        crate::language::choose(st, other.into());
+    });
+    step!(500, |st, app, r| {
+        let (was, before) = LANG.with(|l| l.borrow().clone());
+        let now = home_entry(app);
+        check(r, "with its entries in the sidebar, the app's own follow a change of language", !now.is_empty() && now != before && sidebar_has(app, "plugin:bench-account/main"), format!("{before:?} then {now:?}"));
+        crate::language::choose(st, was);
+    });
+    step!(800, |st, app, _r| {
+        snapshot(app, "plugins-07-sidebar");
+        app.global::<Nav>().set_sidebar_forced(false);
         views::go(st, Page::Settings);
         views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
     });

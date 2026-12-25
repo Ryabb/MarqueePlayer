@@ -452,6 +452,10 @@ pub struct Settings {
     /// an id this version does not have (a later version's page) is kept and does nothing, and
     /// the entries that always show (Home, Settings) ignore it.
     pub sidebar_hidden: Vec<String>,
+    /// The running plugins' groups of the sidebar folded away under their headings, by their id
+    /// (`plugin:<id>`; `sidebar.rs`, `fold`). Settings files from before it load with all open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sidebar_folded: Vec<String>,
     /// Settings > Interface > Language: a language's code (`marquee_i18n::LANGUAGES`, "fr",
     /// "en-US"), or empty to follow the system's (`language.rs`). A code this version does not
     /// have follows the system's too, and is kept.
@@ -574,6 +578,7 @@ impl Default for Settings {
             theme: String::new(),
             follow_art: None,
             sidebar_hidden: Vec::new(),
+            sidebar_folded: Vec::new(),
             plugins: BTreeMap::new(),
             plugin_update_check: false,
             plugin_update_checked_at: 0,

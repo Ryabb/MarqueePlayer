@@ -1224,6 +1224,9 @@ export global Actions {
     callback hero-select(int, int);
     // Settings > Interface > Sidebar: an entry (its id) shown or left out.
     callback sidebar-toggle(string);
+    // A running plugin's heading in the sidebar pressed: its entries (`plugin:<id>`) folded away,
+    // or back.
+    callback sidebar-fold(string);
     callback open-playlist(int);
     // A playlist in the sidebar, ordinary or smart: play it from its first track, or shuffled.
     callback play-playlist(int, bool /* shuffled */);

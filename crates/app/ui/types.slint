@@ -446,6 +446,14 @@ export struct SidebarEntry {
     // Settings > Interface: where else the page opens from.
     hint: string,
 }
+// A running plugin's entries in the sidebar, under its name (sidebar.rs): `plugin:<id>`. Folded,
+// it has no entries.
+export struct SidebarGroup {
+    id: string,
+    title: string,
+    folded: bool,
+    entries: [SidebarEntry],
+}
 // A radio station (radio/mod.rs): one of your stations, or a directory result.
 export struct StationRow {
     // Your station's number (-1: not one of yours), and where it is in its list.

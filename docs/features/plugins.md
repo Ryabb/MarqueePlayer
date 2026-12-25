@@ -67,9 +67,11 @@ plugin stores, and one that goes wrong is stopped without taking the app with it
 
 ## A plugin's pages
 
-A plugin's pages have entries in the sidebar, after the app's own, and Back and Forward return
-to them like any page. Settings > Interface > Sidebar lists them with the app's own, so you can
-leave any of them out. A plugin can keep a page out of the sidebar itself, one for signing in
+A plugin's pages have entries in the sidebar under the plugin's name, after the app's own: a
+click on the name (or Enter or Space on it) folds them away, and again brings them back. Back
+and Forward return to them like any page. Settings > Interface > Sidebar lists them with the
+app's own, so you can leave any of them out. With no plugin running, the sidebar is as it is
+without plugins. A plugin can keep a page out of the sidebar itself, one for signing in
 say: **Open** on its row in Settings > Connections > Plugins opens it, and so can a button on
 its other pages. The app draws them with its own lists, buttons, switches and tiles, so
 they follow your theme and work with the keyboard and a screen reader. Their words are the

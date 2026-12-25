@@ -3,7 +3,8 @@
 ## The window
 
 - **Sidebar** (left): slides in at the left edge or from ☰; `Ctrl+B` pins it. Under its pages:
-  your playlists and, under **STATIONS**, your [radio stations](radio.md).
+  each running [plugin](plugins.md)'s pages under its name (a click on the name folds them
+  away), your playlists and, under **STATIONS**, your [radio stations](radio.md).
 - **Queue** (right): slides in at the right edge or from the queue button; `Ctrl+Q` pins it.
   Drag rows to reorder, × to remove, double-click to play. Drop albums or tracks on it to insert
   them; a drop on the right edge appends.

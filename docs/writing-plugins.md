@@ -272,13 +272,13 @@ again until the app starts again.
 
 ## Pages
 
-Each page in a running plugin's manifest has an entry in the sidebar, after the app's own and
-before Now playing and Settings, with the icon it names: `albums`, `bar-chart`, `clock`,
-`cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
-`sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
-plugin hears `page_opened` each time it is opened. Turned off, or stopped with an error, its
-entries go, and a page of it on screen gives way to Home. The user can leave any of them out
-of the sidebar in Settings > Interface > Sidebar.
+Each page in a running plugin's manifest has an entry in the sidebar, under the plugin's `name`
+after the app's own entries (a heading the user can fold them away under), with the icon it
+names: `albums`, `bar-chart`, `clock`, `cloud`, `download`, `flame`, `heart`, `link`, `person`,
+`playlist`, `radio`, `search`, `sparkle` or `tag` (a note for any other). Back and Forward
+return to it like any page, and the plugin hears `page_opened` each time it is opened. Turned
+off, or stopped with an error, its entries go, and a page of it on screen gives way to Home.
+The user can leave any of them out of the sidebar in Settings > Interface > Sidebar.
 
 A page with `sidebar = false` has no entry: a page for signing in, say, that is opened once. The
 plugin's row in Settings > Connections > Plugins has an **Open** button for the first such page,

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Page, SidebarEntry, SoundChoice } from "types.slint";
+import { Page, SidebarEntry, SidebarGroup, SoundChoice } from "types.slint";
 import { Nav, Player, Queue, Playlists, Backdrop, Actions, AboutView, Chrome, Library, Server, Focus, Keys, Equalizer, Visualizer, Radio, Sound, Output, Plugins } from "stores.slint";
 import { Icon, Icons, IconButton, Cover, Slider, ArtistLinks, LinkText, FocusRing, FocusTarget, MarqueeText, TipAbove, TextButton, Segmented, Switch } from "widgets.slint";
 import { StationLogo, LivePill, LiveCard } from "radio.slint";
@@ -121,7 +121,9 @@ component NavItem inherits Rectangle {
 // where else the page opens from (said beside its switch). The sidebar marks an entry as the
 // current page by `Sidebar.family`.
 export global SidebarEntries {
-    in-out property <[SidebarEntry]> all: [
+    // The app's own entries, in the language shown: sidebar.rs builds `all` from them each time,
+    // with the running plugins' pages.
+    out property <[SidebarEntry]> builtin: [
         { id: "home", glyph: Icons.home, text: @tr("Home"), page: Page.home, fixed: true, hint: @tr("Always shown.") },
         { id: "albums", glyph: Icons.albums, text: @tr("Albums"), page: Page.albums, hint: "" },
         { id: "artists", glyph: Icons.person, text: @tr("Artists"), page: Page.artists, hint: "" },
@@ -133,14 +135,87 @@ export global SidebarEntries {
         { id: "now_playing", glyph: Icons.expand, text: @tr("Now playing"), page: Page.now-playing, hint: "" },
         { id: "settings", glyph: Icons.settings, text: @tr("Settings"), page: Page.settings, fixed: true, hint: @tr("Always shown.") },
     ];
+    in-out property <[SidebarEntry]> all: builtin;
     // The entries the sidebar shows: all of them until the settings are read.
     in-out property <[SidebarEntry]> shown: all;
+    // The running plugins' pages, each plugin's under its name after the app's own entries
+    // (sidebar.rs); none while no plugin with pages runs.
+    in-out property <[SidebarGroup]> plugin-groups;
     // The playlists listed under the entries (and the heading over them), or left out
     // (Settings > Interface: `sidebar_hidden` has "playlists_list"; sidebar.rs).
     in-out property <bool> playlists-list: true;
     // Your radio stations under the playlists (and the STATIONS heading over them), or left
     // out (Settings > Interface: `sidebar_hidden` has "stations_list").
     in-out property <bool> stations-list: true;
+}
+
+// A running plugin's heading in the sidebar, over its pages' entries: a click, Enter or Space
+// folds them away, or back. A button that says whether it is expanded, to a screen reader.
+component SidebarHead inherits Rectangle {
+    in property <string> text;
+    in property <bool> folded;
+    in property <bool> tabbable: true;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.dur-hover; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-expandable: true;
+    accessible-expanded: !root.folded;
+    accessible-action-default => { root.clicked(); }
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        enabled: root.tabbable;
+        focus-on-click: false;
+        key-pressed(ev) => {
+            if (ev.text == Key.Return || ev.text == " ") && !ev.modifiers.control && !ev.modifiers.alt {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        focus-gained => { Focus.zone = "sidebar"; }
+        focus-lost => {
+            if Focus.zone == "sidebar" { Focus.zone = ""; }
+        }
+    }
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            font-size: Theme.font-small;
+            font-weight: 700;
+            color: ta.has-hover ? Theme.text : Theme.text-dim;
+            letter-spacing: 1px;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 16px;
+            glyph: root.folded ? Icons.chevron-right : Icons.chevron-down;
+            color: Theme.text-faint;
+            // Quiet until pointed at, but a folded group says that it is one.
+            opacity: root.folded || ta.has-hover || fs.has-focus ? 1 : 0;
+            animate opacity { duration: Theme.dur-hover; }
+        }
+    }
+    FocusRing { shown: fs.has-focus; radius: Theme.radius-control; inset: true; }
 }
 
 // One of your stations in the sidebar: a click plays it; a red dot while it is on air.
@@ -336,15 +411,33 @@ export component Sidebar inherits Rectangle {
                     }
                 }
                 // Left out (Settings > Interface), an entry is not there at all: Tab never stops on it.
-                // A plugin's page (Page.plugin) is told apart by its entry's id.
                 for e in SidebarEntries.shown: NavItem {
                     glyph: e.glyph;
                     text: e.text;
                     tabbable: root.open;
-                    current: root.family(Nav.page) == e.page && (e.page != Page.plugin || Plugins.open == e.id);
-                    clicked => {
-                        Nav.sidebar-forced = false;
-                        if e.page == Page.plugin { Actions.plugin-page-open(e.id); } else { Nav.go(e.page); }
+                    current: root.family(Nav.page) == e.page;
+                    clicked => { Nav.sidebar-forced = false; Nav.go(e.page); }
+                }
+                // Each running plugin's pages under its name, folded away by its heading; a plugin's
+                // page (Page.plugin) is told apart by its entry's id.
+                for grp in SidebarEntries.plugin-groups: VerticalLayout {
+                    padding-top: 10px;
+                    spacing: 4px;
+                    SidebarHead {
+                        text: grp.title;
+                        folded: grp.folded;
+                        tabbable: root.open;
+                        clicked => { Actions.sidebar-fold(grp.id); }
+                    }
+                    for e in grp.entries: NavItem {
+                        glyph: e.glyph;
+                        text: e.text;
+                        tabbable: root.open;
+                        current: Nav.page == Page.plugin && Plugins.open == e.id;
+                        clicked => {
+                            Nav.sidebar-forced = false;
+                            Actions.plugin-page-open(e.id);
+                        }
                     }
                 }
                 Rectangle { height: 14px; }
