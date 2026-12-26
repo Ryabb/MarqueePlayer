@@ -288,10 +288,12 @@ is checked is refused too. The name is looked up again when the request is sent,
 pointed elsewhere in between (DNS rebinding) is not caught.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
-the plugin may reach, and not one on the local network by a name that does not show it, following
-a redirect only to the same host. It may be PNG, JPEG or WebP,
-up to 4 MiB and 2048 pixels a side; it is kept in memory for the session, and one that cannot be had is not asked for
-again until the app starts again.
+the plugin may reach, and not one on the local network by a name that does not show it,
+following a redirect only to the same host. Its address is up to 2048 bytes (a tile with a
+longer one is refused). It may be PNG, JPEG or WebP, up to 4 MiB and 2048 pixels a side; it is
+kept in memory for the session, and one that cannot be had is not asked for again until the
+app starts again. The first 120 tiles of a page, and of a Search section, are shown with their
+pictures; the rest keep their placeholder.
 
 ## Pages
 

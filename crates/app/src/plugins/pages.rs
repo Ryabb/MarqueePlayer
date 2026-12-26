@@ -18,6 +18,10 @@ use crate::nav::Route;
 use crate::state::State;
 use crate::{AppWindow, Icons, Page, PluginBlock, PluginButton, PluginTile, Plugins, SidebarEntry};
 
+/// Tiles of a page (or of a Search section) shown with a picture, at most: what they take in
+/// memory is bounded (`images::KEEP_PX`), and all of them can be kept at once (`images::MAX_KEPT`).
+pub(super) const MAX_PICTURED: usize = 120;
+
 thread_local! {
     /// What each page last showed, by plugin and page.
     static SHOWN: RefCell<HashMap<(String, String), Vec<Node>>> = RefCell::new(HashMap::new());
@@ -283,7 +287,9 @@ fn flatten(plugin: &str, nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>)
             Body::Tiles { tiles } => {
                 // Called by the section it is in, for a screen reader.
                 let section = out.iter().rev().find(|h| h.kind == 0 && h.depth < depth).map(|h| h.text.clone()).unwrap_or_default();
-                out.push(PluginBlock { kind: 7, text: section, tiles: plugin_tiles(plugin, tiles), ..b });
+                let pictured: usize = out.iter().filter(|h| h.kind == 7).map(|h| h.tiles.iter().filter(|t| !t.url.is_empty()).count()).sum();
+                let tiles = plugin_tiles(plugin, tiles, MAX_PICTURED.saturating_sub(pictured));
+                out.push(PluginBlock { kind: 7, text: section, tiles, ..b });
             }
         }
     }
@@ -294,15 +300,17 @@ fn plugin_buttons<'a>(buttons: impl IntoIterator<Item = &'a RowButton>) -> Model
     ModelRc::new(VecModel::from(buttons))
 }
 
-/// Each with its picture if it has come, else asked for (`images::get`).
-fn plugin_tiles(plugin: &str, tiles: &[Tile]) -> ModelRc<PluginTile> {
-    let tiles: Vec<PluginTile> = tiles.iter().map(|t| {
-        let image = super::images::get(plugin, &t.image);
+/// Each with its picture if it has come, else asked for (`images::get`); those after the first
+/// `pictured` keep their placeholder.
+fn plugin_tiles(plugin: &str, tiles: &[Tile], pictured: usize) -> ModelRc<PluginTile> {
+    let tiles: Vec<PluginTile> = tiles.iter().enumerate().map(|(i, t)| {
+        let url = if i < pictured { t.image.as_str() } else { "" };
+        let image = super::images::get(plugin, url);
         PluginTile {
             id: t.id.as_deref().unwrap_or("").into(),
             title: t.title.as_str().into(),
             line: t.line.as_str().into(),
-            url: t.image.as_str().into(),
+            url: url.into(),
             has_image: image.is_some(),
             image: image.unwrap_or_default(),
             tint: crate::covers::tint_for(&t.title),
@@ -418,5 +426,15 @@ mod tests {
         let mut out = Vec::new();
         flatten("p", &tree, 0, &mut out);
         assert_eq!((out[2].kind, out[2].text.as_str()), (7, "Picks"), "called by the section it is in");
+    }
+
+    #[test]
+    fn only_the_first_tiles_of_a_page_are_given_their_pictures() {
+        let tiles = |n: usize| serde_json::json!({"kind": "tiles", "tiles": (0..n).map(|i| serde_json::json!({"title": "T", "image": format!("https://e.test/{i}.png")})).collect::<Vec<_>>()});
+        let tree: Vec<Node> = serde_json::from_value(serde_json::json!([tiles(100), tiles(30)])).unwrap();
+        let mut out = Vec::new();
+        flatten("p", &tree, 0, &mut out);
+        let with = |b: &PluginBlock| b.tiles.iter().filter(|t| !t.url.is_empty()).count();
+        assert_eq!((with(&out[0]), with(&out[1]), out[1].tiles.row_count()), (100, MAX_PICTURED - 100, 30));
     }
 }

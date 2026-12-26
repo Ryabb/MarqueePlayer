@@ -1,6 +1,7 @@
 //! The pictures of a plugin's tiles (pages.rs): each fetched from where the tile says, only
 //! from a host the plugin may reach (its `network`, as its own requests, `net::inside` too; a
-//! redirect is followed only to the same host), on a few threads of their own (`mp-plugin-images`, `WORKERS`).
+//! redirect is followed only to the same host), on a few threads of their own
+//! (`mp-plugin-images`, `WORKERS`).
 //! What comes is decoded as a station logo is (`radio::logos`: at most its `MAX_BYTES`), with
 //! a tile's limits (`MAX_SIDE`, `MAX_ALLOC`), scaled to `KEEP_PX` at most, and kept for the
 //! session, in memory only, the last `MAX_KEPT` of them. One that cannot be had is not asked
@@ -20,8 +21,9 @@ use crate::state::State;
 
 /// Pictures are kept at most this big: a tile's, twice over.
 const KEEP_PX: u32 = 400;
-/// Pictures kept, of all plugins together: the oldest go first.
-const MAX_KEPT: usize = 300;
+/// Pictures kept, of all plugins together: the oldest go first. A page's and a Search
+/// section's (`pages::MAX_PICTURED` each) together, so neither is asked for again in turn.
+const MAX_KEPT: usize = 2 * super::pages::MAX_PICTURED;
 const WORKERS: usize = 4;
 /// Pictures waiting for a worker, of all plugins together.
 const QUEUE: usize = 64;
