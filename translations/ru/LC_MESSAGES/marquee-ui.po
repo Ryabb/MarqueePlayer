@@ -4205,8 +4205,8 @@ msgid "Is told what you search for."
 msgstr "Узнаёт, что вы ищете."
 
 #: crates/app/src/plugins/mod.rs
-msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
-msgstr "Узнаёт, что играет из вашей очереди и сколько в ней осталось, и добавляет треки в её конец."
+msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
+msgstr "Узнаёт, что играет из вашей очереди и что будет дальше, добавляет треки в её конец и включает треки, когда вы нажимаете его кнопки."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."

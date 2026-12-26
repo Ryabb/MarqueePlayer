@@ -4174,8 +4174,8 @@ msgid "Is told what you search for."
 msgstr "Fica sabendo o que você pesquisa."
 
 #: crates/app/src/plugins/mod.rs
-msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
-msgstr "Fica sabendo o que toca da sua fila e quanto falta, e adiciona músicas ao final dela."
+msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
+msgstr "Fica sabendo o que toca da sua fila e o que vem a seguir, adiciona músicas ao final dela e toca músicas quando você aperta os botões dele."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
