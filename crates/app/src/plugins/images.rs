@@ -1,7 +1,7 @@
 //! The pictures of a plugin's tiles (pages.rs): each fetched from where the tile says, only
 //! from a host the plugin may reach (its `network`, as its own requests, `net::inside` too; a
-//! redirect is followed only to the same host), on a few threads of their own
-//! (`mp-plugin-images`, `WORKERS`).
+//! redirect is followed only to a host it may reach, checked as the first is, and never from
+//! https to http), on a few threads of their own (`mp-plugin-images`, `WORKERS`).
 //! What comes is decoded as a station logo is (`radio::logos`: at most its `MAX_BYTES`), with
 //! a tile's limits (`MAX_SIDE`, `MAX_ALLOC`), scaled to `KEEP_PX` at most, and kept for the
 //! session, in memory only, the last `MAX_KEPT` of them. One that cannot be had is not asked
@@ -45,7 +45,7 @@ thread_local! {
     static ORDER: RefCell<VecDeque<Key>> = const { RefCell::new(VecDeque::new()) };
     /// Handed to the workers, not settled yet.
     static ASKED: RefCell<HashSet<Key>> = RefCell::new(HashSet::new());
-    static WORKER: RefCell<Option<Sender<Key>>> = const { RefCell::new(None) };
+    static WORKER: RefCell<Option<Sender<(Key, super::Reach)>>> = const { RefCell::new(None) };
 }
 
 /// Plugins forgotten since they last asked for a picture: the workers fetch none of theirs.
@@ -62,9 +62,7 @@ pub fn get(plugin: &str, url: &str) -> Option<slint::Image> {
     if let Some(found) = LOADED.with(|l| l.borrow().get(&key).cloned()) {
         return found;
     }
-    if !super::may_reach(plugin, url) {
-        return None;
-    }
+    let reach = super::reach(plugin).filter(|r| r.allows(url))?;
     let ask = ASKED.with(|a| {
         let mut a = a.borrow_mut();
         !a.contains(&key) && a.iter().filter(|(p, _)| p == plugin).count() < MAX_ASKED && a.insert(key.clone())
@@ -72,7 +70,7 @@ pub fn get(plugin: &str, url: &str) -> Option<slint::Image> {
     if ask {
         GONE.lock().unwrap_or_else(PoisonError::into_inner).retain(|p| p != plugin);
         let tx = WORKER.with(|w| w.borrow_mut().get_or_insert_with(spawn_workers).clone());
-        if tx.try_send(key.clone()).is_err() {
+        if tx.try_send((key.clone(), reach)).is_err() {
             ASKED.with(|a| a.borrow_mut().remove(&key));
         }
     }
@@ -87,15 +85,17 @@ pub fn forget(plugin: &str) {
     GONE.lock().unwrap_or_else(PoisonError::into_inner).push(plugin.into());
 }
 
-fn spawn_workers() -> Sender<Key> {
-    let (tx, rx) = bounded::<Key>(QUEUE);
+fn spawn_workers() -> Sender<(Key, super::Reach)> {
+    let (tx, rx) = bounded::<(Key, super::Reach)>(QUEUE);
     for _ in 0..WORKERS {
         let rx = rx.clone();
         let _ = std::thread::Builder::new().name("mp-plugin-images".into()).spawn(move || {
             // Ends when the app's side is gone.
-            while let Ok(key) = rx.recv() {
+            while let Ok((key, reach)) = rx.recv() {
                 let gone = GONE.lock().unwrap_or_else(PoisonError::into_inner).contains(&key.0);
-                let pixels = if gone || super::net::inside(&key.0, &key.1).is_some() { None } else { crate::radio::logos::fetch(&key.1, true).and_then(|b| picture(&b)) };
+                // The first address and each it is sent on to, alike.
+                let allowed = |url: &str| reach.allows(url) && super::net::inside(&key.0, url).is_none();
+                let pixels = if gone || !allowed(&key.1) { None } else { crate::radio::logos::fetch(&key.1, Some(&allowed)).and_then(|b| picture(&b)) };
                 crate::state::post(move |st| settled(st, key, pixels));
             }
         });

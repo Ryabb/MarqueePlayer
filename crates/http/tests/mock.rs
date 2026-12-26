@@ -305,6 +305,22 @@ fn an_unreachable_server_is_a_network_error_without_the_url() {
 }
 
 #[test]
+fn a_checked_download_follows_redirects_only_to_the_addresses_allowed() {
+    let (there, there_seen) = serve("/p.png", |_, c| {
+        write_head(c, "200 OK", &["Content-Length: 2".into()]);
+        c.write_all(b"ok").unwrap();
+    });
+    let to = there.clone();
+    let (url, _) = serve("/p.png", move |_, c| write_head(c, "302 Found", &[format!("Location: {to}"), "Content-Length: 0".into()]));
+    let mut sink = Keep::default();
+    let d = http_client::download_checked(&get(&url, &[], 5000), &mut sink, &|u: &str| u == there).unwrap();
+    assert_eq!((d.head.status, sink.body.as_slice()), (200, &b"ok"[..]));
+    let asked = there_seen.lock().unwrap().len();
+    assert!(http_client::download_checked(&get(&url, &[], 5000), &mut Keep::default(), &|u: &str| u == url).is_err());
+    assert_eq!(there_seen.lock().unwrap().len(), asked, "the address not allowed is never asked");
+}
+
+#[test]
 fn same_server_calls_refuse_other_addresses_and_follow_same_server_paths() {
     // Same scheme, host and port: followed across request, request_bytes and download.
     let (url, seen) = serve("/rest/ping.view?u=alice&t=secrettoken&s=secretsalt", |req, c| {

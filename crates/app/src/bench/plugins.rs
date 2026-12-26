@@ -17,8 +17,9 @@
 //!   the albums it left out in the page's own; turned off, the page as the app arranges it,
 //!   and an answer that comes after it was turned off left out;
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
-//!   pictures asked only of the host it was allowed (a stand-in on this machine), a
-//!   placeholder for the one that is not there; Tab, Right and Enter press the second; a
+//!   pictures asked only of the hosts it was allowed (stand-ins on this machine), a
+//!   placeholder for the one that is not there, one sent on to another host it may reach
+//!   shown, one sent elsewhere never asked for; Tab, Right and Enter press the second; a
 //!   secret field, its text hidden; a domain it may reach all of shown in its row as written;
 //! - one allowed `search`: told what is searched once typing stops, its section under the
 //!   library's results; told again when typed on and back; an answer for another query left
@@ -174,13 +175,17 @@ fn sections(app: &AppWindow) -> Vec<(String, Vec<i64>)> {
 /// The paths a stand-in was asked for.
 type Asked = Rc<RefCell<Option<std::sync::Arc<std::sync::Mutex<Vec<String>>>>>>;
 
-/// A stand-in for a plugin's picture host, on a loopback port: `/cover.png` is a picture, any
-/// other path a 404. Its root, and the paths it is asked for.
-fn pictures() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+/// A stand-in for a plugin's picture host, on a loopback port: `/cover.png` is a picture, each
+/// of `moved` a redirect to its address, any other path a 404. Its root, and the paths it is
+/// asked for.
+fn pictures(moved: Vec<(&'static str, String)>) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     let img = image::RgbaImage::from_fn(240, 240, |x, y| image::Rgba([40 + (x / 2) as u8, 90, 60 + (y / 2) as u8, 255]));
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).expect("a PNG");
-    stand_in("image/png", move |path| (path == "/cover.png").then(|| png.clone()))
+    stand_in("image/png", move |path| match moved.iter().find(|m| m.0 == path) {
+        Some((_, to)) => Some(format!("Location: {to}").into_bytes()),
+        None => (path == "/cover.png").then(|| png.clone()),
+    })
 }
 
 /// bench-updating's release 1.1.0 (`plugins/update/fixtures`), signed with `UPDATE_KEY`.
@@ -209,8 +214,9 @@ fn releases(forged: std::sync::Arc<std::sync::atomic::AtomicBool>) -> (String, s
     })
 }
 
-/// A stand-in on a loopback port, answering each path with `serve`'s bytes, as `kind`, or a
-/// 404. Its root, and the paths it is asked for.
+/// A stand-in on a loopback port, answering each path with `serve`'s bytes, as `kind` (a 302
+/// to the address of bytes `Location: <address>`), or a 404. Its root, and the paths it is
+/// asked for.
 fn stand_in(kind: &'static str, serve: impl Fn(&str) -> Option<Vec<u8>> + Send + 'static) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
@@ -231,10 +237,11 @@ fn stand_in(kind: &'static str, serve: impl Fn(&str) -> Option<Vec<u8>> + Send +
                 }
                 let path = String::from_utf8_lossy(&req).split(' ').nth(1).unwrap_or_default().to_owned();
                 let body = serve(&path);
-                let status = if body.is_some() { "200 OK" } else { "404 Not Found" };
-                let body = body.unwrap_or_default();
+                let to = body.as_ref().and_then(|b| b.strip_prefix(b"Location: ")).map(|to| format!("Location: {}\r\n", String::from_utf8_lossy(to)));
+                let status = if to.is_some() { "302 Found" } else if body.is_some() { "200 OK" } else { "404 Not Found" };
+                let body = if to.is_some() { Vec::new() } else { body.unwrap_or_default() };
                 seen.lock().unwrap().push(path);
-                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = write!(c, "HTTP/1.1 {status}\r\n{}Content-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", to.unwrap_or_default(), body.len());
                 let _ = c.write_all(&body);
             }
         })
@@ -506,19 +513,25 @@ pub fn run() {
     });
 
     // ---- a page of tiles -------------------------------------------------------------------
-    // Their pictures from a stand-in on this machine, the one host the plugin is allowed: one
-    // there, one it has not, and one on a host the plugin was not allowed, never asked for.
-    let asked: Asked = Rc::default();
-    let a = asked.clone();
+    // Their pictures from a stand-in on this machine, a host the plugin is allowed: one there,
+    // one it has not, one on a host the plugin was not allowed, never asked for, and two sent
+    // on: to another host it is allowed, followed, and to one it is not, never asked.
+    let (asked, there, away): (Asked, Asked, Asked) = Default::default();
+    let (a, t, w) = (asked.clone(), there.clone(), away.clone());
     step!(500, move |st, app, _r| {
-        let (root, paths) = pictures();
+        let (there_root, there_paths) = pictures(vec![]);
+        let (away_root, away_paths) = pictures(vec![]);
+        let (root, paths) = pictures(vec![("/moved.png", format!("{there_root}/cover.png")), ("/away.png", format!("{away_root}/cover.png"))]);
         *a.borrow_mut() = Some(paths);
+        *t.borrow_mut() = Some(there_paths);
+        *w.borrow_mut() = Some(away_paths);
         let reply = format!(r#"{{"actions": [{{"type": "show_page", "page": "discover", "children": [{{"kind": "section", "title": "Picked for you", "children": [{{"kind": "tiles", "tiles": [
             {{"id": "album:1", "title": "First Light", "line": "Aardvark Quartet", "image": "{root}/cover.png"}}, {{"id": "album:2", "title": "Second Wind", "line": "The Example Ensemble", "image": "{root}/missing.png"}},
-            {{"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true, "image": "https://img.example.test/a.png"}}]}}]}},
+            {{"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true, "image": "https://img.example.test/a.png"}},
+            {{"id": "album:3", "title": "Third Way", "line": "Sent on", "image": "{root}/moved.png"}}, {{"id": "album:4", "title": "Fourth Wall", "line": "Sent away", "image": "{root}/away.png"}}]}}]}},
             {{"kind": "section", "title": "Sign in", "children": [{{"id": "password", "kind": "field", "label": "Password", "value": "hunter2", "secret": true}}]}}]}}]}}"#).replace('\n', "");
-        let host = root.trim_start_matches("http://");
-        install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\", \"*.example.net\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
+        let (host, there_host) = (root.trim_start_matches("http://"), there_root.trim_start_matches("http://"));
+        install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\", \"{there_host}\", \"*.example.net\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-tiles".into(), true);
     });
@@ -527,14 +540,18 @@ pub fn run() {
         let blocks = app.global::<Plugins>().get_blocks();
         let tiles: Vec<_> = blocks.row_data(1).map(|b| b.tiles.iter().map(|t| (t.id.to_string(), t.title.to_string(), t.round, t.has_image)).collect()).unwrap_or_default();
         check(r, "its tiles drawn as one block, the artist's round, a picture where it could be had and a placeholder where not", blocks.row_count() == 4 && blocks.row_data(1).is_some_and(|b| b.kind == 7)
-            && tiles == [("album:1".into(), "First Light".into(), false, true), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false)], format!("{tiles:?}"));
+            && tiles == [("album:1".into(), "First Light".into(), false, true), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false),
+                ("album:3".into(), "Third Way".into(), false, true), ("album:4".into(), "Fourth Wall".into(), false, false)], format!("{tiles:?}"));
         let secret = blocks.row_data(3).map(|b| (b.kind, b.id.to_string(), b.secret));
         check(r, "a secret field hides what it holds", secret == Some((4, "password".into(), true)), format!("{secret:?}"));
         let hint = row(app, "bench-tiles").map(|r| r.1).unwrap_or_default();
         check(r, "a domain it may reach all of shown in its row as written", hint.contains(", *.example.net."), hint);
         let mut paths = asked.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
         paths.sort();
-        check(r, "pictures asked only of the host it was allowed, once each", paths == ["/cover.png", "/missing.png"], format!("{paths:?}"));
+        check(r, "pictures asked only of the host it was allowed, once each", paths == ["/away.png", "/cover.png", "/missing.png", "/moved.png"], format!("{paths:?}"));
+        let sent = |a: &Asked| a.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
+        let (there, away) = (sent(&there), sent(&away));
+        check(r, "a picture sent on to another host it may reach followed, one sent elsewhere never asked for", there == ["/cover.png"] && away.is_empty(), format!("{there:?} {away:?}"));
         snapshot(app, "plugins-05-tiles");
         // The keyboard: Tab to the tiles (the page's first stop), Right to the second.
         app.invoke_focus_shortcuts();
@@ -670,7 +687,7 @@ pub fn run() {
     let stand_in: Rc<RefCell<String>> = Rc::default();
     let (a, h) = (hosts_asked.clone(), stand_in.clone());
     step!(500, move |st, app, _r| {
-        let (root, paths) = pictures();
+        let (root, paths) = pictures(vec![]);
         *a.borrow_mut() = Some(paths);
         let reply = format!(r#"{{"actions": [{{"type": "http", "id": "h", "method": "GET", "url": "{root}/cover.png"}}]}}"#);
         *h.borrow_mut() = root.trim_start_matches("http://").to_string();

@@ -101,8 +101,9 @@ say: **Open** on its row in Settings > Connections > Plugins opens it, and so ca
 its other pages. The app draws them with its own lists, buttons, switches and tiles, so
 they follow your theme and work with the keyboard and a screen reader. Their words are the
 plugin's own: it is told the language you chose, and writes in it if it can. A tile's picture
-comes only from a host the plugin may reach; until it has come, or when it cannot be had, the
-tile shows a coloured placeholder, as an album without a cover does.
+comes only from a host the plugin may reach, and is followed only to another of those when it
+is sent on; until it has come, or when it cannot be had, the tile shows a coloured
+placeholder, as an album without a cover does.
 
 ## Artist pages
 

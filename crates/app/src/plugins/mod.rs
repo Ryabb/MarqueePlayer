@@ -555,9 +555,25 @@ fn show(st: &Rc<State>) {
 /// Whether the running plugin `id` may reach `url`'s host, as its requests may
 /// (`plugin_host::policy`): a host it was allowed, or the signed-in server for `$server`.
 fn may_reach(id: &str, url: &str) -> bool {
-    let Ok(host) = plugin_host::policy::authority(url) else { return false };
+    reach(id).is_some_and(|r| r.allows(url))
+}
+
+/// What the running plugin `id` may reach, to check addresses with off the UI thread.
+fn reach(id: &str) -> Option<Reach> {
     let server = SERVER.with(|s| s.borrow().as_ref().and_then(|s| s.url.as_deref()).and_then(|u| plugin_host::policy::authority(u).ok()));
-    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && e.found.manifest.id == id && e.granted.may_reach(&host, server.as_deref())))
+    PLUGINS.with(|p| p.borrow().iter().find(|e| e.worker.is_some() && e.found.manifest.id == id).map(|e| Reach { granted: e.granted.clone(), server }))
+}
+
+/// A running plugin's network as it was allowed, and the signed-in server's host then.
+struct Reach {
+    granted: Permissions,
+    server: Option<String>,
+}
+
+impl Reach {
+    fn allows(&self, url: &str) -> bool {
+        plugin_host::policy::authority(url).is_ok_and(|host| self.granted.may_reach(&host, self.server.as_deref()))
+    }
 }
 
 fn current_server() -> Option<ServerInfo> {

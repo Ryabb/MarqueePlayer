@@ -20,8 +20,9 @@
 //! them here instead, alike on both systems: only to the same scheme, host and port, with the
 //! headers kept; a redirect anywhere else (including a downgrade from https to http) is an
 //! error, so a sign-in never goes to another server and never goes missing on the way (the
-//! server would say "not signed in"). Otherwise each system follows them its own way (WinHTTP
-//! never from https to http; ureq to anywhere). No cookies are kept, on either system: a request
+//! server would say "not signed in"). One made through [`download_checked`] follows them here
+//! too, only to the addresses its caller allows and never from https to http. Otherwise each
+//! system follows them its own way (WinHTTP never from https to http; ureq to anywhere). No cookies are kept, on either system: a request
 //! carries only the headers its caller gives. Nothing here logs, and no error message
 //! carries a URL: the Subsonic client's URLs hold its token.
 
@@ -348,7 +349,7 @@ fn request_within(req: &Request, max_time: std::time::Duration, same_server_only
         }
     }
     let mut c = Collect { body: Vec::new(), too_big: false, deadline: std::time::Instant::now() + max_time, too_long: false };
-    let d = download_with_policy(req, &mut c, same_server_only)?;
+    let d = download_with_policy(req, &mut c, same_server_only, None)?;
     if c.too_big {
         return Err(HttpError::Network(format!("the response is larger than {} MB", MAX_BODY >> 20)));
     }
@@ -368,16 +369,23 @@ fn request_within(req: &Request, max_time: std::time::Duration, same_server_only
 /// flag of the caller's is best checked in [`Sink::chunk`]: while the server sends nothing
 /// the call waits in the system's receive, which only the timeout ends.
 pub fn download(req: &Request, sink: &mut dyn Sink) -> Result<Download, HttpError> {
-    download_with_policy(req, sink, false)
+    download_with_policy(req, sink, false, None)
 }
 
 /// Like [`download`], but follows redirects only to the same scheme, host and port (for
 /// requests whose sign-in travels in the URL rather than an `Authorization` header).
 pub fn download_same_server(req: &Request, sink: &mut dyn Sink) -> Result<Download, HttpError> {
-    download_with_policy(req, sink, true)
+    download_with_policy(req, sink, true, None)
 }
 
-fn download_with_policy(req: &Request, sink: &mut dyn Sink, same_server_only: bool) -> Result<Download, HttpError> {
+/// Like [`download`], but follows each redirect here, only to an address `allowed` takes and
+/// never from https to http; one elsewhere is an error (a plugin's picture: each host it is
+/// sent to checked as the first was).
+pub fn download_checked(req: &Request, sink: &mut dyn Sink, allowed: &dyn Fn(&str) -> bool) -> Result<Download, HttpError> {
+    download_with_policy(req, sink, false, Some(allowed))
+}
+
+fn download_with_policy(req: &Request, sink: &mut dyn Sink, same_server_only: bool, allowed: Option<&dyn Fn(&str) -> bool>) -> Result<Download, HttpError> {
     /// Counts what passes, so a short body can be told from a whole one.
     struct Counting<'a> {
         inner: &'a mut dyn Sink,
@@ -395,7 +403,11 @@ fn download_with_policy(req: &Request, sink: &mut dyn Sink, same_server_only: bo
     let mut counting = Counting { inner: sink, received: 0 };
     let signed_in = same_server_only
         || req.headers.iter().any(|h| h.split_once(':').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("authorization")));
-    let (head, stopped) = if signed_in { follow_same_server(req, &mut counting)? } else { system(req, &mut counting, true)? };
+    let (head, stopped) = match allowed {
+        _ if signed_in => follow(req, &mut counting, &same_server_redirect)?,
+        Some(allowed) => follow(req, &mut counting, &|from: &str, location: &str| checked_redirect(from, location, allowed))?,
+        None => system(req, &mut counting, true)?,
+    };
     let received = counting.received;
     let has_body = !req.method.eq_ignore_ascii_case("HEAD") && !matches!(head.status, 100..=199 | 204 | 304);
     if !stopped
@@ -416,11 +428,12 @@ fn system(req: &Request, sink: &mut dyn Sink, follow: bool) -> Result<(Head, boo
     return ureq::download(req, sink, follow);
 }
 
-/// A signed-in request (carrying an `Authorization` header or made via `*_same_server`):
-/// redirects followed here, only to the same scheme, host and port, headers sent again; one
-/// elsewhere (including https to http) is an error. A 303, or a 301/302 after a POST, goes
-/// on as a GET without the body, as the systems' clients do.
-fn follow_same_server(req: &Request, sink: &mut dyn Sink) -> Result<(Head, bool), HttpError> {
+/// A signed-in request (carrying an `Authorization` header or made via `*_same_server`), or one
+/// made via [`download_checked`]: redirects followed here, each where `next` takes it (only to
+/// the same scheme, host and port for a signed-in one), headers sent again; one elsewhere
+/// (including https to http) is an error. A 303, or a 301/302 after a POST, goes on as a GET
+/// without the body, as the systems' clients do.
+fn follow(req: &Request, sink: &mut dyn Sink, next: &dyn Fn(&str, &str) -> Result<String, HttpError>) -> Result<(Head, bool), HttpError> {
     /// Keeps a redirect's head and body from the caller's sink.
     struct Hold<'a> {
         inner: &'a mut dyn Sink,
@@ -443,7 +456,7 @@ fn follow_same_server(req: &Request, sink: &mut dyn Sink) -> Result<(Head, bool)
         let mut hold = Hold { inner: &mut *sink, redirect: None };
         let (head, stopped) = system(&Request { method, url: &url, body, ..req.clone() }, &mut hold, false)?;
         let Some((status, location)) = hold.redirect else { return Ok((head, stopped)) };
-        let next = same_server_redirect(&url, &location)?;
+        let next = next(&url, &location)?;
         if status == 303 || (matches!(status, 301 | 302) && method.eq_ignore_ascii_case("POST")) {
             method = "GET";
             body = &[];
@@ -460,6 +473,16 @@ fn same_server_redirect(from: &str, location: &str) -> Result<String, HttpError>
     let server = |url: &str| split_url(url).map(|(secure, host, port, _)| (secure, host.to_ascii_lowercase(), port));
     if server(&next)? != server(from)? {
         return Err(HttpError::Network("the server redirects to another address (another scheme, host or port), where the sign-in is not sent: use that address instead".into()));
+    }
+    Ok(next)
+}
+
+/// Resolve `location` against `from`, and take it only when `allowed` does and it is no
+/// downgrade from https to http.
+fn checked_redirect(from: &str, location: &str, allowed: &dyn Fn(&str) -> bool) -> Result<String, HttpError> {
+    let next = resolve(from, location);
+    if split_url(from)?.0 && !split_url(&next)?.0 || !allowed(&next) {
+        return Err(HttpError::Network("a redirect to an address it may not reach".into()));
     }
     Ok(next)
 }
@@ -600,6 +623,17 @@ mod tests {
         assert_eq!(resolve("http://h", "/a"), "http://h/a");
         assert_eq!(resolve(b, "HTTPS://other/y"), "https://other/y");
         assert_eq!(resolve(b, "ftp://other/y"), "ftp://other/y");
+    }
+
+    #[test]
+    fn a_checked_redirect_goes_only_where_it_is_allowed() {
+        let allowed = |u: &str| u.starts_with("https://a.example/") || u.contains("://b.example/");
+        assert_eq!(checked_redirect("https://a.example/x", "/y", &allowed).unwrap(), "https://a.example/y");
+        assert_eq!(checked_redirect("https://a.example/x", "https://b.example/z", &allowed).unwrap(), "https://b.example/z");
+        assert_eq!(checked_redirect("http://b.example/x", "http://b.example/z", &allowed).unwrap(), "http://b.example/z");
+        for (from, to) in [("https://a.example/x", "https://c.example/z"), ("https://a.example/x", "http://b.example/z"), ("https://a.example/x", "ftp://b.example/z")] {
+            assert!(checked_redirect(from, to, &allowed).is_err(), "{to}");
+        }
     }
 
     #[test]
