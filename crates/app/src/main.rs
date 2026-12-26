@@ -1297,6 +1297,7 @@ fn wire(app: &AppWindow) {
         state::with(|st| plugins::pages::toggled(st, &id, on));
     });
     a.on_plugin_search_pressed(|plugin, id| plugins::search::pressed(&plugin, &id));
+    a.on_plugin_control_pressed(|plugin, place, id| plugins::controls::pressed(&plugin, &place, &id));
     a.on_plugin_search_submitted(|plugin, id, value| plugins::search::submitted(&plugin, &id, &value));
     a.on_plugin_search_toggled(|plugin, id, on| {
         state::with(|st| plugins::search::toggled(st, &plugin, &id, on));

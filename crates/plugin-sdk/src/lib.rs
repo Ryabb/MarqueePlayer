@@ -29,7 +29,7 @@ pub mod ui;
 
 pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
 pub use plugin_api::message::{MAX_ACTIONS, MAX_AHEAD, MAX_QUEUE_ADD};
-pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, SEARCH, ServerInfo, TrackInfo, label, valid_key};
+pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, QUEUE, SEARCH, ServerInfo, TrackInfo, label, valid_key};
 
 /// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
 /// turn, never two at once. The actions it answers with are carried out in order.
@@ -95,6 +95,11 @@ pub fn queue_add(queue: u64, remote_ids: impl IntoIterator<Item = impl Into<Stri
 /// the library does not have, or `refused`. Needs the `queue` permission.
 pub fn queue_play(remote_ids: impl IntoIterator<Item = impl Into<String>>) -> Action {
     Action::QueuePlay { remote_ids: remote_ids.into_iter().map(Into::into).collect() }
+}
+
+/// Its button `id` (`[[controls]]`) shown on, as a switch is, or off.
+pub fn set_control(id: impl Into<String>, on: bool) -> Action {
+    Action::SetControl { id: id.into(), on }
 }
 
 /// Makes `$plugin` (a [`Plugin`]) the module's: on `wasm32` it exports `mp_alloc`, `mp_free` and
@@ -274,6 +279,8 @@ mod tests {
             fn event(&mut self, event: Event) -> Vec<Action> {
                 match event {
                     Event::Pressed { id, .. } if id == "play" => vec![queue_play(["s-1", "s-2"])],
+                    // Its button in the queue panel, a switch.
+                    Event::Pressed { page, id } if page == QUEUE && id == "keep" => vec![set_control("keep", true)],
                     // Its entry in the menu of a song: radio from that song.
                     Event::MenuChosen { id, track } if id == "radio" => track.remote_id.map(|s| queue_play([s])).into_iter().collect(),
                     _ => vec![],
@@ -284,6 +291,7 @@ mod tests {
         assert_eq!(reply(&mut Mix, pressed), [Action::QueuePlay { remote_ids: vec!["s-1".into(), "s-2".into()] }]);
         let chosen = r#"{"type":"menu_chosen","id":"radio","track":{"title":"T","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":3,"remote_id":"s-0"}}"#;
         assert_eq!(reply(&mut Mix, chosen), [Action::QueuePlay { remote_ids: vec!["s-0".into()] }]);
+        assert_eq!(reply(&mut Mix, r#"{"type":"pressed","page":"$queue","id":"keep"}"#), [Action::SetControl { id: "keep".into(), on: true }]);
     }
 
     #[test]

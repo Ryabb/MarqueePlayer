@@ -40,7 +40,8 @@ pub enum Event {
     /// One of its pages was opened (from the sidebar, or Back and Forward to it): what it shows
     /// is up to date only once the plugin shows it again.
     PageOpened { page: String },
-    /// A button of a page was pressed; `page` is [`SEARCH`] for one of its section of Search.
+    /// A button of a page was pressed; `page` is [`SEARCH`] for one of its section of Search,
+    /// [`QUEUE`] for its button in the queue panel.
     Pressed { page: String, id: String },
     /// Enter was pressed in a field of a page: what it held, at most
     /// [`MAX_VALUE`](crate::ui::MAX_VALUE) characters.
@@ -129,6 +130,8 @@ pub fn prepare_remote_ids(ids: &mut Vec<String>) -> Result<(), String> {
 /// The `page` of a press, Enter or turn in a plugin's section of Search: not a key, so no
 /// page of a manifest is named so.
 pub const SEARCH: &str = "$search";
+/// The `page` of a press of its button in the queue panel (`[[controls]]`, `place = "queue"`).
+pub const QUEUE: &str = "$queue";
 
 /// The longest query told, in characters.
 pub const MAX_QUERY: usize = 100;
@@ -285,6 +288,8 @@ pub enum Action {
     /// library does not have left out; with none left the queue is not touched. Answered with
     /// `queue_added` for the queue it then is, or `refused`. Only with the `queue` permission.
     QueuePlay { remote_ids: Vec<String> },
+    /// One of its buttons (`[[controls]]`) shown on, as a switch is, or off.
+    SetControl { id: String, on: bool },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).
@@ -397,8 +402,9 @@ mod tests {
         assert!(prepare_remote_ids(&mut vec!["x".into(); MAX_QUEUE_ADD + 1]).is_err());
         assert!(prepare_remote_ids(&mut vec!["x".repeat(MAX_REMOTE_ID + 1)]).is_err());
         assert!(prepare_remote_ids(&mut vec!["a\nb".into()]).is_err() && prepare_remote_ids(&mut vec![String::new()]).is_err());
-        let r = Reply::parse(br#"{"actions": [{"type": "queue_play", "remote_ids": ["a1"]}]}"#).unwrap();
-        assert_eq!(r.actions, [Action::QueuePlay { remote_ids: vec!["a1".into()] }]);
+        let r = Reply::parse(br#"{"actions": [{"type": "queue_play", "remote_ids": ["a1"]}, {"type": "set_control", "id": "keep", "on": true}]}"#).unwrap();
+        assert_eq!(r.actions, [Action::QueuePlay { remote_ids: vec!["a1".into()] }, Action::SetControl { id: "keep".into(), on: true }]);
+        assert!(!crate::valid_key(QUEUE));
         let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
         let chosen = serde_json::to_string(&Event::MenuChosen { id: "radio".into(), track }).unwrap();
         assert!(chosen.starts_with(r#"{"type":"menu_chosen","id":"radio","track":{"title":"T""#) && chosen.contains(r#""remote_id":"a1""#), "{chosen}");

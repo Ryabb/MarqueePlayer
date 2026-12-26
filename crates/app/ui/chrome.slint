@@ -1913,6 +1913,18 @@ export component QueueSidebar inherits Rectangle {
                             overflow: elide;
                         }
                     }
+                    // A running plugin's own (plugins/controls.rs); none without plugins.
+                    for b in Plugins.queue-buttons: IconButton {
+                        y: 4px;
+                        glyph: b.glyph;
+                        size: 32px;
+                        icon-size: 18px;
+                        active: b.on;
+                        tabbable: root.open;
+                        zone: "queue";
+                        tooltip: b.tip;
+                        clicked => { Actions.plugin-control-pressed(b.plugin, "$queue", b.id); }
+                    }
                     IconButton {
                         y: 4px;
                         glyph: Icons.shuffle;

@@ -65,6 +65,12 @@ id = "radio"
 label = "Start radio"
 place = "song"               # an entry in the menu of a song
 
+[[controls]]
+id = "keep"
+label = "Keep going"
+place = "queue"              # a button in the queue panel
+icon = "radio"
+
 [update]                     # optional: where its updates are published
 repository = "someone/now-playing-file"
 key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
@@ -205,7 +211,7 @@ timer set uses no time at all until it is sent something.
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
 | `paused`, `resumed` | Only with `listening`. A station is never told: while one plays, the queue's track is `paused` |
 | `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
-| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled` |
+| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled`; `$queue` for its button in the queue panel ([Controls](#controls)) |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `menu_chosen` | One of its entries in the menu of a song was chosen: the entry's `id` and the `track`, as in `track_started` (see [Controls](#controls)) |
@@ -238,6 +244,7 @@ A request's `result` holds one of the three, by name:
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 | `queue_add` | Songs added to the end of the `queue` it was told, by the music server's IDs (`remote_ids`, 1 to 50); never starts playback (see [The queue](#the-queue)). Only with `queue` |
 | `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed`, `submitted` or `menu_chosen` (see [The queue](#the-queue)). Only with `queue` |
+| `set_control` | One of its buttons (`[[controls]]`) shown `on`, as a switch is, or off, by its `id` (see [Controls](#controls)) |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
@@ -505,6 +512,13 @@ does.
   give it that song. It is a press of the user's, so its reply may `open_page` and, with
   `queue`, `queue_play` (radio from that song: play it, then keep the queue going with
   `queue_add`).
+
+- `place = "queue"`: a button in the queue panel's header, before the app's own, with the
+  `icon` named (as a page's is) and its `label` after the plugin's name as its tooltip. One a
+  plugin, and two in all (the first plugins'). Pressing it sends `pressed` with the `page`
+  `$queue` and its `id`, a press like any: its reply may `open_page` or `queue_play`. The plugin
+  may show it on, as a switch is, with `set_control` (`{"type": "set_control", "id": "keep",
+  "on": true}`), and off again; it starts off.
 
 A `place` this app does not know (one of a later app's) is left out, and named in the log as an
 unknown key is.

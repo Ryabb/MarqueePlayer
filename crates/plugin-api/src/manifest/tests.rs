@@ -60,14 +60,18 @@ fn pages_need_an_id_of_their_own_and_a_title() {
 fn controls_go_where_they_say_a_few_at_most() {
     let control = |s: &str| with("id = \"ok-id\"", s);
     let m = control("[[controls]]\nid = \"radio\"\nlabel = \" Start radio \"\nplace = \"song\"").unwrap();
-    assert_eq!(m.controls, [ControlDecl { id: "radio".into(), label: "Start radio".into(), place: Place::Song }]);
+    assert_eq!(m.controls, [ControlDecl { id: "radio".into(), label: "Start radio".into(), place: Place::Song, icon: String::new() }]);
+    let m = control("[[controls]]\nid = \"keep\"\nlabel = \"Keep going\"\nplace = \"queue\"\nicon = \"radio\"").unwrap();
+    assert_eq!(m.controls, [ControlDecl { id: "keep".into(), label: "Keep going".into(), place: Place::Queue, icon: "radio".into() }]);
+    let two = "[[controls]]\nid = \"a\"\nlabel = \"A\"\nplace = \"queue\"\n[[controls]]\nid = \"b\"\nlabel = \"B\"\nplace = \"queue\"";
+    assert!(control(two).unwrap_err().to_string().contains("more than 1 for the place \"queue\""));
     assert_eq!(control("[[controls]]\nid = \"r\"\nplace = \"song\"").unwrap_err(), ManifestError::Missing("controls.label"));
     assert_eq!(control("[[controls]]\nid = \"r\"\nlabel = \"R\"").unwrap_err(), ManifestError::Missing("controls.place"));
     // A later app's place is left out here, and named as an unknown key is.
     let later = control("[[controls]]\nid = \"r\"\nlabel = \"R\"\nplace = \"lyrics\"\nshortcut = \"r\"").unwrap();
     assert!(later.controls.is_empty() && later.unknown == ["controls.shortcut", "controls.place \"lyrics\""], "{:?}", later.unknown);
     let three: String = (0..3).map(|i| format!("[[controls]]\nid = \"c{i}\"\nlabel = \"C\"\nplace = \"song\"\n")).collect();
-    assert!(control(&three).unwrap_err().to_string().contains("more than 2"));
+    assert!(control(&three).unwrap_err().to_string().contains("more than 2 for the place \"song\""));
     assert!(control("[[controls]]\nid = \"c\"\nlabel = \"A\"\nplace = \"song\"\n[[controls]]\nid = \"c\"\nlabel = \"B\"\nplace = \"song\"").is_err(), "twice");
 }
 

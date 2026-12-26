@@ -266,6 +266,16 @@ export struct PluginButton {
     label: string,
 }
 
+// A plugin's button in one of the app's own places (plugins/controls.rs): whose, which, its
+// tooltip (with the plugin's name), its icon, and whether the plugin shows it on.
+export struct PluginControl {
+    plugin: string,
+    id: string,
+    tip: string,
+    glyph: string,
+    on: bool,
+}
+
 // One of a plugin page's tiles: shown as an album's tile, its line where the artist goes.
 export struct PluginTile {
     // Which a press reports; none, and it is only shown.

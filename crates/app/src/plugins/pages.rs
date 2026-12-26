@@ -38,7 +38,7 @@ fn entry_id(plugin: &str, page: &str) -> String {
 }
 
 /// The app's own icon of that name, or a plain one.
-fn glyph(app: &AppWindow, name: &str) -> SharedString {
+pub(super) fn glyph(app: &AppWindow, name: &str) -> SharedString {
     let i = app.global::<Icons>();
     match name {
         "albums" => i.get_albums(),
@@ -85,13 +85,13 @@ pub(super) fn pressed_in(plugin: &str, page: &str) {
 
 /// The plugin's `open_page`, in answer to a press or Enter of the user's: its page opened, if
 /// the user is still where they pressed, on that page or on Search (or at once, for an entry
-/// of its chosen in a menu).
+/// of its chosen in a menu or its button in the queue panel).
 pub fn open_page(st: &Rc<State>, plugin: &str, page: &str) {
     let Some(app) = st.app.upgrade() else { return };
     let here = PRESSED_IN.with(|p| match p.borrow().as_ref() {
         Some((p, from)) if p == plugin && from == plugin_api::SEARCH => app.global::<crate::Nav>().get_page() == Page::Search,
-        // An entry of its chosen in a menu: wherever that was.
-        Some((p, from)) if p == plugin && from == super::controls::MENU => true,
+        // An entry of its chosen in a menu, or its button in the queue panel: wherever that was.
+        Some((p, from)) if p == plugin && (from == super::controls::MENU || from == plugin_api::QUEUE) => true,
         Some((p, from)) if p == plugin => OPEN.with(|o| o.borrow().as_ref().is_some_and(|(op, page)| op == plugin && page == from)),
         _ => false,
     });

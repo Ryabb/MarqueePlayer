@@ -85,6 +85,8 @@ pub struct ControlDecl {
     pub id: String,
     pub label: String,
     pub place: Place,
+    /// A button's: a name from the app's own icons, as a page's is.
+    pub icon: String,
 }
 
 /// Where a control goes.
@@ -93,6 +95,19 @@ pub enum Place {
     /// `song`: an entry in the menu of a song (in a list, or in the queue), under the plugin's
     /// name; choosing it is `menu_chosen`, with the song.
     Song,
+    /// `queue`: a button in the queue panel's header; pressing it is `pressed` with the page
+    /// [`QUEUE`](crate::message::QUEUE).
+    Queue,
+}
+
+impl Place {
+    /// The most controls a plugin may have there.
+    pub fn most(self) -> usize {
+        match self {
+            Place::Song => MAX_SONG_ENTRIES,
+            Place::Queue => 1,
+        }
+    }
 }
 
 /// Where a plugin's updates are published, and the key each is signed with (`[update]`). An
@@ -174,6 +189,8 @@ struct RawControl {
     id: Option<String>,
     label: Option<String>,
     place: Option<String>,
+    #[serde(default)]
+    icon: String,
 }
 
 #[derive(Deserialize)]
@@ -226,7 +243,7 @@ const KNOWN: &[(&str, &[&str])] = &[
     ("update", &["repository", "key"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
-const CONTROL_KEYS: &[&str] = &["id", "label", "place"];
+const CONTROL_KEYS: &[&str] = &["id", "label", "place", "icon"];
 
 /// The most keys [`Manifest::unknown`] names.
 const MAX_UNKNOWN: usize = 20;
@@ -383,6 +400,7 @@ impl Manifest {
             let label = required(c.label, "controls.label", 40)?;
             let place = match c.place.as_deref().map(str::trim) {
                 Some("song") => Place::Song,
+                Some("queue") => Place::Queue,
                 // One of a later app's places: left out here, as an unknown key is.
                 Some(other) => {
                     unknown.push(format!("controls.place {:?}", crate::label(other, 32)));
@@ -390,10 +408,10 @@ impl Manifest {
                 }
                 None => return Err(ManifestError::Missing("controls.place")),
             };
-            if controls.iter().filter(|o| o.place == place).count() >= MAX_SONG_ENTRIES {
-                return Err(ManifestError::Invalid { key: "controls", why: format!("more than {MAX_SONG_ENTRIES} entries for the menu of a song") });
+            if controls.iter().filter(|o| o.place == place).count() >= place.most() {
+                return Err(ManifestError::Invalid { key: "controls", why: format!("more than {} for the place {:?}", place.most(), c.place.as_deref().unwrap_or_default().trim()) });
             }
-            controls.push(ControlDecl { id, label, place });
+            controls.push(ControlDecl { id, label, place, icon: crate::label(&c.icon, 32) });
         }
         let update = match raw.update {
             None => None,

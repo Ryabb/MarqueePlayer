@@ -228,8 +228,8 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
 }
 
 /// Of what is for the app, the last of each that replaces what was shown before: a page's, an
-/// artist's sections, Search's section; and one notice, one page to open, one `queue_add` and
-/// one `queue_play` at most. The rest keep their order.
+/// artist's sections, Search's section, a button's state; and one notice, one page to open, one
+/// `queue_add` and one `queue_play` at most. The rest keep their order.
 pub fn keep_last(actions: &mut Vec<Action>) {
     let mut seen = BTreeSet::new();
     actions.reverse();
@@ -241,6 +241,7 @@ pub fn keep_last(actions: &mut Vec<Action>) {
             Action::OpenPage { .. } => (4, String::new()),
             Action::QueueAdd { .. } => (5, String::new()),
             Action::QueuePlay { .. } => (6, String::new()),
+            Action::SetControl { id, .. } => (7, id.clone()),
             _ => (3, String::new()),
         })
     });
@@ -339,6 +340,8 @@ impl Run {
                     }
                     Err(why) => self.refuse("queue_add", why),
                 },
+                Action::SetControl { id, .. } if !valid_key(&id) => self.refuse("set_control", format!("not a control ID: {:?}", label(&id, 64))),
+                Action::SetControl { id, on } => for_app.push(Action::SetControl { id, on }),
                 Action::QueuePlay { .. } if !self.granted.queue => self.refuse("queue_play", "not allowed the queue".into()),
                 Action::QueuePlay { .. } if !answering => self.refuse("queue_play", "only in answer to a press or Enter on one of its pages".into()),
                 Action::QueuePlay { mut remote_ids } => match plugin_api::message::prepare_remote_ids(&mut remote_ids) {

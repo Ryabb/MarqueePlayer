@@ -4,7 +4,8 @@
 //!
 //! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
-//! - `controls.rs`: what a plugin adds to the app's own places: entries in the menu of a song.
+//! - `controls.rs`: what a plugin adds to the app's own places: entries in the menu of a song,
+//!   a button in the queue panel.
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
@@ -336,6 +337,7 @@ fn forget(st: &Rc<State>, id: &str) {
     artist::forget(st, id);
     images::forget(id);
     search::forget(st, id);
+    controls::forget(id);
     net::set_typed(id, Vec::new());
 }
 
@@ -477,9 +479,14 @@ fn asks(m: &Manifest) -> String {
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
     }
-    let songs: Vec<String> = m.controls.iter().filter(|c| c.place == Place::Song).map(|c| format!("\u{201c}{}\u{201d}", c.label)).collect();
+    let named = |place: Place| m.controls.iter().filter(|c| c.place == place).map(|c| format!("\u{201c}{}\u{201d}", c.label)).collect::<Vec<_>>().join(", ");
+    let songs = named(Place::Song);
     if !songs.is_empty() {
-        parts.push(tr!("Adds {} to the menus of songs.", songs.join(", ")));
+        parts.push(tr!("Adds {} to the menus of songs.", songs));
+    }
+    let queue = named(Place::Queue);
+    if !queue.is_empty() {
+        parts.push(tr!("Adds the button {} to the queue.", queue));
     }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));
@@ -508,8 +515,9 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
-/// switch just turned keeps the keyboard focus.
+/// switch just turned keeps the keyboard focus. Also the running plugins' buttons.
 fn show(st: &Rc<State>) {
+    controls::show(st);
     let Some(app) = st.app.upgrade() else { return };
     let settings = st.settings.borrow();
     app.global::<Plugins>().set_check_updates(settings.plugin_update_check);
@@ -653,6 +661,7 @@ fn output(id: &str, run: u64, o: Output) {
                         // Checked by the worker too: the actions that change what the user has.
                         Action::QueueAdd { queue: told, remote_ids } if allows(&id, |p| p.queue) => queue::add(st, &id, told, remote_ids),
                         Action::QueuePlay { remote_ids } if allows(&id, |p| p.queue) => queue::play(st, &id, remote_ids),
+                        Action::SetControl { id: control, on } => controls::set(st, &id, &control, on),
                         _ => {}
                     }
                 }

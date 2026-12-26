@@ -1,6 +1,6 @@
 // One global per area. Pages bind to these directly; Rust fills them
 // (`app.global::<X>()`) and handles every callback in `Actions`.
-import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock, PluginSection } from "types.slint";
+import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock, PluginControl, PluginSection } from "types.slint";
 import { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
 // The open context menu (menu.slint). Rust fills the entries and runs the chosen one.
@@ -1060,6 +1060,8 @@ export global Plugins {
     in-out property <string> open;
     in-out property <string> title;
     in-out property <[PluginBlock]> blocks;
+    // The running plugins' buttons in the queue panel's header (plugins/controls.rs).
+    in-out property <[PluginControl]> queue-buttons;
 }
 
 // Settings > Connections > Last.fm (connections/scrobble.rs).
@@ -1395,6 +1397,7 @@ export global Actions {
     callback plugin-search-pressed(string /* plugin id */, string /* node id */);
     callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
     callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
+    callback plugin-control-pressed(string /* plugin id */, string /* where: $queue */, string /* control id */);
     callback plugins-open-folder();
     // A host typed for a plugin on its row and allowed (true when it is: the field is then
     // cleared), and one of them removed.
