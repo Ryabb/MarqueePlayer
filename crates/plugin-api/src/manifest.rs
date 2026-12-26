@@ -134,6 +134,9 @@ pub struct Update {
 pub enum Network {
     /// A host name, lower case, with a port when it is not the scheme's own.
     Host(String),
+    /// `*.<domain>`: any host under the domain (at least two labels, a name, not an address),
+    /// on the scheme's own port; not the domain itself.
+    Domain(String),
     /// `$server`: whichever music server the user is signed in to.
     SignedInServer,
 }
@@ -144,6 +147,7 @@ impl Permissions {
     pub fn may_reach(&self, host: &str, signed_in: Option<&str>) -> bool {
         self.network.iter().any(|n| match n {
             Network::Host(h) => h.eq_ignore_ascii_case(host),
+            Network::Domain(d) => !host.contains(':') && host.len() > d.len() + 1 && host.is_char_boundary(host.len() - d.len() - 1) && host[host.len() - d.len() - 1..].eq_ignore_ascii_case(&format!(".{d}")),
             Network::SignedInServer => signed_in.is_some_and(|s| s.eq_ignore_ascii_case(host)),
         })
     }
@@ -153,6 +157,7 @@ impl fmt::Display for Network {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Network::Host(h) => f.write_str(h),
+            Network::Domain(d) => write!(f, "*.{d}"),
             Network::SignedInServer => f.write_str("$server"),
         }
     }
@@ -341,6 +346,12 @@ pub fn host(s: &str) -> Option<String> {
     })
 }
 
+/// The domain of a `network` entry `*.<domain>`: a host name of two labels or more, not an
+/// address, with no port.
+fn domain(s: &str) -> Option<String> {
+    host(s).filter(|d| !s.contains(':') && d.split('.').count() >= 2 && !numeric(d))
+}
+
 fn required(v: Option<String>, key: &'static str, limit: usize) -> Result<String, ManifestError> {
     let v = label(&v.ok_or(ManifestError::Missing(key))?, limit);
     if v.is_empty() { Err(ManifestError::Invalid { key, why: "empty".into() }) } else { Ok(v) }
@@ -377,6 +388,7 @@ impl Manifest {
         for n in &raw.permissions.network {
             network.insert(match n.trim() {
                 "$server" => Network::SignedInServer,
+                n if n.starts_with("*.") => Network::Domain(domain(&n[2..]).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not *. and a domain of two labels or more, such as *.example.com (no port)", label(n, 80)) })?),
                 _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name or an address such as 192.0.2.1 (no scheme or path)", label(n, 80)) })?),
             });
         }

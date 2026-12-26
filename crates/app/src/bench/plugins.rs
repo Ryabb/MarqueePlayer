@@ -19,7 +19,7 @@
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the host it was allowed (a stand-in on this machine), a
 //!   placeholder for the one that is not there; Tab, Right and Enter press the second; a
-//!   secret field, its text hidden;
+//!   secret field, its text hidden; a domain it may reach all of shown in its row as written;
 //! - one allowed `search`: told what is searched once typing stops, its section under the
 //!   library's results; told again when typed on and back; an answer for another query left
 //!   out; gone for a search with operators, and once turned off; one not allowed it, never
@@ -518,7 +518,7 @@ pub fn run() {
             {{"id": "artist:1", "title": "Aardvark Quartet", "line": "Artist", "round": true, "image": "https://img.example.test/a.png"}}]}}]}},
             {{"kind": "section", "title": "Sign in", "children": [{{"id": "password", "kind": "field", "label": "Password", "value": "hunter2", "secret": true}}]}}]}}]}}"#).replace('\n', "");
         let host = root.trim_start_matches("http://");
-        install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
+        install(&st.paths.plugins(), "bench-tiles", &format!("network = [\"{host}\", \"*.example.net\"]\n\n[[pages]]\nid = \"discover\"\ntitle = \"Discover\"\nicon = \"albums\""), &answering(b'p', b'a', &reply));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-tiles".into(), true);
     });
@@ -530,6 +530,8 @@ pub fn run() {
             && tiles == [("album:1".into(), "First Light".into(), false, true), ("album:2".into(), "Second Wind".into(), false, false), ("artist:1".into(), "Aardvark Quartet".into(), true, false)], format!("{tiles:?}"));
         let secret = blocks.row_data(3).map(|b| (b.kind, b.id.to_string(), b.secret));
         check(r, "a secret field hides what it holds", secret == Some((4, "password".into(), true)), format!("{secret:?}"));
+        let hint = row(app, "bench-tiles").map(|r| r.1).unwrap_or_default();
+        check(r, "a domain it may reach all of shown in its row as written", hint.contains(", *.example.net."), hint);
         let mut paths = asked.borrow().as_ref().map(|p| p.lock().unwrap().clone()).unwrap_or_default();
         paths.sort();
         check(r, "pictures asked only of the host it was allowed, once each", paths == ["/cover.png", "/missing.png"], format!("{paths:?}"));

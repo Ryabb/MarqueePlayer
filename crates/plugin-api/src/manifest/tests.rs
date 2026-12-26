@@ -89,6 +89,21 @@ fn the_signed_in_server_is_reachable_only_while_signed_in() {
 }
 
 #[test]
+fn a_domain_reaches_every_host_under_it_and_nothing_else() {
+    let p = with("id = \"ok-id\"", "[permissions]\nnetwork = [\"*.Archive.org\"]").unwrap().permissions;
+    assert_eq!(p.network, [Network::Domain("archive.org".into())]);
+    assert_eq!(p.network[0].to_string(), "*.archive.org");
+    assert!(p.may_reach("ia800204.us.archive.org", None) && p.may_reach("DN7.ca.Archive.org", None));
+    for not in ["archive.org", "evilarchive.org", "archive.org.example", "x.archive.org:8080", ".archive.org"] {
+        assert!(!p.may_reach(not, None), "{not}");
+    }
+    for bad in ["*.org", "*", "*.", "a.*.example.com", "**.example.com", "*.example.com:443", "*.192.0.2.1", "*.ex ample.com"] {
+        let e = with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{bad:?}]")).unwrap_err();
+        assert!(matches!(e, ManifestError::Invalid { key: "permissions.network", .. }), "{bad}: {e:?}");
+    }
+}
+
+#[test]
 fn the_library_is_read_only_when_asked_for() {
     let library = |s: &str| with("id = \"ok-id\"", s).map(|m| m.permissions.library);
     assert_eq!(library(""), Ok(false));

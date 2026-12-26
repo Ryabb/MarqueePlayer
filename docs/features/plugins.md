@@ -46,10 +46,11 @@ and show a short message at the bottom of the window, after its name. Anything m
 ask for, and its row says what:
 
 - **Reaches** a list of hosts: it may send requests to those, and show pictures from them,
-  and to no others. A host that leads into your own network (your router, another computer)
-  is reached only when the list shows it is local: an address, `localhost`, a name without a
-  dot or ending `.local`, `.lan`, `.home.arpa` or `.internal`, or the server you are signed in
-  to. (Your network's public addresses, IPv6 ones included, are not known as yours: see
+  and to no others. One written `*.archive.org` stands for every host under archive.org
+  (`ia800204.us.archive.org`, say), as many as its owner makes. A host that leads into your
+  own network (your router, another computer) is reached only when the list shows it is
+  local: an address, `localhost`, a name without a dot or ending `.local`, `.lan`, `.home.arpa`
+  or `.internal`, or the server you are signed in to. (Your network's public addresses, IPv6 ones included, are not known as yours: see
   [Writing a plugin](../writing-plugins.md#network).) **The server you are signed in to** means
   your music server, whichever it is; the plugin is not given your sign-in.
 - **Is told what you play**: each track as it starts, when it counts as a play, and when you

@@ -460,6 +460,7 @@ fn asks(m: &Manifest) -> String {
     if !p.network.is_empty() {
         let hosts: Vec<String> = p.network.iter().map(|n| match n {
             Network::Host(h) => h.clone(),
+            Network::Domain(_) => n.to_string(),
             Network::SignedInServer => tr!("the server you are signed in to"),
         }).collect();
         parts.push(tr!("Reaches {}.", hosts.join(", ")));

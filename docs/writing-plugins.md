@@ -43,7 +43,7 @@ description = "Writes the playing track to a text file."
 entry = "plugin.wasm"        # the module, beside plugin.toml (this is the default)
 
 [permissions]
-network = ["api.example.com", "music.example:4600", "$server"]
+network = ["api.example.com", "music.example:4600", "*.cdn.example.com", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
 search = true                # told what is searched, to add to Search's results (below)
@@ -262,11 +262,14 @@ a length of its own, given with the manifest's keys and the page's nodes below.
 ## Network
 
 A plugin reaches only the hosts its manifest's `network` lists and the user allowed, and those
-the user typed for it (`user_network`), over `http://` or `https://`; `$server` follows the
-server they are signed in to and reaches nothing while they are signed out (requests still
-waiting their turn when it changes are checked again). The plugin is not given the sign-in: a
-request to the server carries only what the plugin puts in it. A redirect is followed only to
-the same scheme, host and port.
+the user typed for it (`user_network`), over `http://` or `https://`. An entry of `*.` and a
+domain of two labels or more (`*.cdn.example.com`) reaches every host under that domain, at
+any depth (`a.cdn.example.com`, `b.eu.cdn.example.com`), on the scheme's own port, but not the
+domain itself: list that on its own if it is needed. Settings shows it as written. `$server`
+follows the server they are signed in to and reaches nothing while they are signed out
+(requests still waiting their turn when it changes are checked again). The plugin is not given
+the sign-in: a request to the server carries only what the plugin puts in it. A redirect is
+followed only to the same scheme, host and port.
 
 A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
 action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
