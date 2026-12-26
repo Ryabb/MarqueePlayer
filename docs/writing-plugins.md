@@ -47,7 +47,7 @@ network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
 search = true                # told what is searched, to add to Search's results (below)
-queue = true                 # told what plays from the queue, and may add to it (below)
+queue = true                 # told what plays from the queue, may add to it or play (below)
 user_network = "Your server's address"   # the user may type hosts for it in Settings (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
@@ -205,7 +205,7 @@ timer set uses no time at all until it is sent something.
 | `artist_opened` | An artist's page was opened, or was open when the plugin started: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` (as tagged: the primary type, then any secondary ones, joined with `; `, such as `album; live`) and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `searched` | What is searched for, once typing has stopped (and as the plugin starts, what was searched last): the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
 | `queue_changed` | The queue, after `started` and whenever it changes: which `queue` it is, how many tracks are `ahead` and the server's IDs of those that have one (`upcoming`), whether `repeat` is on, and the `current` track (as in `track_started`, or `null`). Never while a radio station plays. Only with `queue` (see [The queue](#the-queue)) |
-| `queue_added` | The answer to its `queue_add`: the `queue`, how many songs were `added`, and the IDs the library does not have (`missing`). Only with `queue` |
+| `queue_added` | The answer to its `queue_add` or `queue_play`: the `queue`, how many songs were `added`, and the IDs the library does not have (`missing`). Only with `queue` |
 | `http_done` | A request it made was answered: the request's `id` and a `result` that is `ok` (with `status`, `headers` and `body`), `refused` or `failed` (each with `why`), as below. A body that is not text is `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever it is changed. A plugin's text is shown as it gives it, so this is how it writes in the user's language |
 | `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for a request `http_done` answers (only for an `http` action that cannot be read, without a `method` say), nor for the reply to a `refused`; at most 8 for one reply |
@@ -230,6 +230,7 @@ A request's `result` holds one of the three, by name:
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 | `queue_add` | Songs added to the end of the `queue` it was told, by the music server's IDs (`remote_ids`, 1 to 50); never starts playback (see [The queue](#the-queue)). Only with `queue` |
+| `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed` or `submitted` (see [The queue](#the-queue)). Only with `queue` |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
@@ -460,8 +461,23 @@ A plugin that keeps the queue going (with songs like the one playing, say) adds 
 - One at a time: another before the app has answered the last, or within a second of it, is
   refused. 1 to 50 IDs, each up to 200 characters without control characters.
 
-In Rust, `marquee_plugin::queue_add(queue, ids)` makes the action, and `MAX_QUEUE_ADD` and
-`MAX_AHEAD` are the limits.
+A plugin may also play songs in place of the queue, from the first, with `queue_play`, as the
+user playing a list of them would (a Play button on a mix, or radio from a song the user
+picks: play that song, then keep the queue going with `queue_add`):
+
+```json
+{"type": "queue_play", "remote_ids": ["a1b2", "c3d4"]}
+```
+
+- Only in answer to a `pressed` or `submitted` of its own, as `open_page`, so it never starts
+  playback by itself; in any other reply it is refused.
+- The songs the library has replace the queue and the first plays (under Shuffle, the rest
+  are shuffled); a radio station playing ends. With none in the library, the queue is not
+  touched. The app answers with `queue_added`, its `queue` the one that then plays, and then
+  tells `queue_changed` as for any queue replaced. 1 to 50 IDs, as for `queue_add`.
+
+In Rust, `marquee_plugin::queue_add(queue, ids)` and `queue_play(ids)` make the actions, and
+`MAX_QUEUE_ADD` and `MAX_AHEAD` are the limits.
 
 ## Updates
 

@@ -275,6 +275,12 @@ pub enum Action {
     /// 1 to [`MAX_QUEUE_ADD`], those the library does not have left out. It never starts
     /// playback. Answered with `queue_added`, or `refused`. Only with the `queue` permission.
     QueueAdd { queue: u64, remote_ids: Vec<String> },
+    /// Songs played in place of the queue, from the first, by the music server's IDs, as the
+    /// user's playing a list of them would: only in answer to a `pressed` or `submitted` of its
+    /// own, so that it never starts playback by itself. 1 to [`MAX_QUEUE_ADD`], those the
+    /// library does not have left out; with none left the queue is not touched. Answered with
+    /// `queue_added` for the queue it then is, or `refused`. Only with the `queue` permission.
+    QueuePlay { remote_ids: Vec<String> },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).
@@ -378,7 +384,7 @@ mod tests {
     }
 
     #[test]
-    fn songs_are_added_to_the_queue_by_their_ids_a_few_at_a_time() {
+    fn songs_are_added_to_the_queue_or_played_by_their_ids_a_few_at_a_time() {
         let r = Reply::parse(br#"{"actions": [{"type": "queue_add", "queue": 4, "remote_ids": ["a1", "b2", "a1"]}]}"#).unwrap();
         let [Action::QueueAdd { queue: 4, remote_ids }] = &r.actions[..] else { panic!("{r:?}") };
         let mut ids = remote_ids.clone();
@@ -387,6 +393,8 @@ mod tests {
         assert!(prepare_remote_ids(&mut vec!["x".into(); MAX_QUEUE_ADD + 1]).is_err());
         assert!(prepare_remote_ids(&mut vec!["x".repeat(MAX_REMOTE_ID + 1)]).is_err());
         assert!(prepare_remote_ids(&mut vec!["a\nb".into()]).is_err() && prepare_remote_ids(&mut vec![String::new()]).is_err());
+        let r = Reply::parse(br#"{"actions": [{"type": "queue_play", "remote_ids": ["a1"]}]}"#).unwrap();
+        assert_eq!(r.actions, [Action::QueuePlay { remote_ids: vec!["a1".into()] }]);
         let added = Event::QueueAdded { queue: 4, added: 1, missing: vec!["b2".into()] };
         assert_eq!(serde_json::to_string(&added).unwrap(), r#"{"type":"queue_added","queue":4,"added":1,"missing":["b2"]}"#);
         assert!(added.is_queue());

@@ -38,6 +38,8 @@
 //!   told it is another once cleared; one adding to it: a stopped queue topped up without
 //!   starting, a song the library lacks named, a second add within a second refused, the songs
 //!   then ahead told by their IDs, and an add for a queue replaced while it was coming refused;
+//! - one playing songs at a press on its page: the queue replaced, the first playing, a song
+//!   the library lacks left out;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -788,9 +790,35 @@ pub fn run() {
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-adds.json")).unwrap_or_default();
         check(r, "the queue replaced while an add was coming: refused, nothing added", len == 1 && told.contains("the queue was replaced since"), format!("{len} {told}"));
     });
+    // bench-plays answers a press on its page with a `queue_play` of two songs the library has
+    // and one it has not.
+    step!(500, |st, app, _r| {
+        app.global::<Actions>().invoke_plugin_allow("bench-adds".into(), false);
+        let reply = r#"{"actions": [{"type": "queue_play", "remote_ids": ["bench-q3", "bench-q2", "bench-gone"]}]}"#;
+        install(&st.paths.plugins(), "bench-plays", "queue = true\n\n[[pages]]\nid = \"mix\"\ntitle = \"Mix\"\nicon = \"albums\"", &answering(b'p', b'r', reply));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-plays".into(), true);
+    });
+    step!(600, |_st, app, _r| app.global::<Actions>().invoke_plugin_page_open("plugin:bench-plays/mix".into()));
+    let was: Rc<Cell<u64>> = Rc::default();
+    let w = was.clone();
+    step!(600, move |st, app, _r| {
+        w.set(st.queue.borrow().replaced());
+        app.global::<Actions>().invoke_plugin_pressed("play".into());
+    });
+    let (i, w) = (ids.clone(), was.clone());
+    step!(2500, move |st, app, r| {
+        let q = st.queue.borrow();
+        let now: Vec<i64> = q.items().iter().map(|t| t.track.id).collect();
+        let want = i.borrow().get(2..4).map(|x| vec![x[1], x[0]]).unwrap_or_default();
+        let playing = app.global::<crate::Player>().get_playing();
+        check(r, "a press answered with songs to play: they replace the queue, the first plays, the one it lacks left out", now == want && q.current_index() == Some(0) && q.replaced() > w.get() && playing, format!("{now:?} {want:?} playing {playing}"));
+        drop(q);
+        crate::playback::stop(st);
+    });
     let i = ids.clone();
     step!(500, move |st, app, _r| {
-        app.global::<Actions>().invoke_plugin_allow("bench-adds".into(), false);
+        app.global::<Actions>().invoke_plugin_allow("bench-plays".into(), false);
         for id in i.borrow().iter() {
             let _ = st.db.execute("UPDATE tracks SET remote_id = NULL WHERE id = ?1", [id]);
         }

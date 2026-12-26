@@ -59,13 +59,15 @@ ask for, and its row says what:
 - **Is told what you search for**: what you type in Search, once you stop typing (never a
   search with operators such as `year:`), so it can add a section of its own, under its
   name, below your library's results, such as artists you don't have yet.
-- **Is told what plays from your queue and what comes next, and adds songs to its end**: the
-  track playing from the queue, how many tracks come after it and which of them are from your
-  music server, and whether Repeat is on, whenever that changes; and it may add songs your
-  library has to the end of the queue, such as ones like the song playing, so it learns which
-  of those your library has. It never starts playback, and never touches a queue you have
-  replaced since. What it added is like anything you add: remove it as you would. Never while a
-  radio station plays.
+- **Is told what plays from your queue and what comes next, adds songs to its end, and plays
+  songs when you press its buttons**: the track playing from the queue, how many tracks come
+  after it and which of them are from your music server, and whether Repeat is on, whenever
+  that changes; and it may add songs your library has to the end of the queue, such as ones
+  like the song playing, so it learns which of those your library has. Adding never starts
+  playback, never touches a queue you have replaced since, and never happens while a radio
+  station plays. What it added is like anything you add: remove it as you would. When you
+  press a button on its page or its section of Search (**Play** on a mix, say), it may play
+  songs in place of your queue, as playing an album does; it can never do that by itself.
 - **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
   it: **Your server's address**, say). Type a host there, with its port if it needs one
   (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one

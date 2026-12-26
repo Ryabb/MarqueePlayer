@@ -469,7 +469,7 @@ fn asks(p: &Permissions) -> String {
         parts.push(tr!("Is told what you search for."));
     }
     if p.queue {
-        parts.push(tr!("Is told what plays from your queue and what comes next, and adds songs to its end."));
+        parts.push(tr!("Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."));
     }
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
@@ -643,8 +643,9 @@ fn output(id: &str, run: u64, o: Output) {
                         Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
                         Action::ShowSearch { query, children } => search::shown(st, &id, query, children),
                         Action::OpenPage { page } => pages::open_page(st, &id, &page),
-                        // Checked by the worker too: the one action that changes what the user has.
+                        // Checked by the worker too: the actions that change what the user has.
                         Action::QueueAdd { queue: told, remote_ids } if allows(&id, |p| p.queue) => queue::add(st, &id, told, remote_ids),
+                        Action::QueuePlay { remote_ids } if allows(&id, |p| p.queue) => queue::play(st, &id, remote_ids),
                         _ => {}
                     }
                 }

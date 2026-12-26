@@ -228,8 +228,8 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
 }
 
 /// Of what is for the app, the last of each that replaces what was shown before: a page's, an
-/// artist's sections, Search's section; and one notice, one page to open and one `queue_add` at
-/// most. The rest keep their order.
+/// artist's sections, Search's section; and one notice, one page to open, one `queue_add` and
+/// one `queue_play` at most. The rest keep their order.
 pub fn keep_last(actions: &mut Vec<Action>) {
     let mut seen = BTreeSet::new();
     actions.reverse();
@@ -240,6 +240,7 @@ pub fn keep_last(actions: &mut Vec<Action>) {
             Action::ShowSearch { .. } => (2, String::new()),
             Action::OpenPage { .. } => (4, String::new()),
             Action::QueueAdd { .. } => (5, String::new()),
+            Action::QueuePlay { .. } => (6, String::new()),
             _ => (3, String::new()),
         })
     });
@@ -296,7 +297,7 @@ impl Run {
     }
 
     /// `answering`: the reply is to a press or Enter of the user's in this plugin, the only
-    /// answer that may open one of its pages.
+    /// answer that may open one of its pages or play songs.
     fn act(&mut self, actions: Vec<Action>, answering: bool) {
         let mut for_app = Vec::new();
         for action in actions {
@@ -336,6 +337,12 @@ impl Run {
                         for_app.push(Action::QueueAdd { queue, remote_ids });
                     }
                     Err(why) => self.refuse("queue_add", why),
+                },
+                Action::QueuePlay { .. } if !self.granted.queue => self.refuse("queue_play", "not allowed the queue".into()),
+                Action::QueuePlay { .. } if !answering => self.refuse("queue_play", "only in answer to a press or Enter on one of its pages".into()),
+                Action::QueuePlay { mut remote_ids } => match plugin_api::message::prepare_remote_ids(&mut remote_ids) {
+                    Ok(()) => for_app.push(Action::QueuePlay { remote_ids }),
+                    Err(why) => self.refuse("queue_play", why),
                 },
             }
         }

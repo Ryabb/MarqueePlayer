@@ -1,8 +1,8 @@
 //! What plays from the queue and how much of it is left, for the plugins allowed `queue`
 //! (docs/writing-plugins.md, "The queue"): `queue_changed` after `started`, and whenever the
 //! queue is replaced, the track playing from it changes, or what is left, or Repeat; and
-//! the songs such a plugin adds to its end (`queue_add`). With no such plugin running, nothing
-//! is done.
+//! the songs such a plugin adds to its end (`queue_add`), or plays in its place at the user's
+//! press (`queue_play`). With no such plugin running, nothing is done.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -67,13 +67,7 @@ pub fn add(st: &Rc<State>, plugin: &str, queue: u64, ids: Vec<String>) {
     let answer = match why {
         Some(why) => Event::Refused { action: "queue_add".into(), why },
         None => {
-            let (mut tracks, mut missing) = (Vec::new(), Vec::new());
-            for id in ids {
-                match library::query::track_by_remote(&st.db, &id) {
-                    Ok(Some(t)) => tracks.push(t),
-                    _ => missing.push(id),
-                }
-            }
+            let (tracks, missing) = look_up(st, ids);
             let added = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
             if !tracks.is_empty() {
                 log::info!("plugin {plugin}: {added} songs added to the queue");
@@ -83,6 +77,33 @@ pub fn add(st: &Rc<State>, plugin: &str, queue: u64, ids: Vec<String>) {
         }
     };
     super::send(plugin, answer);
+}
+
+/// A plugin's `queue_play`, in answer to the user's press (the worker checks): the songs the
+/// library has, by their server IDs, played in place of the queue as `playback::play_tracks`
+/// plays any list (a station on air ends); with none, nothing changes. Answered with
+/// `queue_added` for the queue it then is.
+pub fn play(st: &Rc<State>, plugin: &str, ids: Vec<String>) {
+    let (tracks, missing) = look_up(st, ids);
+    let added = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
+    if !tracks.is_empty() {
+        log::info!("plugin {plugin}: {added} songs played in place of the queue");
+        crate::playback::play_tracks(st, tracks, 0);
+    }
+    let queue = st.queue.borrow().replaced();
+    super::send(plugin, Event::QueueAdded { queue, added, missing });
+}
+
+/// The library's tracks with these server IDs, in order, and the IDs it has none for.
+fn look_up(st: &State, ids: Vec<String>) -> (Vec<library::Track>, Vec<String>) {
+    let (mut tracks, mut missing) = (Vec::new(), Vec::new());
+    for id in ids {
+        match library::query::track_by_remote(&st.db, &id) {
+            Ok(Some(t)) => tracks.push(t),
+            _ => missing.push(id),
+        }
+    }
+    (tracks, missing)
 }
 
 /// Why nothing may be added to the queue now for a plugin told `asked`, if it may not: while a

@@ -88,6 +88,14 @@ pub fn queue_add(queue: u64, remote_ids: impl IntoIterator<Item = impl Into<Stri
     Action::QueueAdd { queue, remote_ids: remote_ids.into_iter().map(Into::into).collect() }
 }
 
+/// Songs played in place of the queue, from the first, by the music server's IDs (1 to
+/// [`MAX_QUEUE_ADD`]); the app takes it only in answer to a `pressed` or `submitted` (a Play
+/// button on a mix). Answered with `queue_added` for the queue it then is, which names the IDs
+/// the library does not have, or `refused`. Needs the `queue` permission.
+pub fn queue_play(remote_ids: impl IntoIterator<Item = impl Into<String>>) -> Action {
+    Action::QueuePlay { remote_ids: remote_ids.into_iter().map(Into::into).collect() }
+}
+
 /// Makes `$plugin` (a [`Plugin`]) the module's: on `wasm32` it exports `mp_alloc`, `mp_free` and
 /// `mp_event`, and a panic is logged as an error before the module stops. Elsewhere it exports
 /// nothing, so a plugin's crate still builds for its tests. Use it once, at the crate's root.
@@ -255,6 +263,22 @@ mod tests {
         assert_eq!(reply(&mut TopUp, told), [Action::QueueAdd { queue: 7, remote_ids: vec!["s-1".into(), "s-2".into()] }]);
         assert!(reply(&mut TopUp, r#"{"type":"queue_added","queue":7,"added":1,"missing":["s-2"]}"#).is_empty());
         assert!(told.len() > MAX_AHEAD && MAX_AHEAD > MAX_QUEUE_ADD);
+    }
+
+    #[test]
+    fn a_plugin_that_plays_a_mix_at_a_press_is_made_with_this_crate_alone() {
+        #[derive(Default)]
+        struct Mix;
+        impl Plugin for Mix {
+            fn event(&mut self, event: Event) -> Vec<Action> {
+                match event {
+                    Event::Pressed { id, .. } if id == "play" => vec![queue_play(["s-1", "s-2"])],
+                    _ => vec![],
+                }
+            }
+        }
+        let pressed = r#"{"type":"pressed","page":"mix","id":"play"}"#;
+        assert_eq!(reply(&mut Mix, pressed), [Action::QueuePlay { remote_ids: vec!["s-1".into(), "s-2".into()] }]);
     }
 
     #[test]

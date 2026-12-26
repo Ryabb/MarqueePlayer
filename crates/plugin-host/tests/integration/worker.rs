@@ -531,6 +531,33 @@ fn a_plugin_adds_to_the_queue_only_when_allowed_and_one_at_a_time() {
 }
 
 #[test]
+fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
+    let play = r#"{"actions": [{"type": "queue_play", "remote_ids": ["a1", "a1", "b2"]}]}"#;
+    let refused = |seen: &[Output]| seen.iter().filter_map(|o| if let Output::Refused { action, why } = o { (action == "queue_play").then(|| why.clone()) } else { None }).collect::<Vec<_>>();
+    for queue in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { queue, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(play), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec!["picks".into()] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        // Not a press: `started`, a timer, a switch turned, and its own answer.
+        w.send(Event::Toggled { page: "picks".into(), id: "s".into(), on: true });
+        w.send(Event::QueueAdded { queue: 1, added: 1, missing: vec![] });
+        w.send(Event::Pressed { page: "picks".into(), id: "radio".into() });
+        w.send(Event::Timer { id: "end".into() });
+        let seen = until(&rx, logged("end"));
+        let played: Vec<_> = seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect();
+        if queue {
+            assert_eq!(played, [Action::QueuePlay { remote_ids: vec!["a1".into(), "b2".into()] }], "{seen:?}");
+            assert!(refused(&seen).iter().filter(|w| w.contains("only in answer to a press")).count() >= 3, "{seen:?}");
+        } else {
+            assert!(played.is_empty() && refused(&seen).iter().all(|w| w == "not allowed the queue"), "{seen:?}");
+        }
+    }
+}
+
+#[test]
 fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
     let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
     for search in [false, true] {
