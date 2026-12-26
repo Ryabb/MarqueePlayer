@@ -1060,8 +1060,10 @@ export global Plugins {
     in-out property <string> open;
     in-out property <string> title;
     in-out property <[PluginBlock]> blocks;
-    // The running plugins' buttons in the queue panel's header (plugins/controls.rs).
+    // The running plugins' buttons in the queue panel's header and on the player bar
+    // (plugins/controls.rs).
     in-out property <[PluginControl]> queue-buttons;
+    in-out property <[PluginControl]> player-buttons;
 }
 
 // Settings > Connections > Last.fm (connections/scrobble.rs).
@@ -1397,7 +1399,7 @@ export global Actions {
     callback plugin-search-pressed(string /* plugin id */, string /* node id */);
     callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
     callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
-    callback plugin-control-pressed(string /* plugin id */, string /* where: $queue */, string /* control id */);
+    callback plugin-control-pressed(string /* plugin id */, string /* where: $queue, $player */, string /* control id */);
     callback plugins-open-folder();
     // A host typed for a plugin on its row and allowed (true when it is: the field is then
     // cleared), and one of them removed.

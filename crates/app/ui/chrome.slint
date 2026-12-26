@@ -1761,6 +1761,17 @@ export component PlayerBar inherits Rectangle {
             width: 30%;
             alignment: end;
             spacing: 6px;
+            // A running plugin's own (plugins/controls.rs); none without plugins.
+            for b in Plugins.player-buttons: IconButton {
+                y: (parent.height - self.height) / 2;
+                glyph: b.glyph;
+                active: b.on;
+                size: 32px;
+                icon-size: 18px;
+                zone: "bar";
+                tooltip: b.tip;
+                clicked => { Actions.plugin-control-pressed(b.plugin, "$player", b.id); }
+            }
             // Sound: volume levelling, the equalizer and the output, in a panel above it.
             snd := SoundButton { y: (parent.height - self.height) / 2; }
             // Click to mute and unmute; the slider keeps the volume to come back to.

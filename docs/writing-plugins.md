@@ -68,7 +68,7 @@ place = "song"               # an entry in the menu of a song
 [[controls]]
 id = "keep"
 label = "Keep going"
-place = "queue"              # a button in the queue panel
+place = "queue"              # a button in the queue panel; "player": on the player bar
 icon = "radio"
 
 [update]                     # optional: where its updates are published
@@ -211,7 +211,7 @@ timer set uses no time at all until it is sent something.
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
 | `paused`, `resumed` | Only with `listening`. A station is never told: while one plays, the queue's track is `paused` |
 | `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
-| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled`; `$queue` for its button in the queue panel ([Controls](#controls)) |
+| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled`; `$queue` or `$player` for its button in the queue panel or on the player bar ([Controls](#controls)) |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `menu_chosen` | One of its entries in the menu of a song was chosen: the entry's `id` and the `track`, as in `track_started` (see [Controls](#controls)) |
@@ -519,6 +519,9 @@ does.
   `$queue` and its `id`, a press like any: its reply may `open_page` or `queue_play`. The plugin
   may show it on, as a switch is, with `set_control` (`{"type": "set_control", "id": "keep",
   "on": true}`), and off again; it starts off.
+- `place = "player"`: a button on the player bar, before Sound, as the queue's is: one a
+  plugin, two in all; a press is `pressed` with the `page` `$player`. The bar has little room,
+  so keep it for what is used while listening (radio for the song playing, say).
 
 A `place` this app does not know (one of a later app's) is left out, and named in the log as an
 unknown key is.

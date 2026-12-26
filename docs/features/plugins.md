@@ -79,9 +79,9 @@ row says so until you turn it on again.
 
 A plugin may also add to the app's own places, and its row says what (**Adds "Start radio" to
 the menus of songs**, say). While it runs, the menu of a song (in any list, and in the queue)
-has its entries at the end, under its name, and the queue panel's header may have its button,
-before the app's own; hold the pointer over it to see whose it is. Choosing an entry gives the
-plugin that song; it and the button count as a press of one of its buttons.
+has its entries at the end, under its name, and the queue panel's header and the player bar
+(before Sound) may have its button; hold the pointer over one to see whose it is. Choosing an
+entry gives the plugin that song; it and the buttons count as a press of one of its buttons.
 
 Whatever it was allowed, a plugin runs apart from the app, with limits on its time and
 memory. It cannot read your music files, your settings, your sign-ins and keys, or what another

@@ -29,7 +29,7 @@ pub mod ui;
 
 pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
 pub use plugin_api::message::{MAX_ACTIONS, MAX_AHEAD, MAX_QUEUE_ADD};
-pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, QUEUE, SEARCH, ServerInfo, TrackInfo, label, valid_key};
+pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, PLAYER, QUEUE, SEARCH, ServerInfo, TrackInfo, label, valid_key};
 
 /// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
 /// turn, never two at once. The actions it answers with are carried out in order.

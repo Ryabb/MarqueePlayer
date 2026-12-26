@@ -5,7 +5,7 @@
 //! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
 //! - `controls.rs`: what a plugin adds to the app's own places: entries in the menu of a song,
-//!   a button in the queue panel.
+//!   a button in the queue panel and on the player bar.
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
@@ -479,14 +479,19 @@ fn asks(m: &Manifest) -> String {
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
     }
-    let named = |place: Place| m.controls.iter().filter(|c| c.place == place).map(|c| format!("\u{201c}{}\u{201d}", c.label)).collect::<Vec<_>>().join(", ");
+    // Quoted by the words around them, as each language quotes.
+    let named = |place: Place| m.controls.iter().filter(|c| c.place == place).map(|c| c.label.as_str()).collect::<Vec<_>>().join("\u{201d}, \u{201c}");
     let songs = named(Place::Song);
     if !songs.is_empty() {
-        parts.push(tr!("Adds {} to the menus of songs.", songs));
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of songs.", songs));
     }
     let queue = named(Place::Queue);
     if !queue.is_empty() {
-        parts.push(tr!("Adds the button {} to the queue.", queue));
+        parts.push(tr!("Adds the button \u{201c}{}\u{201d} to the queue.", queue));
+    }
+    let player = named(Place::Player);
+    if !player.is_empty() {
+        parts.push(tr!("Adds the button \u{201c}{}\u{201d} to the player bar.", player));
     }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));

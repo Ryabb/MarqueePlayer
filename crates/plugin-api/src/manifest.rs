@@ -98,6 +98,9 @@ pub enum Place {
     /// `queue`: a button in the queue panel's header; pressing it is `pressed` with the page
     /// [`QUEUE`](crate::message::QUEUE).
     Queue,
+    /// `player`: a button on the player bar, before Sound; pressing it is `pressed` with the
+    /// page [`PLAYER`](crate::message::PLAYER).
+    Player,
 }
 
 impl Place {
@@ -105,7 +108,7 @@ impl Place {
     pub fn most(self) -> usize {
         match self {
             Place::Song => MAX_SONG_ENTRIES,
-            Place::Queue => 1,
+            Place::Queue | Place::Player => 1,
         }
     }
 }
@@ -401,6 +404,7 @@ impl Manifest {
             let place = match c.place.as_deref().map(str::trim) {
                 Some("song") => Place::Song,
                 Some("queue") => Place::Queue,
+                Some("player") => Place::Player,
                 // One of a later app's places: left out here, as an unknown key is.
                 Some(other) => {
                     unknown.push(format!("controls.place {:?}", crate::label(other, 32)));
