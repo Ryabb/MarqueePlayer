@@ -4155,6 +4155,18 @@ msgid "Adds “{}” to the menus of songs."
 msgstr "곡 메뉴에 “{}” 항목을 추가합니다."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr "앨범 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr "아티스트 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr "플레이리스트 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds the button “{}” to the queue."
 msgstr "대기열에 “{}” 버튼을 추가합니다."
 

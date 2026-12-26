@@ -4184,6 +4184,18 @@ msgid "Adds “{}” to the menus of songs."
 msgstr ""
 
 #: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr ""
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds the button “{}” to the queue."
 msgstr ""
 

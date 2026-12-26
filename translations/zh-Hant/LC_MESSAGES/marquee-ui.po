@@ -4155,6 +4155,18 @@ msgid "Adds “{}” to the menus of songs."
 msgstr "在歌曲選單中加入「{}」。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr "在專輯選單中加入「{}」。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr "在藝人選單中加入「{}」。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr "在播放清單選單中加入「{}」。"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds the button “{}” to the queue."
 msgstr "在待播清單中加入「{}」按鈕。"
 
