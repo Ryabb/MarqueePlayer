@@ -11,11 +11,12 @@
 //! answering each answer with another request.
 //! Every other action is checked and handed to the app through
 //! [`Output::Actions`]. A module that faults is not called again; the app hears
-//! [`Output::Failed`] once.
+//! [`Output::Failed`] once. A plugin that falls [`MAX_BEHIND`] of the app's events behind
+//! misses those after them until it catches up.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -37,6 +38,9 @@ pub const MAX_QUEUED_BODIES: usize = 8 * 1024 * 1024;
 pub const MAX_TOLD: usize = 8;
 /// One `queue_add` at most this often, and none while the last is not answered.
 pub const MIN_ADD_MS: u64 = 1000;
+/// The app's events waiting for a plugin, at most: one that is slower than they come misses
+/// what comes after, but for the answers to what it did (`queue_added`, `refused`).
+pub const MAX_BEHIND: usize = 256;
 
 enum Msg {
     Event(Event),
@@ -60,6 +64,8 @@ pub struct Setup {
 
 pub struct Worker {
     tx: Sender<Msg>,
+    /// The app's events waiting (`MAX_BEHIND`), and those left out since the worker last said so.
+    behind: Arc<(AtomicUsize, AtomicUsize)>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -103,9 +109,10 @@ impl Worker {
         let (tx, rx) = crossbeam_channel::unbounded();
         let (out, own): (Out, _) = (Arc::new(out), tx.clone());
         let stop = Arc::new(AtomicBool::new(false));
-        let stopped = stop.clone();
-        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out, stopped))?;
-        Ok(Worker { tx, stop, thread: Some(thread) })
+        let (stopped, behind) = (stop.clone(), Arc::new((AtomicUsize::new(0), AtomicUsize::new(0))));
+        let waiting = behind.clone();
+        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out, stopped, waiting))?;
+        Ok(Worker { tx, behind, stop, thread: Some(thread) })
     }
 
     /// Tells the worker to stop without waiting for it: what is still queued is left, as are
@@ -118,6 +125,11 @@ impl Worker {
     }
 
     pub fn send(&self, event: Event) {
+        if counted(&event) && self.behind.0.fetch_add(1, Ordering::Relaxed) >= MAX_BEHIND {
+            self.behind.0.fetch_sub(1, Ordering::Relaxed);
+            self.behind.1.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
         let _ = self.tx.send(Msg::Event(event));
     }
 
@@ -138,7 +150,13 @@ impl Drop for Worker {
     }
 }
 
-fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<AtomicBool>) {
+/// Whether `e` counts towards `MAX_BEHIND`: not an answer to what the plugin did, which it may
+/// be waiting for.
+fn counted(e: &Event) -> bool {
+    !matches!(e, Event::QueueAdded { .. } | Event::Refused { .. })
+}
+
+fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<AtomicBool>, behind: Arc<(AtomicUsize, AtomicUsize)>) {
     let log = out.clone();
     let instance = match Instance::load(&setup.wasm, setup.storage, move |level, text| log(Output::Log { level, text })) {
         Ok(i) => i,
@@ -157,6 +175,15 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
         };
         if run.stopped() {
             break;
+        }
+        if let Ok(Msg::Event(e)) = &msg
+            && counted(e)
+        {
+            behind.0.fetch_sub(1, Ordering::Relaxed);
+            let left_out = behind.1.swap(0, Ordering::Relaxed);
+            if left_out > 0 {
+                (run.out)(Output::Log { level: log::Level::Warn, text: format!("{left_out} of the app's events left out: it was {MAX_BEHIND} behind") });
+            }
         }
         ok = match msg {
             Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
-use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
+use plugin_host::{Done, Fault, LOG_LINES, MAX_BEHIND, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
@@ -95,6 +95,19 @@ fn stopping_leaves_what_is_queued() {
     assert_eq!(logs(&rest).last(), Some(&r#"{"type":"stopping"}"#));
     drop(w);
     assert!(t.elapsed() < Duration::from_secs(5), "stopped in {:?}", t.elapsed());
+}
+
+#[test]
+fn a_plugin_too_far_behind_misses_the_events_after() {
+    let body = r#"(local $i i32)
+        (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 1000000))))"#;
+    let (w, rx) = start(guest(LOG, body, ""));
+    for _ in 0..1000 {
+        w.send(Event::Timer { id: "x".into() });
+    }
+    let seen = until(&rx, logged("of the app's events left out"));
+    let n: usize = logs(&seen).last().and_then(|l| l.split(' ').next()?.parse().ok()).unwrap();
+    assert!((1000 - MAX_BEHIND - 8..=1000 - MAX_BEHIND).contains(&n), "{n} left out");
 }
 
 #[test]

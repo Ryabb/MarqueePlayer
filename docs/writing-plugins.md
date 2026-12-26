@@ -174,7 +174,9 @@ JSON, is larger than 4 MiB or holds more than 256 actions. An empty reply is not
 ## Events and actions
 
 The app sends a plugin one event at a time, each a JSON object with a `type`, and the plugin
-answers each with a list of actions:
+answers each with a list of actions. A plugin slower than the events come, 256 of them behind,
+misses those after until it catches up (the log says how many), but for `queue_added` and
+`refused`:
 
 ```json
 {"type": "timer", "id": "poll"}
