@@ -4174,6 +4174,10 @@ msgid "Is told what you search for."
 msgstr "Sait ce que vous recherchez."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "Sait ce qui est lu depuis votre file d'attente et ce qu'il en reste, et ajoute des morceaux à la fin."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "Joint les hôtes que vous saisissez pour elle."
 

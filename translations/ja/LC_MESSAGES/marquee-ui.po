@@ -4143,6 +4143,10 @@ msgid "Is told what you search for."
 msgstr "検索した内容を知ります。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "キューから再生中の曲と残りの曲数を知り、キューの最後に曲を追加します。"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "入力したホストに接続します。"
 

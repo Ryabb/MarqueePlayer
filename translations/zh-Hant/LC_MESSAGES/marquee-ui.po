@@ -4143,6 +4143,10 @@ msgid "Is told what you search for."
 msgstr "會得知你在搜尋什麼。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "會得知待播清單中正在播放什麼、還剩多少，並可在清單末尾加入歌曲。"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "連線你為它輸入的主機。"
 

@@ -4143,6 +4143,10 @@ msgid "Is told what you search for."
 msgstr "검색하는 내용을 전달받습니다."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "대기열에서 재생 중인 음악과 남은 곡 수를 전달받고, 대기열 끝에 곡을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "직접 입력한 호스트에 연결합니다."
 
