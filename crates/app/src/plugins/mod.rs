@@ -578,14 +578,18 @@ fn info(t: &library::Track) -> TrackInfo {
 /// A track of the queue started (`playback::tick`; a station's never come here).
 pub fn track_started(t: &library::Track) {
     PLAYING.with(|p| p.set(true));
-    let e = Event::TrackStarted { track: info(t) };
-    workers(|w| w.send(e.clone()));
+    if any_running(|p| p.listening) {
+        let e = Event::TrackStarted { track: info(t) };
+        workers(|w| w.send(e.clone()));
+    }
 }
 
 /// A track's play counted (`playback::count_listening`).
 pub fn play_counted(t: &library::Track) {
-    let e = Event::PlayCounted { track: info(t) };
-    workers(|w| w.send(e.clone()));
+    if any_running(|p| p.listening) {
+        let e = Event::PlayCounted { track: info(t) };
+        workers(|w| w.send(e.clone()));
+    }
 }
 
 /// The player is playing or not, at each tick: `paused` and `resumed` when that changes.

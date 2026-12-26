@@ -41,8 +41,10 @@ thread_local! {
 /// An artist's page opened (`views::fill_artist`): its sections as last arranged, and the
 /// plugins told.
 pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
-    let event = told(key, name, &own, &appears);
-    super::workers(|w| w.send(event.clone()));
+    if super::any_running(|p| p.library) {
+        let event = told(key, name, &own, &appears);
+        super::workers(|w| w.send(event.clone()));
+    }
     TOLD.with(|t| {
         let mut t = t.borrow_mut();
         if t.len() >= KEPT && !t.contains(key) {
