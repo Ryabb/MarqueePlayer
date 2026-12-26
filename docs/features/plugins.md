@@ -59,6 +59,9 @@ ask for, and its row says what:
 - **Is told what you search for**: what you type in Search, once you stop typing (never a
   search with operators such as `year:`), so it can add a section of its own, under its
   name, below your library's results, such as artists you don't have yet.
+- **Is told what plays from your queue and how much is left**: the track playing from the
+  queue, how many tracks come after it, and whether Repeat is on, whenever that changes.
+  Never while a radio station plays.
 - **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
   it: **Your server's address**, say). Type a host there, with its port if it needs one
   (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one
@@ -115,8 +118,9 @@ release holds; what the plugin stored, in `plugin-data`, is kept.
 
 - A plugin's requests and its tiles' pictures go only to the hosts you allowed it. Requests
   carry what the plugin puts in them; the app adds only its name (`MarqueePlayer/<version>`).
-- A plugin that is told what you play, reads your library or is told what you search for may
-  send that to the hosts you allowed it. Allow those only to a plugin you trust with them.
+- A plugin that is told what you play, reads your library, is told what you search for or what
+  plays from your queue may send that to the hosts you allowed it. Allow those only to a
+  plugin you trust with them.
 - With **Check for plugin updates** on, GitHub (api.github.com) is asked once a day for the
   latest release of each plugin you turned on that names where its updates are published,
   with the app's name and version and nothing else. **Update** downloads that release from

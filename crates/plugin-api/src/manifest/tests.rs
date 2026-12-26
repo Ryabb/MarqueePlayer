@@ -83,6 +83,14 @@ fn searches_are_seen_only_when_asked_for() {
 }
 
 #[test]
+fn the_queue_is_seen_only_when_asked_for() {
+    let queue = |s: &str| with("id = \"ok-id\"", s).map(|m| m.permissions.queue);
+    assert_eq!(queue(""), Ok(false));
+    assert_eq!(queue("[permissions]\nqueue = true"), Ok(true));
+    assert!(queue("[permissions]\nqueue = 1").is_err());
+}
+
+#[test]
 fn updates_name_a_github_repository_and_a_minisign_key() {
     const KEY: &str = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC";
     let update = |s: &str| with("id = \"ok-id\"", &format!("[update]\n{s}")).map(|m| m.update);

@@ -467,6 +467,22 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
 }
 
 #[test]
+fn only_a_plugin_allowed_the_queue_is_told_how_much_is_left() {
+    for queue in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { queue, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::QueueChanged { queue: 1, ahead: 2, repeat: false, current: None });
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        assert_eq!(logs(&seen).iter().any(|l| l.contains("queue_changed")), queue, "{seen:?}");
+    }
+}
+
+#[test]
 fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
     let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
     for search in [false, true] {

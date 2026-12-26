@@ -56,6 +56,13 @@ pub enum Event {
     /// is cleared or becomes one of those. The plugin may answer with its section of the results
     /// ([`Action::ShowSearch`]). Only with the `search` permission.
     Searched { query: String },
+    /// The queue as it is now: after `started`, and whenever one of these changes (several
+    /// changes at once are told as one). `queue` changes only when the queue is replaced or
+    /// cleared, not when it is added to, moved or skipped in; `ahead` is the tracks after the
+    /// current one, in the order they play; `repeat`, whether Repeat is on, so the queue does
+    /// not run out; `current`, the track playing from it, if any. Never told while a radio
+    /// station plays. Only with the `queue` permission.
+    QueueChanged { queue: u64, ahead: u32, repeat: bool, #[serde(default)] current: Option<TrackInfo> },
     /// An action of the plugin's last reply was not carried out: its `type`, and why. Not sent
     /// for a request `http_done` answers (only for an `http` action that cannot be read), nor
     /// for the reply to a `refused`.
@@ -80,6 +87,11 @@ impl Event {
     /// What only a plugin allowed `search` is told.
     pub fn is_search(&self) -> bool {
         matches!(self, Event::Searched { .. })
+    }
+
+    /// What only a plugin allowed `queue` is told.
+    pub fn is_queue(&self) -> bool {
+        matches!(self, Event::QueueChanged { .. })
     }
 }
 
@@ -285,6 +297,9 @@ mod tests {
         let searched = Event::Searched { query: "aardvark".into() };
         assert_eq!(serde_json::to_string(&searched).unwrap(), r#"{"type":"searched","query":"aardvark"}"#);
         assert!(searched.is_search() && !searched.is_library() && !crate::valid_key(SEARCH));
+        let queue = Event::QueueChanged { queue: 3, ahead: 1, repeat: false, current: None };
+        assert_eq!(serde_json::to_string(&queue).unwrap(), r#"{"type":"queue_changed","queue":3,"ahead":1,"repeat":false,"current":null}"#);
+        assert!(queue.is_queue() && !queue.is_listening() && !searched.is_queue());
         let r = Reply::parse(br#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "x"}]}]}"#).unwrap();
         assert!(matches!(&r.actions[..], [Action::ShowSearch { query, children }] if query == "aardvark" && children.len() == 1));
     }

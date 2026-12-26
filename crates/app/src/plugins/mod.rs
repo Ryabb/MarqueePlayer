@@ -7,6 +7,7 @@
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
+//! - `queue.rs`: what plays from the queue and how much of it is left.
 //! - `search.rs`: a plugin's section of Search.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
 //! - `update.rs`: a plugin's updates, from where its manifest says they are published.
@@ -19,6 +20,7 @@ mod catalog;
 mod images;
 mod net;
 pub mod pages;
+pub mod queue;
 pub mod search;
 mod storage;
 pub mod update;
@@ -50,6 +52,8 @@ pub struct Grant {
     pub library: bool,
     /// It may be told what is searched for.
     pub search: bool,
+    /// It may be told what plays from the queue and how much of it is left.
+    pub queue: bool,
     /// It may be given hosts the user types (`user_network`).
     pub user_network: bool,
     /// The hosts the user typed for it and allowed (Settings > Connections > Plugins), as
@@ -61,11 +65,11 @@ pub struct Grant {
 impl Grant {
     /// All that a manifest asks for.
     fn of(p: &Permissions) -> Grant {
-        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search, user_network: p.user_network.is_some(), hosts: Vec::new() }
+        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search, queue: p.queue, user_network: p.user_network.is_some(), hosts: Vec::new() }
     }
 
     fn covers(&self, p: &Permissions) -> bool {
-        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search) && (self.user_network || p.user_network.is_none())
+        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search) && (self.queue || !p.queue) && (self.user_network || p.user_network.is_none())
     }
 
     /// What a plugin asking `p` runs with: `p`, and the hosts the user typed for it when it asks
@@ -263,7 +267,7 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
                 }
                 // What it would have been told had it run already (its worker leaves out what
                 // it is not allowed).
-                search::told().into_iter().chain(artist::on_screen(st)).for_each(|e| w.send(e));
+                search::told().into_iter().chain(artist::on_screen(st)).chain(queue::now(st)).for_each(|e| w.send(e));
                 e.worker = Some(w);
                 e.problem = None;
             }
@@ -464,6 +468,9 @@ fn asks(p: &Permissions) -> String {
     if p.search {
         parts.push(tr!("Is told what you search for."));
     }
+    if p.queue {
+        parts.push(tr!("Is told what plays from your queue and how much is left."));
+    }
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
     }
@@ -526,6 +533,11 @@ fn current_server() -> Option<ServerInfo> {
 
 fn workers(f: impl Fn(&Worker)) {
     PLUGINS.with(|p| p.borrow().iter().filter_map(|e| e.worker.as_ref()).for_each(f));
+}
+
+/// Whether a plugin runs that was allowed what `f` says.
+fn any_running(f: impl Fn(&Permissions) -> bool) -> bool {
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && f(&e.granted)))
 }
 
 fn language() -> Event {
@@ -686,6 +698,7 @@ mod tests {
         assert!(!all.covers(&manifest("listening = true").permissions));
         assert!(!all.covers(&manifest("library = \"read\"").permissions) && some.covers(&manifest("library = \"read\"").permissions));
         assert!(!some.covers(&manifest("search = true").permissions) && Grant { search: true, ..Grant::default() }.covers(&manifest("search = true").permissions));
+        assert!(!some.covers(&manifest("queue = true").permissions) && Grant { queue: true, ..Grant::default() }.covers(&manifest("queue = true").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
     }

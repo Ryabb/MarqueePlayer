@@ -47,6 +47,7 @@ network = ["api.example.com", "music.example:4600", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
 search = true                # told what is searched, to add to Search's results (below)
+queue = true                 # told what plays from the queue and how much is left (below)
 user_network = "Your server's address"   # the user may type hosts for it in Settings (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
@@ -200,6 +201,7 @@ timer set uses no time at all until it is sent something.
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `artist_opened` | An artist's page was opened, or was open when the plugin started: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` (as tagged: the primary type, then any secondary ones, joined with `; `, such as `album; live`) and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `searched` | What is searched for, once typing has stopped (and as the plugin starts, what was searched last): the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
+| `queue_changed` | The queue, after `started` and whenever it changes: which `queue` it is, how many tracks are `ahead`, whether `repeat` is on, and the `current` track (as in `track_started`, or `null`). Never while a radio station plays. Only with `queue` (see [The queue](#the-queue)) |
 | `http_done` | A request it made was answered: the request's `id` and a `result` that is `ok` (with `status`, `headers` and `body`), `refused` or `failed` (each with `why`), as below. A body that is not text is `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever it is changed. A plugin's text is shown as it gives it, so this is how it writes in the user's language |
 | `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for a request `http_done` answers (only for an `http` action that cannot be read, without a `method` say), nor for the reply to a `refused`; at most 8 for one reply |
@@ -405,6 +407,28 @@ told again even when it is the one told last (typed on, then back before typing 
 sections follow the library's results, in the order of Settings > Connections > Plugins; a
 plugin's answer replaces its last, and one with no `children` takes its section away. A press,
 Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page` `$search`.
+
+## The queue
+
+A plugin allowed `queue` is told the queue with `queue_changed`: after `started`, and whenever
+the queue is replaced or cleared, the track playing from it changes, a track ahead is added or
+taken away, or Repeat is turned on or off. Changes made together (a selection removed, say)
+are told as one.
+
+```json
+{"type": "queue_changed", "queue": 4, "ahead": 2, "repeat": false, "current": {"title": "First Light", "artist": "Aardvark Quartet", "album": "Dawn", "album_artist": "Aardvark Quartet", "duration": 214.0, "library_id": 52, "remote_id": "a1b2"}}
+```
+
+- `queue` is a number that changes only when the user replaces the queue (plays an album, say)
+  or clears it, not when tracks are added, moved, removed or skipped. It is the same queue only
+  while the number is.
+- `ahead` is how many tracks come after the current one, in the order they play (shuffled
+  too). With `repeat` on (Repeat All or One), the queue starts again rather than run out.
+- `current` is the track playing from the queue, as in `track_started`, or `null` when none
+  is. It is told with `queue` alone, without `listening`; `paused` and `resumed` still need
+  `listening`.
+
+While a radio station plays nothing is told; once the queue plays again, it is told as it is.
 
 ## Updates
 

@@ -34,6 +34,8 @@
 //!   127.0.0.1: not asked about with Check for plugin updates off; asked once turned on, the
 //!   newer release offered on its row; one whose module is not signed with its key refused, the
 //!   plugin left as it was; the signed one put in its place, off and marked for asking more;
+//! - one allowed the queue: told which queue plays, how much of it is left and Repeat, and
+//!   told it is another once cleared;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -261,6 +263,17 @@ fn row(app: &AppWindow, id: &str) -> Option<(bool, String, String)> {
 
 fn kept(st: &State) -> String {
     std::fs::read_to_string(st.paths.plugin_data().join("bench-hello.json")).unwrap_or_default()
+}
+
+/// What bench-queue was last told of the queue.
+fn queue_told(st: &State) -> String {
+    std::fs::read_to_string(st.paths.plugin_data().join("bench-queue.json")).unwrap_or_default()
+}
+
+/// The library's first `n` tracks, album by album.
+fn queue_tracks(st: &State, n: usize) -> Vec<library::Track> {
+    let albums = library::query::all_albums(&st.db, library::query::AlbumSort::Artist, false).unwrap_or_default();
+    albums.iter().flat_map(|a| library::query::album_tracks(&st.db, a.id).unwrap_or_default()).take(n).collect()
 }
 
 pub fn run() {
@@ -688,6 +701,36 @@ pub fn run() {
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-hosts.json")).unwrap_or_default();
         check(r, "removed: out of settings.json, started again without it, not reached", none && paths.is_empty() && told.contains(r#"\"hosts\":[]"#), format!("{paths:?}"));
         app.global::<Actions>().invoke_plugin_allow("bench-hosts".into(), false);
+    });
+
+    // ---- the queue -----------------------------------------------------------------------------
+    // bench-queue may see the queue, and keeps what it is told as the others do.
+    step!(500, |st, app, _r| {
+        crate::playback::stop(st);
+        st.queue.borrow_mut().replace(queue_tracks(st, 3), 0);
+        crate::playback::refresh_queue(st);
+        install(&st.paths.plugins(), "bench-queue", "queue = true", &answering(b'z', b'z', ""));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-queue".into(), true);
+    });
+    step!(1200, |st, _app, r| {
+        let (told, n) = (queue_told(st), st.queue.borrow().replaced());
+        check(r, "allowed the queue: told as it starts which queue, how much is left and what is current", told.contains(&format!(r#"\"queue\":{n},\"ahead\":2,\"repeat\":false"#)) && told.contains("library_id"), told);
+        crate::playback::queue_remove_many(st, &[2]);
+        crate::playback::cycle_repeat(st);
+    });
+    step!(800, |st, _app, r| {
+        let (told, n) = (queue_told(st), st.queue.borrow().replaced());
+        check(r, "a track ahead removed and Repeat turned on: told, the same queue", told.contains(&format!(r#"\"queue\":{n},\"ahead\":1,\"repeat\":true"#)), told);
+        for _ in 0..2 {
+            crate::playback::cycle_repeat(st);
+        }
+        crate::playback::queue_clear(st);
+    });
+    step!(800, |st, app, r| {
+        let (told, n) = (queue_told(st), st.queue.borrow().replaced());
+        check(r, "cleared, but for the track it is on: told it is another queue, nothing ahead", n > 0 && told.contains(&format!(r#"\"queue\":{n},\"ahead\":0,\"repeat\":false,\"current\":{{"#)), told);
+        app.global::<Actions>().invoke_plugin_allow("bench-queue".into(), false);
     });
 
     // ---- an update -----------------------------------------------------------------------------

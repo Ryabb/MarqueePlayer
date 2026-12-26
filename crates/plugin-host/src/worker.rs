@@ -158,6 +158,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
             Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
             Ok(Msg::Event(e)) if e.is_search() && !run.granted.search => true,
+            Ok(Msg::Event(e)) if e.is_queue() && !run.granted.queue => true,
             Ok(Msg::Event(e)) => run.event(&e),
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());

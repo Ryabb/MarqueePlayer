@@ -48,6 +48,8 @@ pub struct Permissions {
     pub library: bool,
     /// `search = true`: what is searched for, to add a section of its own to Search's results.
     pub search: bool,
+    /// `queue = true`: what plays from the queue and how much of it is left.
+    pub queue: bool,
     /// `user_network = "<label>"`: the user may type hosts for it in Settings, in a field so
     /// labelled ("Your server's address"), and allow them. They are the user's, kept with what
     /// was allowed, not in the manifest.
@@ -179,13 +181,15 @@ struct RawPermissions {
     library: Option<String>,
     #[serde(default)]
     search: bool,
+    #[serde(default)]
+    queue: bool,
     user_network: Option<String>,
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
-    ("permissions", &["network", "listening", "library", "search", "user_network"]),
+    ("permissions", &["network", "listening", "library", "search", "queue", "user_network"]),
     ("update", &["repository", "key"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
@@ -354,7 +358,7 @@ impl Manifest {
             author: label(&p.author, 60),
             description: label(&p.description, 500),
             entry,
-            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search, user_network },
+            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search, queue: raw.permissions.queue, user_network },
             pages,
             update,
             unknown,

@@ -458,6 +458,7 @@ pub fn cycle_repeat(st: &Rc<State>) {
     }
     sync_next(st);
     crate::media::update_options(st);
+    crate::plugins::queue::changed();
 }
 
 /// The player bar's repeat button state.
@@ -1029,6 +1030,7 @@ pub fn refresh_queue(st: &Rc<State>) {
     }
     let current = st.queue.borrow().current_index();
     store.set_current(current.map_or(-1, |i| i as i32));
+    crate::plugins::queue::changed();
 }
 
 /// "1 track · 4 min", "180 tracks · 32 h 24 min"; "" for an empty queue.
