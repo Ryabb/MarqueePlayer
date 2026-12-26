@@ -570,3 +570,41 @@ fn a_plugin_is_told_what_was_refused_but_not_over_and_over() {
     let refused = seen.iter().chain(&rest).filter(|o| matches!(o, Output::Refused { .. })).count();
     assert_eq!(refused, 3 + 3 * 3, "each logged, the first reply's and the three answers'");
 }
+
+/// Holds back what it has until `at`, and counts the writes made from then on.
+struct Later(Instant, Arc<std::sync::atomic::AtomicUsize>);
+
+impl plugin_host::Storage for Later {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn set(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<(), String> {
+        if Instant::now() >= self.0 {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.0 = Instant::now() + Duration::from_secs(3600);
+        }
+        Ok(())
+    }
+    fn due(&self) -> Option<Instant> {
+        Some(self.0)
+    }
+}
+
+#[test]
+fn what_storage_held_back_is_written_when_due_without_a_call() {
+    let written = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let storage = Box::new(Later(Instant::now() + Duration::from_millis(300), written.clone()));
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage, granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![] };
+    let w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    until(&rx, logged("started"));
+    assert_eq!(written.load(std::sync::atomic::Ordering::Relaxed), 0);
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(written.load(std::sync::atomic::Ordering::Relaxed), 1, "written once it was due, with nothing sent");
+    drop(w);
+}

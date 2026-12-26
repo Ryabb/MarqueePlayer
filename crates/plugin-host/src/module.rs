@@ -369,6 +369,16 @@ impl Instance {
         reply
     }
 
+    /// When what it stored and was held back is to be written ([`Storage::due`]).
+    pub fn storage_due(&self) -> Option<std::time::Instant> {
+        self.store.data().storage.due()
+    }
+
+    /// What it stored and was held back, written down if it may be now.
+    pub fn flush_storage(&mut self) {
+        flush(&mut self.store);
+    }
+
     fn answer(&mut self, message: &[u8]) -> Result<Vec<u8>, Fault> {
         self.store.set_fuel(FUEL).map_err(|e| Fault::Crashed(short(e)))?;
         let (ptr, len) = unpack(give(&mut self.store, &self.memory, &self.alloc, message).map_err(fault)?);

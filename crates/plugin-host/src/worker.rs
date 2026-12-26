@@ -150,7 +150,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
     let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default(), added: None };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
-        let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).min();
+        let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).chain(run.instance.storage_due()).min();
         let msg = match next {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             Some(at) => rx.recv_deadline(at),
@@ -188,7 +188,10 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
                 run.answer_held()
             }
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => run.answer_held() && run.fire_timers(),
+            Err(RecvTimeoutError::Timeout) => {
+                run.instance.flush_storage();
+                run.answer_held() && run.fire_timers()
+            }
         };
     }
     if ok {

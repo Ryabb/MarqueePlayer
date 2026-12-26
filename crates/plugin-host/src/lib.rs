@@ -50,4 +50,9 @@ pub trait Storage: Send {
     fn flush(&mut self) -> Result<(), String> {
         Ok(())
     }
+    /// When what `flush` held back is to be written, if it held anything back: the worker
+    /// calls `flush` again then, with no call of the module.
+    fn due(&self) -> Option<std::time::Instant> {
+        None
+    }
 }

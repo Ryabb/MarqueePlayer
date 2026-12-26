@@ -161,7 +161,8 @@ call may use a fixed amount of work, about a second and a half on a fast machine
 one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
 or write (`now` by a little each time), and a `storage_set` or `storage_remove` uses a
 hundredth of it, so one call keeps at most about a hundred values. What it keeps is written to
-its file once, when the call is over. Its memory is capped at 64 MiB, each of its tables at
+its file once, when the call is over; past 64 MiB written in a minute, the rest is written when
+the minute is over, or as it stops. Its memory is capped at 64 MiB, each of its tables at
 100,000 elements, and what it stores at 8 MiB in all, counted as its file holds it (each key
 and value a JSON string).
 
