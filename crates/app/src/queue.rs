@@ -58,6 +58,9 @@ pub struct Queue {
     /// Bumped by every change to the items, their order or the shuffle state (not by
     /// the current item moving), so the saved queue is rewritten only when it changed.
     revision: u64,
+    /// Bumped only when the queue is replaced or cleared: what a plugin adds is for the
+    /// queue it was told of (plugins/queue.rs).
+    replaced: u64,
 }
 
 impl Queue {
@@ -98,6 +101,16 @@ impl Queue {
 
     fn touch(&mut self) {
         self.revision += 1;
+    }
+
+    /// How many times the queue was replaced or cleared (not added to, moved or skipped in).
+    pub fn replaced(&self) -> u64 {
+        self.replaced
+    }
+
+    /// The items after the current one, in the order they play (none with nothing current).
+    pub fn ahead(&self) -> usize {
+        self.current.map_or(0, |c| self.items.len() - c - 1)
     }
 
     /// What `restore` needs: each item's track id and, while shuffled, its place in the
@@ -147,6 +160,7 @@ impl Queue {
     /// shuffled and the given order is remembered.
     pub fn replace(&mut self, tracks: Vec<Track>, start: usize) -> Option<&Item> {
         self.touch();
+        self.replaced += 1;
         self.items = self.make(tracks);
         self.current = (start < self.items.len()).then_some(start);
         if self.original.is_some() {
@@ -162,6 +176,7 @@ impl Queue {
     /// are shuffled after it. `seed` varies both.
     pub fn replace_shuffled(&mut self, tracks: Vec<Track>, seed: u64) -> Option<&Item> {
         self.touch();
+        self.replaced += 1;
         self.items = self.make(tracks);
         self.original = Some(self.uids());
         self.rng = seed;
@@ -372,6 +387,7 @@ impl Queue {
 
     pub fn clear(&mut self) {
         self.touch();
+        self.replaced += 1;
         self.items.clear();
         self.current = None;
         if self.original.is_some() {
@@ -499,6 +515,25 @@ mod tests {
 
     fn ids(q: &Queue) -> Vec<i64> {
         q.items().iter().map(|i| i.track.id).collect()
+    }
+
+    #[test]
+    fn only_replacing_or_clearing_counts_as_another_queue() {
+        let mut q = Queue::default();
+        q.replace((1..=4).map(t).collect(), 1);
+        let (first, ahead) = (q.replaced(), q.ahead());
+        assert_eq!(ahead, 2);
+        q.append(vec![t(5)]);
+        q.insert_next(vec![t(6)]);
+        q.move_item(4, 2);
+        q.remove_many(&[3]);
+        q.skip_next();
+        q.set_shuffle(true, 3);
+        assert_eq!((q.replaced(), q.ahead()), (first, 2), "{:?}", ids(&q));
+        q.replace_shuffled((1..=3).map(t).collect(), 4);
+        assert_eq!(q.replaced(), first + 1);
+        q.clear();
+        assert_eq!((q.replaced(), q.ahead()), (first + 2, 0));
     }
 
     #[test]

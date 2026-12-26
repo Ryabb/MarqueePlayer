@@ -5,6 +5,7 @@ import { Nav, Search, Actions } from "../stores.slint";
 import { AutoFlickable, AutoscrollBlock } from "../autoscroll.slint";
 import { Icons, TipBubble, TextButton, SectionTitle, SearchField, FocusRing, FocusTarget } from "../widgets.slint";
 import { CoverGrid, SeeAll, TrackList } from "../lists.slint";
+import { PluginBlocks } from "plugin.slint";
 
 // ---- Search --------------------------------------------------------------------
 
@@ -162,7 +163,19 @@ export component SearchPage inherits Rectangle {
                 SectionHeader { text: @tr("Tracks"); more: Search.more-tracks; see-all => { Actions.search-all("tracks"); } }
                 TrackList { tracks: Search.tracks; ctx: "search"; show-cover: true; show-album: true; }
             }
-            if Search.query != "" && Search.albums.length == 0 && Search.tracks.length == 0 && Search.artists.length == 0: Text {
+            // A plugin's section for the query (plugins/search.rs), under the library's and
+            // headed by the plugin's name.
+            for s in Search.plugins: VerticalLayout {
+                spacing: 8px;
+                SectionHeader { text: s.name; }
+                PluginBlocks {
+                    blocks: s.blocks;
+                    pressed(id) => { Actions.plugin-search-pressed(s.plugin, id); }
+                    submitted(id, text) => { Actions.plugin-search-submitted(s.plugin, id, text); }
+                    toggled(id, on) => { Actions.plugin-search-toggled(s.plugin, id, on); }
+                }
+            }
+            if Search.query != "" && Search.albums.length == 0 && Search.tracks.length == 0 && Search.artists.length == 0 && Search.plugins.length == 0: Text {
                 text: @tr("No results for “{}”", Search.query);
                 font-size: Theme.font-title;
                 color: Theme.text-dim;

@@ -1,7 +1,7 @@
-// Settings > Connections: Last.fm, ListenBrainz, Discord.
+// Settings > Connections: Last.fm, ListenBrainz, Discord, plugins.
 
 import { Theme } from "../../theme.slint";
-import { Player, Actions, LastFm, ListenBrainz, Server, Discord } from "../../stores.slint";
+import { Player, Actions, LastFm, ListenBrainz, Server, Discord, Plugins } from "../../stores.slint";
 import { Icons, TextButton, LineField, SettingCard, SettingRow, SwitchRow, StatusNote } from "../../widgets.slint";
 import { SectionHead, ServiceHead } from "parts.slint";
 
@@ -177,6 +177,87 @@ export component ConnectionsSection inherits VerticalLayout {
                     primary: true;
                     label: @tr("Save the Discord application ID");
                     clicked => { Actions.discord-set(Discord.enabled, Discord.app-id); }
+                }
+            }
+        }
+    }
+    // Plugins (plugins/mod.rs): a gap above, as for Discord.
+    VerticalLayout {
+        padding-top: 12px;
+        ServiceHead { title: @tr("Plugins"); blurb: @tr("Features others wrote. Each runs only once you allow it."); }
+    }
+    SettingCard {
+        SettingRow {
+            label: @tr("Installed plugins");
+            hint: Plugins.list.length == 0 ? @tr("Copy a plugin's folder into the plugins folder, then start Marquee Player again.") : "";
+            TextButton {
+                text: @tr("Open plugins folder");
+                glyph: Icons.folder;
+                clicked => { Actions.plugins-open-folder(); }
+            }
+        }
+        SwitchRow {
+            label: @tr("Check for plugin updates");
+            hint: @tr("Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update.");
+            checked: Plugins.check-updates;
+            toggled => { Actions.plugins-check-updates(!Plugins.check-updates); }
+        }
+        for p in Plugins.list: VerticalLayout {
+            SwitchRow {
+                label: p.name;
+                hint: p.hint;
+                more: p.more;
+                checked: p.allowed;
+                toggled => { Actions.plugin-allow(p.id, !p.allowed); }
+            }
+            // The hosts the user types for it: a field to allow one, and each allowed with Remove.
+            if p.host-label != "": SettingRow {
+                divider: false;
+                label: p.host-label;
+                hint: p.hosts.length == 0 ? @tr("A name or address, with its port if it needs one. It reaches only what you allow here.") : "";
+                HorizontalLayout {
+                    spacing: 8px;
+                    host := LineField {
+                        preferred-width: 220px;
+                        placeholder: "music.example.net:4533";
+                        label: p.host-label;
+                        accepted(text) => { if Actions.plugin-add-host(p.id, text) { self.text = ""; } }
+                    }
+                    TextButton {
+                        text: @tr("Allow");
+                        label: @tr("Allow {} to reach it", p.name);
+                        clicked => { if Actions.plugin-add-host(p.id, host.text) { host.text = ""; } }
+                    }
+                }
+            }
+            for h in p.hosts: SettingRow {
+                divider: false;
+                label: h;
+                hint: @tr("You allowed {} to reach it.", p.name);
+                TextButton {
+                    text: @tr("Remove");
+                    label: @tr("Stop {} from reaching {}", p.name, h);
+                    clicked => { Actions.plugin-remove-host(p.id, h); }
+                }
+            }
+            if p.page != "": SettingRow {
+                divider: false;
+                label: p.page-title;
+                hint: @tr("A page of {} kept out of the sidebar.", p.name);
+                TextButton {
+                    text: @tr("Open");
+                    label: @tr("Open {}", p.page-title);
+                    clicked => { Actions.plugin-page-open(p.page); }
+                }
+            }
+            if p.update != "": SettingRow {
+                divider: false;
+                label: @tr("Version {} is out", p.update);
+                hint: @tr("Installed only if its author's key signed it. It starts again once updated, unless it asks for more.");
+                TextButton {
+                    text: p.updating ? @tr("Updating…") : @tr("Update");
+                    label: @tr("Update {}", p.name);
+                    clicked => { Actions.plugin-update(p.id); }
                 }
             }
         }

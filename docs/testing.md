@@ -54,6 +54,7 @@ xtask bench -- --list` lists them.
 | `home`, `home-shelves`, `library`, `smart`, `stats` | Home, its shelves, the messy library, smart playlists and search operators, Listening |
 | `eq`, `eq-paste`, `xfade-rates` | The equalizer, its copy and paste, crossfade across sample rates |
 | `server`, `streaming`, `listenbrainz`, `radio` | A Navidrome stand-in, streaming from a mock, ListenBrainz, internet radio (all on 127.0.0.1) |
+| `plugins` | Settings > Connections > Plugins, with plugins it writes itself: allowing (and forgetting one whose folder is gone), what one is told, its page (fields, switches, a notice, tiles with their pictures from a stand-in on 127.0.0.1, pressed with the keyboard), an artist page arranged (and left as the app arranges it once the plugin is off, even when its answer comes after), a section of Search (told again when typed on and back, an answer for another query left out), a page kept out of the sidebar (opened from its row and by `open_page`), its other page's entry under its name in the sidebar (folded away and back, not among the app's own, which follow a change of language) and left out from Settings > Interface, one that fails (and one that stops with an error on its page, which then leaves the sidebar), one that asks for more, one given hosts the user types (an address with a scheme refused, a typed host reached, kept when its plugin.toml is replaced, removed), one told the queue (which queue, how much is left, Repeat, a clear), one adding to it (a stopped queue topped up without starting, a song the library lacks named, a second add within a second refused, an add for a queue replaced since refused), one updated from a stand-in for GitHub (a release not signed with its key refused, a signed one put in its place), one turned off and on again at once |
 | `lyrics` | Lyrics timing, Copy, Save, the online offer |
 | `autoscroll`, `tray`, `zoom`, `zoom-check`, `mini`, `mini-check`, `row-hover*` | Middle-click scrolling, the tray icon, interface size, mini player, row hover |
 | `output-default` (Linux), `mac-chrome` (macOS) | The default device following PipeWire; the macOS title bar, status item and menu bar |
@@ -92,6 +93,16 @@ Timing and other tools:
 `cargo test -p player-core --release` checks gapless and seek against generated fixtures; with
 `MP_REAL_ALBUM=<folder of .opus/.flac>` it also compares a real album, sample by sample, with
 ffmpeg's libopus decode.
+
+### The example plugin
+
+`examples/plugins/hello` is a crate outside the workspace, so `cargo xtask check` never builds
+it. After a change to `crates/plugin-api` or `crates/plugin-sdk`, run its test (on the SDK's
+stand-ins for the app) and build its module, in its folder:
+
+    cargo test
+    rustup target add wasm32-unknown-unknown                # once
+    cargo build --release --target wasm32-unknown-unknown
 
 ### Visualizer traces
 

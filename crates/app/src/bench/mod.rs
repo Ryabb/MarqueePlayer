@@ -82,6 +82,10 @@
 //! - `MP_BENCH=listenbrainz`: Settings > Connections > ListenBrainz (`bench/listenbrainz.rs`), against a
 //!   stand-in on 127.0.0.1 it starts itself: connecting, now playing and a listen, offline, a
 //!   429, the token refused, diagnostics, love, disconnecting.
+//! - `MP_BENCH=plugins`: Settings > Connections > Plugins (`bench/plugins.rs`), with plugins it
+//!   writes itself: the list, allowing one and what it is then told, one that fails, one that
+//!   asks for more after an update, turning one off, and its pages, artist pages, Search, the
+//!   queue and updates (docs/testing.md has the whole list).
 //! - `MP_BENCH=home` / `library`: the home page at two sizes, and several artists per
 //!   track, compilations, disc headers and forgiving tags on the messy fixtures
 //!   (`bench/messy_library.rs`).
@@ -119,6 +123,7 @@ mod player_bar; // cleanup: the auto-hiding player bar, the queue, sorting, the 
 mod playlist; // playlist (second part): Shuffle and playlist name clashes
 mod radio; // radio: internet radio against a stand-in directory and stations
 mod radio_page; // radio (last part): the Radio page on a realistic directory and its logos
+mod plugins; // plugins: Settings > Connections > Plugins and the plugins it starts
 mod readme; // readme: the README's screenshots and loops, from the app's own frames
 mod row_hover; // row-hover: a track row's hover under its play button
 mod selection; // playlist (last part): the selection of track lists
@@ -419,6 +424,7 @@ pub fn install(app: &AppWindow) {
             "output-default" => crate::bench::output_default::run(),
             "row-hover" => crate::bench::row_hover::run(),
             "listenbrainz" => crate::bench::listenbrainz::run(),
+            "plugins" => crate::bench::plugins::run(),
             "stats" => crate::bench::stats::run(),
             "radio" => crate::bench::radio::run(),
             "readme" => crate::bench::readme::run(),

@@ -139,6 +139,14 @@ msgid "Settings and theme files"
 msgstr "设置和主题文件"
 
 #: crates/app/src/about.rs
+msgid "Running plugins"
+msgstr "运行插件"
+
+#: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "检查插件更新"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "另有约 300 个较小的 Rust crate，各有其许可证。下载包中的 THIRD-PARTY-NOTICES.txt 列出了全部。"
 
@@ -527,7 +535,7 @@ msgstr "从音乐库移除 {}？"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "此文件夹中的歌曲将从音乐库和播放列表中移除，相应的播放记录和收藏也会一并移除。文件仍保留在磁盘上。"
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "移除"
 
@@ -1728,7 +1736,7 @@ msgstr "转到专辑"
 msgid "Remove from queue"
 msgstr "从播放队列中移除"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "打开"
 
@@ -3076,11 +3084,15 @@ msgstr "智能播放列表"
 msgid "Shelf"
 msgstr "栏目"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "插件"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "首页"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "专辑"
 
@@ -3536,7 +3548,7 @@ msgstr "用户配置文件（AppData）"
 msgid "Start with Windows"
 msgstr "随 Windows 启动"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}：{}"
 
@@ -4093,6 +4105,74 @@ msgstr "位"
 msgid "play"
 msgid_plural "plays"
 msgstr[0] "次播放"
+
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "参与的专辑"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "不是主机：请输入名称或地址，需要时带上端口，例如 music.example.net:4533"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "一个插件最多可允许 {} 个你输入的主机"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "无法打开插件文件夹"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "你已登录的服务器"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "访问 {}。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "会得知你在播放什么。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "读取你的音乐库。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you search for."
+msgstr "会得知你在搜索什么。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "会得知播放队列中正在播放什么、还剩多少，并可在队列末尾添加歌曲。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "连接你为它输入的主机。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "不再要求其他权限。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "它要求的超出了你允许的范围。打开它即可一并允许。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "它因出错而停止；原因见日志。关闭再打开即可重新启动。"
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "{} 的页面。"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} 已更新到 {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} 未更新；原因见日志"
 
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
@@ -5368,6 +5448,14 @@ msgstr "在 Discord 上显示"
 msgid "Application ID"
 msgstr "应用程序 ID"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "已安装的插件"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "检查插件更新"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "重置所有按键"
@@ -5403,6 +5491,10 @@ msgstr "恢复默认主题"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "打开主题文件夹"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "打开插件文件夹"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -7129,10 +7221,6 @@ msgstr "艺人"
 msgid "Top tracks"
 msgstr "热门歌曲"
 
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "参与的专辑"
-
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"
 msgstr "重新随机"
@@ -7635,6 +7723,10 @@ msgstr "将播放列表导出为文件"
 msgid "Delete the playlist"
 msgstr "删除播放列表"
 
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "暂无内容。"
+
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"
 msgstr "从你的电台中移除 {}"
@@ -8086,6 +8178,70 @@ msgstr "Discord 应用程序 ID"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "保存 Discord 应用程序 ID"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "插件"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "他人编写的功能。每个插件只有在你允许后才会运行。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "将插件的文件夹复制到插件文件夹，然后重新启动 Marquee Player。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "每天询问 GitHub 一次，看你已开启且注明了更新发布位置的插件是否有新版本。在你点击“更新”之前不会安装任何内容。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "名称或地址，需要时带上端口。它只连接你在这里允许的主机。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "允许"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "允许 {} 连接它"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "你已允许 {} 连接它。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "不再让 {} 连接 {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "{} 的页面，不在侧边栏中。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "打开 {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "版本 {} 已发布"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "仅在作者的密钥签名时安装。更新后会重新启动，除非它要求更多权限。"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "正在更新…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "更新"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "更新 {}"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

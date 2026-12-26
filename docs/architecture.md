@@ -13,6 +13,9 @@
 | `crates/lrclib` | LRCLIB lookups, their cache and thread |
 | `crates/discord-ipc` | The Discord app's local IPC pipe, no network |
 | `crates/md5` | MD5, for Last.fm signatures and Subsonic tokens |
+| `crates/plugin-api` | What a plugin and the app say to each other: the `plugin.toml` manifest, the events and actions ([Writing a plugin](writing-plugins.md)) |
+| `crates/plugin-host` | Runs a plugin's WebAssembly (wasmi): loads and checks the module, calls it within a time and memory budget, one worker thread per plugin with its timers, its requests only to the hosts it was allowed |
+| `crates/plugin-sdk` | `marquee-plugin`, for writing a plugin in Rust: a trait, the macro that exports it, the app's functions as safe calls ([Writing it in Rust](writing-plugins.md#writing-it-in-rust)). Not part of the app |
 | `crates/ui` | Compiles `crates/app/ui/*.slint` to Rust, in a crate of its own so it can be optimized for size ([Exe size](releases.md#exe-size)) |
 | `crates/app` | The app: `src/` the wiring, `ui/` the Slint markup |
 | `crates/bench-runner` | Runs every bench mode on fresh fixtures ([Testing](testing.md#the-bench-runner)) |
@@ -39,6 +42,7 @@ Each folder is one area; its `mod.rs` says what each file does.
 | `server/` | Plex and Subsonic servers: sign-in, sync, write-back, streaming, album downloads |
 | `playlists/`, `metadata/`, `lyrics/`, `radio/`, `visualizer/` | Those features |
 | `connections/` | Last.fm, ListenBrainz, Discord |
+| `plugins/` | [Plugins](features/plugins.md): the plugins folder, starting the allowed ones, their requests, storage and pages |
 | `keys/`, `settings/`, `theme/`, `tray/` | Key bindings, settings.json, the [theme catalogue](features/theming.md), the tray icon (and the app icon's art) |
 | `platform/` | The platform seam (below) |
 | `bench/` | The measurement harness, `bench` feature only; one file per subject ([Testing](testing.md#the-bench-runner)) |
@@ -60,11 +64,13 @@ compiles `app.slint`.
 | --- | --- | --- |
 | Settings (`settings.json`) | `%APPDATA%\MarqueePlayer` | `~/.config/marquee-player` |
 | Personal settings and installed palettes (`theme.toml`, `themes/`) | `%APPDATA%\MarqueePlayer` | `~/.config/marquee-player` |
+| Installed plugins (`plugins/`, a folder each) | `%APPDATA%\MarqueePlayer` | `~/.config/marquee-player` |
 | Library database (`library.db`: plays, favourites, playlists, the queue, tags) | `%APPDATA%\MarqueePlayer` | `~/.local/share/marquee-player` |
 | Log (`marquee-player.log`, and the previous run's `marquee-player.previous.log`) | `%APPDATA%\MarqueePlayer` | `~/.local/state/marquee-player` |
 | Tag editing's undo journal and writes under way (`edits`) | `%APPDATA%\MarqueePlayer` | `~/.local/share/marquee-player` |
 | Last.fm (`lastfm.json`, `scrobbles.json`), ListenBrainz (`listenbrainz.json`, `listens.json`), the server sign-in (`navidrome.json`, also for Plex); secrets sealed with DPAPI on Windows, mode 0600 elsewhere | `%APPDATA%\MarqueePlayer` | `~/.local/share/marquee-player` |
 | Lyrics timing (`lyrics-offsets.json`), radio stations (`stations.json`), the files downloaded from a server (`downloads.json`) | `%APPDATA%\MarqueePlayer` | `~/.local/share/marquee-player` |
+| What plugins store (`plugin-data/`, a `<id>.json` each) | `%APPDATA%\MarqueePlayer` | `~/.local/share/marquee-player` |
 | Caches, safe to delete: covers (`art`), lyrics (`lyrics`), station logos (`stations`), server tracks (`stream`, cleared on sign-out), albums being downloaded (`downloads`, cleared on sign-out) | `%LOCALAPPDATA%\MarqueePlayer` | `~/.cache/marquee-player` |
 
 - Linux follows the XDG base directories (`$XDG_CONFIG_HOME` and the rest, when absolute).

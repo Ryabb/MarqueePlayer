@@ -143,6 +143,14 @@ msgid "Settings and theme files"
 msgstr "Pliki ustawień i motywu"
 
 #: crates/app/src/about.rs
+msgid "Running plugins"
+msgstr "Uruchamianie wtyczek"
+
+#: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "Sprawdzanie aktualizacji wtyczek"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "Oraz około 300 mniejszych bibliotek Rust, każda na własnej licencji. Wszystkie wymienia plik THIRD-PARTY-NOTICES.txt w pobranym archiwum."
 
@@ -535,7 +543,7 @@ msgstr "Usunąć {} z biblioteki?"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "Utwory z tego folderu zostaną usunięte z biblioteki, ulubionych i playlist wraz z historią odtworzeń. Pliki pozostaną na dysku."
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "Usuń"
 
@@ -1746,7 +1754,7 @@ msgstr "Przejdź do albumu"
 msgid "Remove from queue"
 msgstr "Usuń z kolejki"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "Otwórz"
 
@@ -3126,11 +3134,15 @@ msgstr "Inteligentna playlista"
 msgid "Shelf"
 msgstr "Sekcja"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "Wtyczka"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "Start"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "Albumy"
 
@@ -3586,7 +3598,7 @@ msgstr "profil użytkownika (AppData)"
 msgid "Start with Windows"
 msgstr "Uruchamiaj z Windows"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4155,6 +4167,74 @@ msgid_plural "plays"
 msgstr[0] "odtworzenie"
 msgstr[1] "odtworzenia"
 msgstr[2] "odtworzeń"
+
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "Występuje na"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "To nie host: wpisz nazwę lub adres, z portem, jeśli trzeba, np. music.example.net:4533"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "Wtyczce można pozwolić na najwyżej {} wpisanych hostów"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "Nie udało się otworzyć folderu wtyczek"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "serwer, na którym jesteś zalogowany"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "Łączy się z {}."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "Wie, czego słuchasz."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "Odczytuje Twoją bibliotekę."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you search for."
+msgstr "Wie, czego szukasz."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "Wie, co gra z twojej kolejki i ile w niej zostało, i dodaje utwory na jej koniec."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "Łączy się z hostami, które dla niej wpiszesz."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "Nie prosi o nic więcej."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "Prosi o więcej, niż pozwolono. Włącz ją, aby na to też pozwolić."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "Zatrzymała się z błędem; dziennik mówi dlaczego. Wyłącz ją i włącz, aby uruchomić ją ponownie."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "Strona wtyczki {}."
+
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "Zaktualizowano {} do {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "Nie zaktualizowano {}; dziennik mówi dlaczego"
 
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
@@ -5458,6 +5538,14 @@ msgstr "Pokazuj na Discordzie"
 msgid "Application ID"
 msgstr "Identyfikator aplikacji"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "Zainstalowane wtyczki"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "Sprawdzaj aktualizacje wtyczek"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "Resetuj wszystkie klawisze"
@@ -5493,6 +5581,10 @@ msgstr "Przywróć domyślny motyw"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "Otwórz folder motywów"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "Otwórz folder wtyczek"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -7247,10 +7339,6 @@ msgstr "WYKONAWCA"
 msgid "Top tracks"
 msgstr "Top utwory"
 
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "Występuje na"
-
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"
 msgstr "Przetasuj"
@@ -7763,6 +7851,10 @@ msgstr "Eksportuj playlistę do pliku"
 msgid "Delete the playlist"
 msgstr "Usuń playlistę"
 
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "Na razie nic do pokazania."
+
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"
 msgstr "Usuń {} z Twoich stacji"
@@ -8214,6 +8306,70 @@ msgstr "Identyfikator aplikacji Discord"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "Zapisz identyfikator aplikacji Discord"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "Wtyczki"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "Funkcje napisane przez innych. Każda działa dopiero, gdy na nią pozwolisz."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "Skopiuj folder wtyczki do folderu wtyczek, a potem uruchom Marquee Player ponownie."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "Raz dziennie GitHub jest pytany, czy włączona przez ciebie wtyczka, która podaje, gdzie publikuje aktualizacje, ma nowszą wersję. Nic nie zostanie zainstalowane, dopóki nie klikniesz Aktualizuj."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "Nazwa lub adres, z portem, jeśli trzeba. Łączy się tylko z tym, na co tu pozwolisz."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "Pozwól"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "Pozwól wtyczce {} się z nim łączyć"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "Pozwolono wtyczce {} się z nim łączyć."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "Nie pozwalaj wtyczce {} łączyć się z {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "Strona wtyczki {} spoza paska bocznego."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Otwórz {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "Jest już wersja {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "Instalowana tylko, jeśli podpisał ją klucz jej autora. Po aktualizacji uruchamia się ponownie, chyba że prosi o więcej."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "Aktualizowanie…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "Aktualizuj"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "Aktualizuj {}"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

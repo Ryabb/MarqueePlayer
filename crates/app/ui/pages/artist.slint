@@ -29,24 +29,14 @@ export component ArtistPageView inherits Rectangle {
             }
             // Only the covers on screen are made (`windowed`): the part of the page shown, in each
             // grid's coordinates.
-            if ArtistPage.albums.length > 0: own := VerticalLayout {
+            for section in ArtistPage.sections: own := VerticalLayout {
                 spacing: 16px;
-                SectionTitle { text: @tr("Albums"); }
+                SectionTitle { text: section.title; }
                 CoverGrid {
-                    albums: ArtistPage.albums;
+                    albums: section.albums;
+                    label: section.title;
                     windowed: true;
                     view-top: -Nav.page-scroll - col.y - own.y - self.y;
-                    view-height: flick.height;
-                }
-            }
-            if ArtistPage.appears.length > 0: appears := VerticalLayout {
-                spacing: 16px;
-                SectionTitle { text: @tr("Appears on"); }
-                CoverGrid {
-                    albums: ArtistPage.appears;
-                    label: @tr("Appears on");
-                    windowed: true;
-                    view-top: -Nav.page-scroll - col.y - appears.y - self.y;
                     view-height: flick.height;
                 }
             }

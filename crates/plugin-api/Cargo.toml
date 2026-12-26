@@ -1,0 +1,19 @@
+[package]
+name = "plugin-api"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What a plugin and the app say to each other, the plugin.toml manifest, the events the app sends and the actions a plugin answers with. No runtime: the host and a plugin's own code both build on it."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Only to read plugin.toml (feature `manifest`, on by default): a plugin's own module, built on
+# this crate through crates/plugin-sdk, never reads one, so it leaves the feature off.
+toml = { version = "1.2.1", optional = true }
+
+[features]
+default = ["manifest"]
+manifest = ["dep:toml"]

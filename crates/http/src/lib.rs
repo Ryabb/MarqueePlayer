@@ -21,7 +21,8 @@
 //! headers kept; a redirect anywhere else (including a downgrade from https to http) is an
 //! error, so a sign-in never goes to another server and never goes missing on the way (the
 //! server would say "not signed in"). Otherwise each system follows them its own way (WinHTTP
-//! never from https to http; ureq to anywhere). Nothing here logs, and no error message
+//! never from https to http; ureq to anywhere). No cookies are kept, on either system: a request
+//! carries only the headers its caller gives. Nothing here logs, and no error message
 //! carries a URL: the Subsonic client's URLs hold its token.
 
 pub mod audio;
@@ -165,6 +166,9 @@ pub struct Head {
     /// The `icy-*` headers an internet radio station sends (`ICY_HEADERS`, as named there, in
     /// that order), with their values; [`Head::icy`] reads one.
     pub icy: Vec<(&'static str, String)>,
+    /// Every header as sent, in order, its name in lower case and a repeated one (`Set-Cookie`)
+    /// as often as it came: for a caller that hands the answer on whole (a plugin's request).
+    pub headers: Vec<(String, String)>,
 }
 
 /// The headers of a SHOUTcast or Icecast stream the head keeps (`Head::icy`): how often the
@@ -530,6 +534,13 @@ fn rate_limit(header: impl Fn(&str) -> Option<String>) -> RateLimit {
     RateLimit { remaining: n("X-RateLimit-Remaining"), reset_in: n("X-RateLimit-Reset-In") }
 }
 
+/// The headers of a head as WinHTTP gives it whole (`WINHTTP_QUERY_RAW_HEADERS_CRLF`): the
+/// status line, then a `Name: value` a line; names in lower case, as ureq gives them.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn raw_headers(raw: &str) -> Vec<(String, String)> {
+    raw.split("\r\n").skip(1).filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned())).filter(|(k, _)| !k.is_empty()).collect()
+}
+
 #[cfg(windows)]
 mod winhttp;
 
@@ -539,6 +550,13 @@ mod ureq;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_headers_are_read_a_line_each_without_the_status_line() {
+        let raw = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nSet-Cookie: a=1; Path=/\r\nset-cookie: b=2\r\nX-Odd:  spaced:colon \r\n\r\n";
+        let h = raw_headers(raw);
+        assert_eq!(h.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), [("content-type", "text/plain"), ("set-cookie", "a=1; Path=/"), ("set-cookie", "b=2"), ("x-odd", "spaced:colon")]);
+    }
 
     #[test]
     fn form_encoding_escapes_utf8_and_reserved() {

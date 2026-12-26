@@ -1,0 +1,14 @@
+[plugin]
+id = "bench-updating"
+name = "bench-updating"
+version = "1.1.0"
+api = 1
+author = "Bench"
+description = "Written by MP_BENCH=plugins, then updated."
+
+[permissions]
+listening = true
+
+[update]
+repository = "bench/updating"
+key = "U0wNUAUu+DbcQLYJBFvGV98MN0b+cWyne88PwsW5fSiq4w1JJnW3mwhU"

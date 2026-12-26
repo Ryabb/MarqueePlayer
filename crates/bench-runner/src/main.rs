@@ -186,6 +186,8 @@ const MODES: &[Mode] = &[
     // Its ListenBrainz stand-in runs inside the app (bench/listenbrainz.rs), on 127.0.0.1, reached through
     // the card's own server address.
     Mode { name: "listenbrainz", bench: "listenbrainz", sets: &["core"], limit: 180, env: &[], linux: true, alone: false, cold: false, mutates: false, kind: Kind::Plain },
+    // Plugins it writes into the plugins folder itself (bench/plugins.rs); nothing leaves the machine.
+    Mode { name: "plugins", bench: "plugins", sets: &["core"], limit: 120, env: &[], linux: true, alone: false, cold: false, mutates: false, kind: Kind::Plain },
     // Internet radio against a stand-in it starts itself; ends with a CPU comparison (a station
     // against the same MP3 from the disk) and the page's CPU on a realistic directory, so it runs
     // alone.
@@ -257,6 +259,10 @@ const PATH_RULES: &[(&str, &[&str])] = &[
     ("crates/app/src/bench/eq_paste.rs", &["eq-paste"]),
     ("crates/app/src/bench/home_shelves.rs", &["home-shelves"]),
     ("crates/app/src/bench/listenbrainz.rs", &["listenbrainz"]),
+    ("crates/app/src/bench/plugins.rs", &["plugins"]),
+    ("crates/app/src/plugins/", &["plugins", "settings"]),
+    ("crates/plugin-api/", &["plugins"]),
+    ("crates/plugin-host/", &["plugins"]),
     ("crates/app/src/bench/radio.rs", &["radio"]),
     ("crates/app/src/bench/radio_page.rs", &["radio"]),
     ("crates/app/src/radio/", &["radio"]),
@@ -1827,7 +1833,7 @@ mod tests {
         assert_eq!(picked.iter().map(|m| m.name).collect::<Vec<_>>(), vec!["soak"]);
         let quick = select_modes(&[], &[], true, None);
         assert!(quick.iter().all(|m| !LONG.contains(&m.name)));
-        assert_eq!(quick.iter().filter(|m| m.linux).count(), 56);
+        assert_eq!(quick.iter().filter(|m| m.linux).count(), 57);
     }
 
     #[test]

@@ -1,0 +1,247 @@
+// A plugin's page (plugins/pages.rs): the title its manifest gives, then what the plugin last
+// showed on it, a block a line. Slint cannot put a component inside itself, so the plugin's
+// tree comes flattened: a section is its heading, and what it holds follows, one level deeper.
+
+import { Theme } from "../theme.slint";
+import { Nav, Actions, Plugins, Focus } from "../stores.slint";
+import { ListKeys } from "../lists.slint";
+import { AutoFlickable } from "../autoscroll.slint";
+import { TextButton, LineField, SwitchRow, Icon, Icons, AlbumTile } from "../widgets.slint";
+import { PluginBlock, PluginTile } from "../types.slint";
+
+// A row's status.
+component StatusPill inherits Rectangle {
+    in property <string> text;
+    height: 24px;
+    width: lay.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.accent.with-alpha(0.15);
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    lay := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text { text: root.text; vertical-alignment: center; font-size: Theme.font-small; font-weight: 600; color: Theme.accent; accessible-role: none; }
+    }
+}
+
+// A page's tiles, as the app's album grids lay out covers (CoverGrid): left to right, wrapping.
+// Arrow keys move over them when the grid has the focus, and Enter presses the one there.
+component TileGrid inherits Rectangle {
+    in property <[PluginTile]> tiles;
+    // What a screen reader calls the list.
+    in property <string> label;
+    callback pressed(string);
+    private property <length> size: Theme.cover-size;
+    private property <length> gap: 24px;
+    private property <int> cols: max(1, floor((self.width + gap) / (size + gap)));
+    private property <length> step: (self.width + gap) / cols;
+    private property <length> row-h: size + 50px + gap;
+    private property <int> cursor;
+    private property <int> at: min(root.cursor, root.tiles.length - 1);
+    height: max(0px, ceil(tiles.length / cols) * row-h - gap);
+    accessible-role: list;
+    accessible-label: root.label;
+    accessible-delegate-focus: root.at;
+    accessible-item-count: root.tiles.length;
+    function reveal() {
+        Actions.reveal(self.absolute-position.y + floor(root.at / root.cols) * root.row-h - 4px, root.size + 50px);
+    }
+    fs := FocusScope {
+        enabled: root.tiles.length > 0;
+        focus-on-click: false;
+        key-pressed(ev) => {
+            if root.tiles.length == 0 { return reject; }
+            if ListKeys.enter(ev) {
+                if root.tiles[root.at].id != "" { root.pressed(root.tiles[root.at].id); }
+                return accept;
+            }
+            if ev.modifiers.control || ev.modifiers.alt { return reject; }
+            let n = Actions.list-key(ev.text, root.at, root.tiles.length, 2, root.cols, 2);
+            if n >= 0 { root.cursor = n; root.reveal(); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            Focus.zone = "";
+            root.cursor = root.at;
+            if reason == FocusReason.tab-navigation { root.reveal(); }
+        }
+    }
+    for t[i] in root.tiles: AlbumTile {
+        x: mod(i, root.cols) * root.step;
+        y: floor(i / root.cols) * root.row-h;
+        size: root.size;
+        index: i;
+        focused: fs.has-focus && i == root.at;
+        // A plain second line, and no play button or album menu.
+        group: true;
+        round: t.round;
+        album: { title: t.title, artist: t.line, cover: t.image, has-cover: t.has-image, tint: t.tint };
+        open => {
+            if t.id != "" { root.pressed(t.id); }
+        }
+    }
+}
+
+// What a plugin showed, a block a line: on its page, and in its section of Search. A press,
+// Enter in a field and a switch turned are told to whoever shows it (`pressed`, `submitted`,
+// `toggled`), with the node's ID.
+export component PluginBlocks inherits VerticalLayout {
+    in property <[PluginBlock]> blocks;
+    callback pressed(string);
+    callback submitted(string, string);
+    callback toggled(string, bool);
+    for b in root.blocks: VerticalLayout {
+        // A section stands apart from what came before it; a row of a list joins it, and a
+        // switch the switch before it.
+        padding-top: b.kind == 0 ? 26px : b.joined ? 0px : 12px;
+        spacing: 3px;
+        if b.kind == 0: Text {
+            text: b.text;
+            font-size: b.depth == 0 ? Theme.font-heading : Theme.font-title;
+            font-weight: 700;
+            color: Theme.text;
+            wrap: word-wrap;
+            accessible-role: text;
+        }
+        if b.kind == 0 && b.note != "": Text { text: b.note; font-size: Theme.font-small; color: Theme.text-faint; wrap: word-wrap; }
+        if b.kind == 1: Text {
+            text: b.text;
+            font-size: Theme.font-body;
+            color: b.tone == 1 ? Theme.text-dim : b.tone == 2 ? Theme.warning : Theme.text;
+            wrap: word-wrap;
+        }
+        if b.kind == 2: HorizontalLayout {
+            alignment: start;
+            TextButton {
+                text: b.text;
+                primary: b.primary;
+                clicked => { root.pressed(b.id); }
+            }
+        }
+        if b.kind == 3 && b.joined: Rectangle { height: 1px; background: Theme.border; }
+        if b.kind == 3: HorizontalLayout {
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: b.text; font-size: Theme.font-body; font-weight: 600; color: Theme.text; overflow: elide; }
+                if b.note != "": Text {
+                    text: b.note;
+                    font-size: Theme.font-small;
+                    color: b.tone == 2 ? Theme.warning : Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+            if b.status != "": StatusPill { y: (parent.height - self.height) / 2; text: b.status; }
+            // Named with their row for a screen reader, as several rows' Remove would sound alike;
+            // and shrinking with the row, which its title already does, in a narrow window.
+            for btn in b.buttons: TextButton {
+                y: (parent.height - self.height) / 2;
+                text: btn.label;
+                label: @tr("{}: {}", btn.label, b.text);
+                elide: true;
+                clicked => { root.pressed(btn.id); }
+            }
+        }
+        // What it holds is the plugin's `value` each time the page is drawn.
+        if b.kind == 4: VerticalLayout {
+            spacing: 6px;
+            if b.text != "": Text { text: b.text; font-size: Theme.font-body; font-weight: 600; color: Theme.text; wrap: word-wrap; accessible-role: none; }
+            HorizontalLayout {
+                alignment: start;
+                LineField {
+                    preferred-width: 420px;
+                    text: b.value;
+                    placeholder: b.note;
+                    label: b.text;
+                    input-type: b.secret ? InputType.password : InputType.text;
+                    accepted(text) => { root.submitted(b.id, text); }
+                }
+            }
+        }
+        // A setting's row, as in Settings: its words in line with the page's, its hover
+        // reaching into the margin.
+        if b.kind == 5: Rectangle {
+            height: sw.height;
+            sw := SwitchRow {
+                x: -20px;
+                width: parent.width + 40px;
+                label: b.text;
+                hint: b.note;
+                checked: b.on;
+                divider: b.joined;
+                toggled => { root.toggled(b.id, !b.on); }
+            }
+        }
+        // Where the page stands (loading, failed, empty): centred, with room around it.
+        if b.kind == 6: VerticalLayout {
+            padding-top: 36px;
+            padding-bottom: 36px;
+            spacing: 6px;
+            // Turning while it lasts, as Refresh library does; still under reduced motion.
+            if b.busy: HorizontalLayout {
+                alignment: center;
+                padding-bottom: 6px;
+                Icon {
+                    private property <duration> tick: Theme.reduced-motion ? 0ms : animation-tick();
+                    accessible-role: progress-indicator;
+                    accessible-label: b.text + (b.note != "" ? ": " + b.note : "");
+                    glyph: Icons.refresh;
+                    width: 28px;
+                    height: 28px;
+                    color: Theme.accent;
+                    transform-rotation: mod(self.tick / 900ms, 1) * 360deg;
+                }
+            }
+            Text {
+                text: b.text;
+                horizontal-alignment: center;
+                font-size: Theme.font-title;
+                font-weight: 700;
+                color: b.tone == 1 ? Theme.text-dim : b.tone == 2 ? Theme.warning : Theme.text;
+                wrap: word-wrap;
+            }
+            if b.note != "": Text { text: b.note; horizontal-alignment: center; font-size: Theme.font-body; color: Theme.text-dim; wrap: word-wrap; }
+            for btn in b.buttons: HorizontalLayout {
+                alignment: center;
+                padding-top: 10px;
+                TextButton {
+                    text: btn.label;
+                    label: @tr("{}: {}", btn.label, b.text);
+                    clicked => { root.pressed(btn.id); }
+                }
+            }
+        }
+        if b.kind == 7: VerticalLayout {
+            padding-top: 6px;
+            TileGrid { tiles: b.tiles; label: b.text; pressed(id) => { root.pressed(id); } }
+        }
+    }
+}
+
+export component PluginPage inherits Rectangle {
+    AutoFlickable {
+        content-y <=> Nav.page-scroll;
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            padding: Theme.page-margin;
+            padding-top: Theme.page-top;
+            padding-bottom: Theme.bar-height + 32px;
+            Text { text: Plugins.title; font-size: Theme.font-display; font-weight: 800; color: Theme.text; overflow: elide; }
+            if Plugins.blocks.length == 0: VerticalLayout {
+                padding-top: 12px;
+                Text { text: @tr("Nothing to show yet."); font-size: Theme.font-body; color: Theme.text-dim; }
+            }
+            PluginBlocks {
+                blocks: Plugins.blocks;
+                pressed(id) => { Actions.plugin-pressed(id); }
+                submitted(id, text) => { Actions.plugin-submitted(id, text); }
+                toggled(id, on) => { Actions.plugin-toggled(id, on); }
+            }
+        }
+    }
+}

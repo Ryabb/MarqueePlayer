@@ -13,6 +13,12 @@ export struct AlbumCard {
     remote: bool,
 }
 
+// A titled grid of albums (the artist page's sections).
+export struct AlbumSection {
+    title: string,
+    albums: [AlbumCard],
+}
+
 export struct TrackRow {
     id: int,
     album-id: int,
@@ -254,6 +260,90 @@ export struct VizPresetRow {
     user: bool,
 }
 
+// A button of a row of a plugin's page.
+export struct PluginButton {
+    id: string,
+    label: string,
+}
+
+// One of a plugin page's tiles: shown as an album's tile, its line where the artist goes.
+export struct PluginTile {
+    // Which a press reports; none, and it is only shown.
+    id: string,
+    title: string,
+    line: string,
+    // Its picture's address, and the picture once it has come (plugins/images.rs).
+    url: string,
+    image: image,
+    has-image: bool,
+    // The placeholder's colour, from the title, as an album's without a cover.
+    tint: color,
+    round: bool,
+}
+
+// A line of a plugin's page (plugins/pages.rs): the plugin's tree, flattened.
+export struct PluginBlock {
+    // 0 a section's heading (`text`, `note`), 1 text, 2 a button, 3 a row of a list (its title
+    // in `text`, its line in `note`, in `tone`), 4 a field (its label in `text`, its placeholder
+    // in `note`), 5 a switch (its label in `text`, its hint in `note`), 6 a notice (its title in
+    // `text`, its line in `note`, in `tone`, its button in `buttons`), 7 tiles (in `tiles`, the
+    // title of the section they are in in `text`).
+    kind: int,
+    // How many sections it is inside.
+    depth: int,
+    // The node's ID, which a press reports.
+    id: string,
+    text: string,
+    note: string,
+    // 0 plain, 1 dim, 2 attention.
+    tone: int,
+    primary: bool,
+    // A row's status pill, and its buttons.
+    status: string,
+    buttons: [PluginButton],
+    // A row right after another, as one list: no gap, a line between (a switch after a switch
+    // too).
+    joined: bool,
+    // A field's text, and whether a switch is on.
+    value: string,
+    on: bool,
+    // A field that hides what is typed (a password).
+    secret: bool,
+    // A notice of work under way.
+    busy: bool,
+    tiles: [PluginTile],
+}
+
+// A plugin's section of Search (plugins/search.rs): what it showed for the query, and whose.
+export struct PluginSection {
+    plugin: string,
+    // Its name, over the section, so it is not taken for the app's own results.
+    name: string,
+    blocks: [PluginBlock],
+}
+
+// Settings > Connections > Plugins: one plugin of the plugins folder (plugins/mod.rs).
+export struct PluginRow {
+    id: string,
+    name: string,
+    // What it asks to be allowed, after what keeps it from running.
+    hint: string,
+    // Its version and author, and what it says it does.
+    more: string,
+    allowed: bool,
+    // The version of it that is out (empty: none known), and whether it is being updated.
+    update: string,
+    updating: bool,
+    // Its first page without a sidebar entry, while it runs: the entry's id (empty: none), and
+    // its title.
+    page: string,
+    page-title: string,
+    // Allowed, and it may be given hosts the user types: the label of the field to type one in
+    // (empty: no field); and the hosts typed and allowed.
+    host-label: string,
+    hosts: [string],
+}
+
 // A palette shown in Settings > Interface, including its preview colours.
 export struct ThemeChoice {
     id: string,
@@ -344,7 +434,7 @@ export struct ListenGenre {
     other: bool,
 }
 
-export enum Page { home, albums, album, artist, search, playlists, playlist, now-playing, settings, shelves, shelf, artists, genres, labels, tracks, smart, smart-edit, listening, radio }
+export enum Page { home, albums, album, artist, search, playlists, playlist, now-playing, settings, shelves, shelf, artists, genres, labels, tracks, smart, smart-edit, listening, radio, plugin }
 
 // An entry of the sidebar (chrome.slint, `SidebarEntries`).
 export struct SidebarEntry {
@@ -359,6 +449,14 @@ export struct SidebarEntry {
     hidden: bool,
     // Settings > Interface: where else the page opens from.
     hint: string,
+}
+// A running plugin's entries in the sidebar, under its name (sidebar.rs): `plugin:<id>`. Folded,
+// it has no entries.
+export struct SidebarGroup {
+    id: string,
+    title: string,
+    folded: bool,
+    entries: [SidebarEntry],
 }
 // A radio station (radio/mod.rs): one of your stations, or a directory result.
 export struct StationRow {

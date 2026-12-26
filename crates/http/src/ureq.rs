@@ -108,6 +108,8 @@ pub(super) fn download(req: &Request, sink: &mut dyn Sink, follow: bool) -> Resu
         etag: text("etag"),
         last_modified: text("last-modified"),
         icy: crate::ICY_HEADERS.iter().filter_map(|&n| text(n).map(|v| (n, v))).collect(),
+        // Names come in lower case.
+        headers: response.headers().iter().filter_map(|(k, v)| Some((k.as_str().to_owned(), v.to_str().ok()?.trim().to_owned()))).collect(),
     };
     if sink.head(&head).is_break() {
         return Ok((head, true));

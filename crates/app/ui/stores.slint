@@ -1,6 +1,6 @@
 // One global per area. Pages bind to these directly; Rust fills them
 // (`app.global::<X>()`) and handles every callback in `Actions`.
-import { AlbumCard, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice } from "types.slint";
+import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock, PluginSection } from "types.slint";
 import { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
 // The open context menu (menu.slint). Rust fills the entries and runs the chosen one.
@@ -357,8 +357,8 @@ export global AlbumPage {
 
 export global ArtistPage {
     in-out property <string> name;
-    in-out property <[AlbumCard]> albums;
-    in-out property <[AlbumCard]> appears;
+    // Their albums, then those they appear on: the sections with albums.
+    in-out property <[AlbumSection]> sections;
     in-out property <[TrackRow]> top;
 }
 
@@ -378,6 +378,8 @@ export global Search {
     in-out property <string> hint;
     // The syntax help under the field is open (the "?" beside it).
     in-out property <bool> help-open;
+    // The plugins' sections, under the library's results (plugins/search.rs).
+    in-out property <[PluginSection]> plugins;
 }
 
 export global Playlists {
@@ -1049,6 +1051,17 @@ export global Discord {
     in-out property <bool> attention;
 }
 
+// Settings > Connections > Plugins (plugins/mod.rs).
+export global Plugins {
+    in-out property <[PluginRow]> list;
+    // Check for plugin updates (settings.json, `plugin_update_check`).
+    in-out property <bool> check-updates;
+    // The plugin page shown (Page.plugin): its sidebar entry's id, its title, what it holds.
+    in-out property <string> open;
+    in-out property <string> title;
+    in-out property <[PluginBlock]> blocks;
+}
+
 // Settings > Connections > Last.fm (connections/scrobble.rs).
 export global LastFm {
     in-out property <string> api-key;
@@ -1211,6 +1224,9 @@ export global Actions {
     callback hero-select(int, int);
     // Settings > Interface > Sidebar: an entry (its id) shown or left out.
     callback sidebar-toggle(string);
+    // A running plugin's heading in the sidebar pressed: its entries (`plugin:<id>`) folded away,
+    // or back.
+    callback sidebar-fold(string);
     callback open-playlist(int);
     // A playlist in the sidebar, ordinary or smart: play it from its first track, or shuffled.
     callback play-playlist(int, bool /* shuffled */);
@@ -1367,6 +1383,26 @@ export global Actions {
     callback toggle-listenbrainz-love();
     // The Discord switch and application ID as they should now be.
     callback discord-set(bool /* on */, string /* application id */);
+    // A plugin allowed (with all it asks for) and started, or no longer.
+    callback plugin-allow(string /* id */, bool /* on */);
+    // A plugin page's sidebar entry (its id), and a button pressed on the page shown.
+    callback plugin-page-open(string);
+    callback plugin-pressed(string /* node id */);
+    // Enter in a field of the page shown, with what it holds; a switch of it turned.
+    callback plugin-submitted(string /* node id */, string /* value */);
+    callback plugin-toggled(string /* node id */, bool /* on */);
+    // The same in a plugin's section of Search, with the plugin's id.
+    callback plugin-search-pressed(string /* plugin id */, string /* node id */);
+    callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
+    callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
+    callback plugins-open-folder();
+    // A host typed for a plugin on its row and allowed (true when it is: the field is then
+    // cleared), and one of them removed.
+    callback plugin-add-host(string /* id */, string /* typed */) -> bool;
+    callback plugin-remove-host(string /* id */, string /* host */);
+    // Check for plugin updates turned on or off, and a plugin's Update clicked.
+    callback plugins-check-updates(bool);
+    callback plugin-update(string /* id */);
     callback toggle-prevent-clipping();
     callback toggle-close-action();
     callback toggle-tray-click();

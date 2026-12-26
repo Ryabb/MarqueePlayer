@@ -106,4 +106,6 @@ fn refresh(st: &Rc<State>, app: &AppWindow) {
     // The page's name in the title bar, whichever page is open (Settings, where the language
     // is chosen, or another through the bench).
     crate::views::language_changed(st);
+    // Plugins write their own text: they are told, to show their pages again in it.
+    crate::plugins::language_changed();
 }

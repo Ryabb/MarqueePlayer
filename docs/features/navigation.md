@@ -3,7 +3,8 @@
 ## The window
 
 - **Sidebar** (left): slides in at the left edge or from ☰; `Ctrl+B` pins it. Under its pages:
-  your playlists and, under **STATIONS**, your [radio stations](radio.md).
+  each running [plugin](plugins.md)'s pages under its name (a click on the name folds them
+  away), your playlists and, under **STATIONS**, your [radio stations](radio.md).
 - **Queue** (right): slides in at the right edge or from the queue button; `Ctrl+Q` pins it.
   Drag rows to reorder, × to remove, double-click to play. Drop albums or tracks on it to insert
   them; a drop on the right edge appends.
@@ -25,13 +26,15 @@ left out still opens from its key or links.
 - **Albums** sorts by artist, title, release date, date added or most played, either way
   round. The filter box narrows the grid as you type; Enter goes to the covers, Esc clears it.
 - **Artists** lists every album artist; an artist's page has their albums, the albums they
-  appear on and their most played tracks.
+  appear on and their most played tracks. A [plugin](plugins.md#artist-pages) may arrange the
+  albums in sections of its own (singles and EPs apart, say).
 - **Genres** and **Labels** open their albums.
 - **Artists**, **Genres**, **Labels** and **Playlists** have name filters. Type part of a name
   to narrow the list. Case and accents are ignored. Esc clears the filter.
 - Names sort in natural order ("Vol. 2" before "Vol. 10"), case ignored.
 - **Search** ignores case and accents ("beyonce" finds "Beyoncé") and finds featured artists.
-  **See all** opens a section in full.
+  **See all** opens a section in full. A [plugin](plugins.md) allowed to see searches may add
+  a section of its own under the results, headed by its name.
 
 ## Search operators
 

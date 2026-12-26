@@ -38,6 +38,7 @@ mod placement;
 mod platform;
 mod playback;
 mod playlists;
+mod plugins;
 mod queue;
 mod radio;
 mod rows;
@@ -254,8 +255,7 @@ fn run() {
             home: RefCell::default(),
             grid: AlbumModel::new(Vec::new()),
             shelf: AlbumModel::new(Vec::new()),
-            artist_albums: AlbumModel::new(Vec::new()),
-            artist_appears: AlbumModel::new(Vec::new()),
+            artist: RefCell::default(),
             search_albums: AlbumModel::new(Vec::new()),
             artists: AlbumModel::new(Vec::new()),
             groups: AlbumModel::new(Vec::new()),
@@ -308,6 +308,7 @@ fn run() {
     about::install(&st);
     updates::install(&st);
     eq::install(&st);
+    plugins::install(&st);
     // The installed edition: setup and uninstall can find it and ask it to quit.
     platform::integration::installed_running(edition::get(), || {
         let _ = slint::quit_event_loop();
@@ -419,6 +420,7 @@ fn run() {
     server::downloads::stop_all(&st);
     server::streaming::shutdown();
     server::downloads::wait(Duration::from_secs(2));
+    plugins::stop();
     server::write::wait_for_timeline(Duration::from_secs(1));
     st.settings_dirty.set(true);
     st.flush_settings();
@@ -1012,6 +1014,9 @@ fn wire(app: &AppWindow) {
     a.on_sidebar_toggle(|id| {
         state::with(|st| sidebar::toggle(st, &id));
     });
+    a.on_sidebar_fold(|id| {
+        state::with(|st| sidebar::fold(st, &id));
+    });
     a.on_open_artist_at(|i| {
         state::with(|st| views::open_artist_at(st, i.max(0) as usize));
     });
@@ -1266,6 +1271,35 @@ fn wire(app: &AppWindow) {
     });
     a.on_server_confirm_removal(|| {
         state::with(server::confirm_removal);
+    });
+    a.on_plugin_allow(|id, on| {
+        state::with(|st| plugins::allow(st, &id, on));
+    });
+    a.on_plugins_check_updates(|on| {
+        state::with(|st| plugins::update::set_checking(st, on));
+    });
+    a.on_plugin_add_host(|id, typed| state::with(|st| plugins::add_host(st, &id, &typed)).unwrap_or(false));
+    a.on_plugin_remove_host(|id, host| {
+        state::with(|st| plugins::remove_host(st, &id, &host));
+    });
+    a.on_plugin_update(|id| {
+        state::with(|st| plugins::update::update(st, &id));
+    });
+    a.on_plugins_open_folder(|| {
+        state::with(plugins::open_folder);
+    });
+    a.on_plugin_page_open(|entry| {
+        state::with(|st| plugins::pages::open(st, &entry));
+    });
+    a.on_plugin_pressed(|id| plugins::pages::pressed(&id));
+    a.on_plugin_submitted(|id, value| plugins::pages::submitted(&id, &value));
+    a.on_plugin_toggled(|id, on| {
+        state::with(|st| plugins::pages::toggled(st, &id, on));
+    });
+    a.on_plugin_search_pressed(|plugin, id| plugins::search::pressed(&plugin, &id));
+    a.on_plugin_search_submitted(|plugin, id, value| plugins::search::submitted(&plugin, &id, &value));
+    a.on_plugin_search_toggled(|plugin, id, on| {
+        state::with(|st| plugins::search::toggled(st, &plugin, &id, on));
     });
     a.on_discord_set(|enabled, id| {
         state::with(|st| connections::presence::set(st, enabled, &id));

@@ -139,6 +139,14 @@ msgid "Settings and theme files"
 msgstr "설정과 테마 파일"
 
 #: crates/app/src/about.rs
+msgid "Running plugins"
+msgstr "플러그인 실행"
+
+#: crates/app/src/about.rs
+msgid "Checking plugins' updates"
+msgstr "플러그인 업데이트 검사"
+
+#: crates/app/src/about.rs
 msgid "And about 300 smaller Rust crates, each under its own licence. THIRD-PARTY-NOTICES.txt, in the release download, lists them all."
 msgstr "이 밖에 약 300개의 작은 Rust 크레이트를 각자의 라이선스로 사용합니다. 다운로드의 THIRD-PARTY-NOTICES.txt에 모두 나와 있습니다."
 
@@ -527,7 +535,7 @@ msgstr "라이브러리에서 {}을(를) 제거할까요?"
 msgid "Its tracks leave the library with their plays, favourites and playlist entries. The files stay on the disk."
 msgstr "이 폴더의 곡이 라이브러리와 플레이리스트에서 제거되고 해당 곡의 재생 기록과 즐겨찾기도 사라집니다. 파일은 디스크에 남습니다."
 
-#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs
+#: crates/app/src/deletion.rs crates/app/src/server/downloads.rs crates/app/ui/pages/settings/connections.slint
 msgid "Remove"
 msgstr "제거"
 
@@ -1728,7 +1736,7 @@ msgstr "앨범으로 이동"
 msgid "Remove from queue"
 msgstr "대기열에서 제거"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/ui/pages/settings/connections.slint
 msgid "Open"
 msgstr "열기"
 
@@ -3076,11 +3084,15 @@ msgstr "스마트 플레이리스트"
 msgid "Shelf"
 msgstr "섹션"
 
+#: crates/app/src/nav.rs
+msgid "Plugin"
+msgstr "플러그인"
+
 #: crates/app/src/nav.rs crates/app/ui/chrome.slint crates/app/ui/stores.slint
 msgid "Home"
 msgstr "홈"
 
-#: crates/app/src/nav.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/artist.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
+#: crates/app/src/nav.rs crates/app/src/plugins/artist.rs crates/app/src/settings/nav.rs crates/app/src/stats.rs crates/app/ui/chrome.slint crates/app/ui/lists.slint crates/app/ui/pages/browse.slint crates/app/ui/pages/search.slint crates/app/ui/pages/settings/about.slint
 msgid "Albums"
 msgstr "앨범"
 
@@ -3536,7 +3548,7 @@ msgstr "사용자 프로필(AppData)"
 msgid "Start with Windows"
 msgstr "Windows와 함께 시작"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4093,6 +4105,74 @@ msgstr "비트"
 msgid "play"
 msgid_plural "plays"
 msgstr[0] "회"
+
+#: crates/app/src/plugins/artist.rs
+msgid "Appears on"
+msgstr "참여 앨범"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Not a host: type a name or address, with its port if it needs one, such as music.example.net:4533"
+msgstr "호스트가 아닙니다. music.example.net:4533처럼 이름이나 주소를 입력하세요(필요하면 포트 포함)"
+
+#: crates/app/src/plugins/mod.rs
+msgid "A plugin may be allowed at most {} hosts you type"
+msgstr "플러그인에는 직접 입력한 호스트를 최대 {}개까지 허용할 수 있습니다"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Could not open the plugins folder"
+msgstr "플러그인 폴더를 열 수 없습니다"
+
+#: crates/app/src/plugins/mod.rs
+msgid "the server you are signed in to"
+msgstr "로그인한 서버"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches {}."
+msgstr "{}에 접속합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you play."
+msgstr "재생하는 음악을 전달받습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reads your library."
+msgstr "라이브러리를 읽습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what you search for."
+msgstr "검색하는 내용을 전달받습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and how much is left, and adds songs to its end."
+msgstr "대기열에서 재생 중인 음악과 남은 곡 수를 전달받고, 대기열 끝에 곡을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Reaches the hosts you type for it."
+msgstr "직접 입력한 호스트에 연결합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Asks for nothing more."
+msgstr "그 밖에는 요구하지 않습니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It asks for more than you allowed. Turn it on to allow that too."
+msgstr "허용한 것보다 더 많은 것을 요구합니다. 그것도 허용하려면 켜세요."
+
+#: crates/app/src/plugins/mod.rs
+msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
+msgstr "오류로 멈췄습니다. 이유는 로그에 있습니다. 다시 시작하려면 껐다가 켜세요."
+
+#: crates/app/src/plugins/pages.rs
+msgid "A page of {}."
+msgstr "{}의 페이지입니다."
+
+#: crates/app/src/plugins/update.rs
+msgid "{} updated to {}"
+msgstr "{} 업데이트 완료: {}"
+
+#: crates/app/src/plugins/update.rs
+msgid "{} was not updated; the log says why"
+msgstr "{} 업데이트 실패. 이유는 로그에 있습니다"
 
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
@@ -5368,6 +5448,14 @@ msgstr "Discord에 표시"
 msgid "Application ID"
 msgstr "애플리케이션 ID"
 
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Installed plugins"
+msgstr "설치된 플러그인"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Check for plugin updates"
+msgstr "플러그인 업데이트 확인"
+
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/keys.slint
 msgid "Reset all keys"
 msgstr "모든 키 초기화"
@@ -5403,6 +5491,10 @@ msgstr "기본 테마로 복원"
 #: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/appearance.slint
 msgid "Open themes folder"
 msgstr "테마 폴더 열기"
+
+#: crates/app/src/settings/nav.rs crates/app/ui/pages/settings/connections.slint
+msgid "Open plugins folder"
+msgstr "플러그인 폴더 열기"
 
 #: crates/app/src/sound.rs
 msgid "not connected"
@@ -7129,10 +7221,6 @@ msgstr "아티스트"
 msgid "Top tracks"
 msgstr "인기곡"
 
-#: crates/app/ui/pages/artist.slint
-msgid "Appears on"
-msgstr "참여 앨범"
-
 #: crates/app/ui/pages/browse.slint crates/app/ui/pages/home.slint crates/app/ui/smart.slint
 msgid "Reshuffle"
 msgstr "다시 섞기"
@@ -7635,6 +7723,10 @@ msgstr "플레이리스트를 파일로 내보내기"
 msgid "Delete the playlist"
 msgstr "플레이리스트 삭제"
 
+#: crates/app/ui/pages/plugin.slint
+msgid "Nothing to show yet."
+msgstr "아직 표시할 것이 없습니다."
+
 #: crates/app/ui/pages/radio.slint
 msgid "Remove {} from your stations"
 msgstr "내 방송국에서 {} 제거"
@@ -8086,6 +8178,70 @@ msgstr "Discord 애플리케이션 ID"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Save the Discord application ID"
 msgstr "Discord 애플리케이션 ID 저장"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Plugins"
+msgstr "플러그인"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Features others wrote. Each runs only once you allow it."
+msgstr "다른 사람이 만든 기능입니다. 각각 허용해야만 실행됩니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
+msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "하루에 한 번, 켜 둔 플러그인 중 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
+msgstr "이름이나 주소(필요하면 포트 포함). 여기서 허용한 곳에만 연결합니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow"
+msgstr "허용"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Allow {} to reach it"
+msgstr "{}의 연결 허용"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "You allowed {} to reach it."
+msgstr "{}의 연결을 허용했습니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Stop {} from reaching {}"
+msgstr "{}이(가) {}에 연결하지 않게 하기"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "A page of {} kept out of the sidebar."
+msgstr "사이드바에 두지 않는 {}의 페이지입니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "{} 열기"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "새 버전 {} 출시"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
+msgstr "작성자의 키로 서명된 경우에만 설치됩니다. 업데이트 후 다시 시작하며, 더 많은 것을 요구하면 꺼진 채로 둡니다."
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Updating…"
+msgstr "업데이트 중…"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update"
+msgstr "업데이트"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Update {}"
+msgstr "{} 업데이트"
 
 #: crates/app/ui/pages/settings/interface.slint
 msgid "Display"

@@ -119,6 +119,8 @@ const SETTINGS: &[(&str, usize, &str)] = &[
     (tr_noop!("Love favourites on ListenBrainz"), CONNECTIONS, "listenbrainz love loved like liked feedback favourite favorite heart hearts musicbrainz recording"),
     (tr_noop!("Show on Discord"), CONNECTIONS, "discord rich presence rpc status activity listening to profile now playing services accounts"),
     (tr_noop!("Application ID"), CONNECTIONS, "discord rich presence rpc client id app developer portal own name custom"),
+    (tr_noop!("Installed plugins"), CONNECTIONS, "plugins plugin extensions extension add-ons addons wasm webassembly install allow permissions"),
+    (tr_noop!("Check for plugin updates"), CONNECTIONS, "plugins plugin update updates upgrade new version latest release download github automatic daily signed signature"),
     (tr_noop!("Reset all keys"), KEYS, "shortcuts hotkeys keyboard remap bindings defaults"),
     (tr_noop!("Version"), ABOUT, "about version number build release copy bug report system windows renderer edition portable installed copyright"),
     (tr_noop!("Check for updates"), ABOUT, "update updates upgrade new version latest release download github check"),
@@ -204,6 +206,7 @@ fn find_with_words(query: &str, offered: impl Fn(&str) -> bool, platform_words: 
         let aliases: &[&str] = match label {
             "Bundled themes" => &[tr_noop!("Appearance"), tr_noop!("Restore default theme")],
             "Your themes" => &[tr_noop!("Open themes folder")],
+            "Installed plugins" => &[tr_noop!("Open plugins folder")],
             _ => &[],
         };
         for &alias in aliases {
