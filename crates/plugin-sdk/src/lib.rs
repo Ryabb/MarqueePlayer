@@ -246,7 +246,7 @@ mod tests {
         impl Plugin for TopUp {
             fn event(&mut self, event: Event) -> Vec<Action> {
                 match event {
-                    Event::QueueChanged { queue, ahead: 0..2, repeat: false, current: Some(_) } => vec![queue_add(queue, ["s-1", "s-2"])],
+                    Event::QueueChanged { queue, ahead: 0..2, repeat: false, current: Some(_), .. } => vec![queue_add(queue, ["s-1", "s-2"])],
                     _ => vec![],
                 }
             }

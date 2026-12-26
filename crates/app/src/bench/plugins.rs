@@ -36,8 +36,8 @@
 //!   plugin left as it was; the signed one put in its place, off and marked for asking more;
 //! - one allowed the queue: told which queue plays, how much of it is left and Repeat, and
 //!   told it is another once cleared; one adding to it: a stopped queue topped up without
-//!   starting, a song the library lacks named, a second add within a second refused, and an
-//!   add for a queue replaced while it was coming refused;
+//!   starting, a song the library lacks named, a second add within a second refused, the songs
+//!   then ahead told by their IDs, and an add for a queue replaced while it was coming refused;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -779,6 +779,7 @@ pub fn run() {
         let stopped = !app.global::<crate::Player>().get_playing() && st.queue.borrow().current_index() == Some(0);
         check(r, "a stopped queue topped up: the songs the library has at its end, the one it lacks named, nothing started", now == *i.borrow() && stopped && told.contains(r#"\"added\":2,\"missing\":[\"bench-gone\"]"#), format!("{now:?} {told}"));
         check(r, "one add a second at most: the next, at once, refused", told.contains("at most one a second"), String::new());
+        check(r, "told which songs are ahead: the server's IDs of those that have one, in order", told.contains(r#"\"upcoming\":[\"bench-q2\",\"bench-q3\"]"#), told.clone());
         // Replaced (the track on kept): its next add is for the queue it was told before.
         crate::playback::queue_clear(st);
     });

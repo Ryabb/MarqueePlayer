@@ -60,9 +60,11 @@ pub enum Event {
     /// changes at once are told as one). `queue` changes only when the queue is replaced or
     /// cleared, not when it is added to, moved or skipped in; `ahead` is the tracks after the
     /// current one, in the order they play; `repeat`, whether Repeat is on, so the queue does
-    /// not run out; `current`, the track playing from it, if any. Never told while a radio
-    /// station plays. Only with the `queue` permission.
-    QueueChanged { queue: u64, ahead: u32, repeat: bool, #[serde(default)] current: Option<TrackInfo> },
+    /// not run out; `current`, the track playing from it, if any; `upcoming`, the music
+    /// server's IDs of the tracks ahead that have one, in the order they play, of the first
+    /// [`MAX_AHEAD`] ahead. Never told while a radio station plays. Only with the `queue`
+    /// permission.
+    QueueChanged { queue: u64, ahead: u32, repeat: bool, #[serde(default)] current: Option<TrackInfo>, #[serde(default)] upcoming: Vec<String> },
     /// The answer to a [`Action::QueueAdd`]: for which `queue`, how many of its songs were
     /// added, and the IDs the library does not have, which were left out.
     QueueAdded { queue: u64, added: u32, #[serde(default)] missing: Vec<String> },
@@ -100,7 +102,8 @@ impl Event {
 
 /// A `queue_add` adds at most this many songs.
 pub const MAX_QUEUE_ADD: usize = 50;
-/// Nor any while this many tracks or more are ahead.
+/// Nor any while this many tracks or more are ahead; `queue_changed` names the songs of this
+/// many ahead at most.
 pub const MAX_AHEAD: usize = 100;
 /// The longest song ID, in characters.
 pub const MAX_REMOTE_ID: usize = 200;
@@ -327,8 +330,8 @@ mod tests {
         let searched = Event::Searched { query: "aardvark".into() };
         assert_eq!(serde_json::to_string(&searched).unwrap(), r#"{"type":"searched","query":"aardvark"}"#);
         assert!(searched.is_search() && !searched.is_library() && !crate::valid_key(SEARCH));
-        let queue = Event::QueueChanged { queue: 3, ahead: 1, repeat: false, current: None };
-        assert_eq!(serde_json::to_string(&queue).unwrap(), r#"{"type":"queue_changed","queue":3,"ahead":1,"repeat":false,"current":null}"#);
+        let queue = Event::QueueChanged { queue: 3, ahead: 1, repeat: false, current: None, upcoming: vec!["c3".into()] };
+        assert_eq!(serde_json::to_string(&queue).unwrap(), r#"{"type":"queue_changed","queue":3,"ahead":1,"repeat":false,"current":null,"upcoming":["c3"]}"#);
         assert!(queue.is_queue() && !queue.is_listening() && !searched.is_queue());
         let r = Reply::parse(br#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "x"}]}]}"#).unwrap();
         assert!(matches!(&r.actions[..], [Action::ShowSearch { query, children }] if query == "aardvark" && children.len() == 1));

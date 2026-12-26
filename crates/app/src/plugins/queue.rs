@@ -1,6 +1,6 @@
 //! What plays from the queue and how much of it is left, for the plugins allowed `queue`
 //! (docs/writing-plugins.md, "The queue"): `queue_changed` after `started`, and whenever the
-//! queue is replaced, the track playing from it changes, or how much is left, or Repeat; and
+//! queue is replaced, the track playing from it changes, or what is left, or Repeat; and
 //! the songs such a plugin adds to its end (`queue_add`). With no such plugin running, nothing
 //! is done.
 
@@ -54,7 +54,9 @@ pub fn now(st: &Rc<State>) -> Option<Event> {
     }
     let q = st.queue.borrow();
     let ahead = u32::try_from(q.ahead()).unwrap_or(u32::MAX);
-    Some(Event::QueueChanged { queue: q.replaced(), ahead, repeat: q.repeat != Repeat::Off, current: q.current().map(|i| super::info(&i.track)) })
+    let after = q.current_index().map_or(&[][..], |c| &q.items()[c + 1..]);
+    let upcoming = after.iter().take(MAX_AHEAD).filter_map(|i| i.track.remote_id.clone()).collect();
+    Some(Event::QueueChanged { queue: q.replaced(), ahead, repeat: q.repeat != Repeat::Off, current: q.current().map(|i| super::info(&i.track)), upcoming })
 }
 
 /// A plugin's `queue_add`: the songs the library has, by their server IDs, added to the end of

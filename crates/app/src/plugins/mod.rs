@@ -469,7 +469,7 @@ fn asks(p: &Permissions) -> String {
         parts.push(tr!("Is told what you search for."));
     }
     if p.queue {
-        parts.push(tr!("Is told what plays from your queue and how much is left, and adds songs to its end."));
+        parts.push(tr!("Is told what plays from your queue and what comes next, and adds songs to its end."));
     }
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));

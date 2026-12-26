@@ -488,7 +488,7 @@ fn only_a_plugin_allowed_the_queue_is_told_how_much_is_left() {
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
-        w.send(Event::QueueChanged { queue: 1, ahead: 2, repeat: false, current: None });
+        w.send(Event::QueueChanged { queue: 1, ahead: 2, repeat: false, current: None, upcoming: vec![] });
         w.send(Event::Timer { id: "after".into() });
         let seen = until(&rx, logged("after"));
         assert_eq!(logs(&seen).iter().any(|l| l.contains("queue_changed")), queue, "{seen:?}");
