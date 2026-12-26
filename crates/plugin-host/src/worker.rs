@@ -267,7 +267,7 @@ impl Run {
                 for (action, why) in reply.refused {
                     self.refuse(&action, why);
                 }
-                self.act(reply.actions, matches!(event, Event::Pressed { .. } | Event::Submitted { .. }));
+                self.act(reply.actions, matches!(event, Event::Pressed { .. } | Event::Submitted { .. } | Event::MenuChosen { .. }));
                 // Told, but not of what its answer to being told had refused: that could go on.
                 let refusals = std::mem::take(&mut self.refusals);
                 if matches!(event, Event::Refused { .. } | Event::Stopping) {
@@ -296,8 +296,9 @@ impl Run {
         }
     }
 
-    /// `answering`: the reply is to a press or Enter of the user's in this plugin, the only
-    /// answer that may open one of its pages or play songs.
+    /// `answering`: the reply is to a press or Enter of the user's in this plugin, or to an
+    /// entry of its chosen in a menu: the only answer that may open one of its pages or play
+    /// songs.
     fn act(&mut self, actions: Vec<Action>, answering: bool) {
         let mut for_app = Vec::new();
         for action in actions {

@@ -47,6 +47,9 @@ pub enum Event {
     Submitted { page: String, id: String, value: String },
     /// A switch of a page was turned, to `on`.
     Toggled { page: String, id: String, on: bool },
+    /// The user chose one of its entries (`[[controls]]` with `place = "song"`) in the menu of
+    /// a song: its `id`, and the song. A press of its own, as `pressed` is.
+    MenuChosen { id: String, track: TrackInfo },
     /// An artist's page was opened, or was open when the plugin started: the artist's key, its
     /// name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
@@ -262,7 +265,8 @@ pub enum Action {
     /// What one of its pages (`[[pages]]`) shows, in place of what it showed.
     ShowPage { page: String, #[serde(default)] children: Vec<crate::ui::Node> },
     /// One of its pages opened on screen, as its sidebar entry would: only in answer to a
-    /// `pressed` or `submitted` of its own, so that it cannot take the screen by itself.
+    /// `pressed`, `submitted` or `menu_chosen` of its own, so that it cannot take the screen by
+    /// itself.
     OpenPage { page: String },
     /// The sections of an artist's page, from the albums `artist_opened` gave; those it leaves
     /// out stay in the page's own. Only with the `library` permission.
@@ -276,8 +280,8 @@ pub enum Action {
     /// playback. Answered with `queue_added`, or `refused`. Only with the `queue` permission.
     QueueAdd { queue: u64, remote_ids: Vec<String> },
     /// Songs played in place of the queue, from the first, by the music server's IDs, as the
-    /// user's playing a list of them would: only in answer to a `pressed` or `submitted` of its
-    /// own, so that it never starts playback by itself. 1 to [`MAX_QUEUE_ADD`], those the
+    /// user's playing a list of them would: only in answer to a `pressed`, `submitted` or
+    /// `menu_chosen` of its own, so that it never starts playback by itself. 1 to [`MAX_QUEUE_ADD`], those the
     /// library does not have left out; with none left the queue is not touched. Answered with
     /// `queue_added` for the queue it then is, or `refused`. Only with the `queue` permission.
     QueuePlay { remote_ids: Vec<String> },
@@ -395,6 +399,9 @@ mod tests {
         assert!(prepare_remote_ids(&mut vec!["a\nb".into()]).is_err() && prepare_remote_ids(&mut vec![String::new()]).is_err());
         let r = Reply::parse(br#"{"actions": [{"type": "queue_play", "remote_ids": ["a1"]}]}"#).unwrap();
         assert_eq!(r.actions, [Action::QueuePlay { remote_ids: vec!["a1".into()] }]);
+        let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
+        let chosen = serde_json::to_string(&Event::MenuChosen { id: "radio".into(), track }).unwrap();
+        assert!(chosen.starts_with(r#"{"type":"menu_chosen","id":"radio","track":{"title":"T""#) && chosen.contains(r#""remote_id":"a1""#), "{chosen}");
         let added = Event::QueueAdded { queue: 4, added: 1, missing: vec!["b2".into()] };
         assert_eq!(serde_json::to_string(&added).unwrap(), r#"{"type":"queue_added","queue":4,"added":1,"missing":["b2"]}"#);
         assert!(added.is_queue());

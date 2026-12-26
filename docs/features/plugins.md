@@ -77,6 +77,11 @@ ask for, and its row says what:
 Turning a plugin on allows all it asks for. If an update asks for more, it stays off, and its
 row says so until you turn it on again.
 
+A plugin may also add to the app's own places, and its row says what (**Adds "Start radio" to
+the menus of songs**, say). While it runs, the menu of a song (in any list, and in the queue)
+has its entries at the end, under its name. Choosing one gives the plugin that song, and counts
+as a press of one of its buttons.
+
 Whatever it was allowed, a plugin runs apart from the app, with limits on its time and
 memory. It cannot read your music files, your settings, your sign-ins and keys, or what another
 plugin stores, and one that goes wrong is stopped without taking the app with it.

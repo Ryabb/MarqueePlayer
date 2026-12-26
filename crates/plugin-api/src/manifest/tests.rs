@@ -57,6 +57,21 @@ fn pages_need_an_id_of_their_own_and_a_title() {
 }
 
 #[test]
+fn controls_go_where_they_say_a_few_at_most() {
+    let control = |s: &str| with("id = \"ok-id\"", s);
+    let m = control("[[controls]]\nid = \"radio\"\nlabel = \" Start radio \"\nplace = \"song\"").unwrap();
+    assert_eq!(m.controls, [ControlDecl { id: "radio".into(), label: "Start radio".into(), place: Place::Song }]);
+    assert_eq!(control("[[controls]]\nid = \"r\"\nplace = \"song\"").unwrap_err(), ManifestError::Missing("controls.label"));
+    assert_eq!(control("[[controls]]\nid = \"r\"\nlabel = \"R\"").unwrap_err(), ManifestError::Missing("controls.place"));
+    // A later app's place is left out here, and named as an unknown key is.
+    let later = control("[[controls]]\nid = \"r\"\nlabel = \"R\"\nplace = \"lyrics\"\nshortcut = \"r\"").unwrap();
+    assert!(later.controls.is_empty() && later.unknown == ["controls.shortcut", "controls.place \"lyrics\""], "{:?}", later.unknown);
+    let three: String = (0..3).map(|i| format!("[[controls]]\nid = \"c{i}\"\nlabel = \"C\"\nplace = \"song\"\n")).collect();
+    assert!(control(&three).unwrap_err().to_string().contains("more than 2"));
+    assert!(control("[[controls]]\nid = \"c\"\nlabel = \"A\"\nplace = \"song\"\n[[controls]]\nid = \"c\"\nlabel = \"B\"\nplace = \"song\"").is_err(), "twice");
+}
+
+#[test]
 fn the_signed_in_server_is_reachable_only_while_signed_in() {
     let p = with("id = \"ok-id\"", "[permissions]\nnetwork = [\"$server\", \"api.example\"]").unwrap().permissions;
     assert!(p.may_reach("api.example", None) && p.may_reach("API.example", None));

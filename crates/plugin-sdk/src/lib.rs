@@ -75,7 +75,8 @@ pub fn show_page(page: impl Into<String>, children: Vec<ui::Node>) -> Action {
 }
 
 /// The page `page` opened on screen, as its sidebar entry would; the app takes it only in answer
-/// to a `pressed` or `submitted` (a "Sign in" button opening a page kept out of the sidebar).
+/// to a `pressed`, `submitted` or `menu_chosen` (a "Sign in" button opening a page kept out of
+/// the sidebar).
 pub fn open_page(page: impl Into<String>) -> Action {
     Action::OpenPage { page: page.into() }
 }
@@ -89,8 +90,8 @@ pub fn queue_add(queue: u64, remote_ids: impl IntoIterator<Item = impl Into<Stri
 }
 
 /// Songs played in place of the queue, from the first, by the music server's IDs (1 to
-/// [`MAX_QUEUE_ADD`]); the app takes it only in answer to a `pressed` or `submitted` (a Play
-/// button on a mix). Answered with `queue_added` for the queue it then is, which names the IDs
+/// [`MAX_QUEUE_ADD`]); the app takes it only in answer to a `pressed`, `submitted` or
+/// `menu_chosen` (a Play button on a mix, "Start radio" in the menu of a song). Answered with `queue_added` for the queue it then is, which names the IDs
 /// the library does not have, or `refused`. Needs the `queue` permission.
 pub fn queue_play(remote_ids: impl IntoIterator<Item = impl Into<String>>) -> Action {
     Action::QueuePlay { remote_ids: remote_ids.into_iter().map(Into::into).collect() }
@@ -273,12 +274,16 @@ mod tests {
             fn event(&mut self, event: Event) -> Vec<Action> {
                 match event {
                     Event::Pressed { id, .. } if id == "play" => vec![queue_play(["s-1", "s-2"])],
+                    // Its entry in the menu of a song: radio from that song.
+                    Event::MenuChosen { id, track } if id == "radio" => track.remote_id.map(|s| queue_play([s])).into_iter().collect(),
                     _ => vec![],
                 }
             }
         }
         let pressed = r#"{"type":"pressed","page":"mix","id":"play"}"#;
         assert_eq!(reply(&mut Mix, pressed), [Action::QueuePlay { remote_ids: vec!["s-1".into(), "s-2".into()] }]);
+        let chosen = r#"{"type":"menu_chosen","id":"radio","track":{"title":"T","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":3,"remote_id":"s-0"}}"#;
+        assert_eq!(reply(&mut Mix, chosen), [Action::QueuePlay { remote_ids: vec!["s-0".into()] }]);
     }
 
     #[test]

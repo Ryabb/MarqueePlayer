@@ -4,6 +4,7 @@
 //!
 //! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
+//! - `controls.rs`: what a plugin adds to the app's own places: entries in the menu of a song.
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
@@ -17,6 +18,7 @@
 
 pub mod artist;
 mod catalog;
+pub mod controls;
 mod images;
 mod net;
 pub mod pages;
@@ -32,7 +34,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
+use plugin_api::{Action, Event, Manifest, Network, Permissions, Place, ServerInfo, TrackInfo};
 use plugin_host::{Output, Setup, Worker};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -449,8 +451,9 @@ pub fn open_folder(st: &Rc<State>) {
     }
 }
 
-/// What a plugin asks to be allowed, for Settings.
-fn asks(p: &Permissions) -> String {
+/// What a plugin asks to be allowed, and what it adds to the app's own places, for Settings.
+fn asks(m: &Manifest) -> String {
+    let p = &m.permissions;
     let mut parts = Vec::new();
     if !p.network.is_empty() {
         let hosts: Vec<String> = p.network.iter().map(|n| match n {
@@ -474,6 +477,10 @@ fn asks(p: &Permissions) -> String {
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
     }
+    let songs: Vec<String> = m.controls.iter().filter(|c| c.place == Place::Song).map(|c| format!("\u{201c}{}\u{201d}", c.label)).collect();
+    if !songs.is_empty() {
+        parts.push(tr!("Adds {} to the menus of songs.", songs.join(", ")));
+    }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));
     }
@@ -484,7 +491,7 @@ fn asks(p: &Permissions) -> String {
 /// says of itself behind More, so that its own words cannot pass for what it asks.
 fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     let m = &e.found.manifest;
-    let asks = asks(&m.permissions);
+    let asks = asks(m);
     let hint = match e.problem {
         Some(Problem::AsksMore) => format!("{} {asks}", tr!("It asks for more than you allowed. Turn it on to allow that too.")),
         Some(Problem::Failed) => format!("{} {asks}", tr!("It stopped with an error; the log says why. Turn it off and on to start it again.")),

@@ -15,6 +15,8 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_HOSTS: usize = 16;
 /// The sidebar has room for a few.
 pub const MAX_PAGES: usize = 8;
+/// Entries a plugin may add to the menu of a song.
+pub const MAX_SONG_ENTRIES: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
@@ -30,6 +32,8 @@ pub struct Manifest {
     pub permissions: Permissions,
     /// Its pages, in order; each has an entry in the sidebar unless `sidebar = false`.
     pub pages: Vec<PageDecl>,
+    /// What it adds to the app's own places (`[[controls]]`), in order.
+    pub controls: Vec<ControlDecl>,
     /// Where its updates are published (`[update]`), if anywhere.
     pub update: Option<Update>,
     /// Keys this app does not know (`plugin.homepage`), for the log.
@@ -71,6 +75,24 @@ pub struct PageDecl {
     /// `sidebar = false`: no entry in the sidebar. It opens from the plugin's row in Settings,
     /// or by `open_page`.
     pub sidebar: bool,
+}
+
+/// What a plugin adds to one of the app's own places (`[[controls]]`): choosing it tells the
+/// plugin, as a press on its page would.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ControlDecl {
+    /// A key ([`valid_key`]), unique among its controls.
+    pub id: String,
+    pub label: String,
+    pub place: Place,
+}
+
+/// Where a control goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// `song`: an entry in the menu of a song (in a list, or in the queue), under the plugin's
+    /// name; choosing it is `menu_chosen`, with the song.
+    Song,
 }
 
 /// Where a plugin's updates are published, and the key each is signed with (`[update]`). An
@@ -142,7 +164,16 @@ struct Raw {
     permissions: RawPermissions,
     #[serde(default)]
     pages: Vec<RawPage>,
+    #[serde(default)]
+    controls: Vec<RawControl>,
     update: Option<RawUpdate>,
+}
+
+#[derive(Deserialize)]
+struct RawControl {
+    id: Option<String>,
+    label: Option<String>,
+    place: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -190,10 +221,12 @@ struct RawPermissions {
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
+    ("controls", &[]),
     ("permissions", &["network", "listening", "library", "search", "queue", "user_network"]),
     ("update", &["repository", "key"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
+const CONTROL_KEYS: &[&str] = &["id", "label", "place"];
 
 /// The most keys [`Manifest::unknown`] names.
 const MAX_UNKNOWN: usize = 20;
@@ -211,6 +244,9 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     }
     for page in table.get("pages").and_then(|p| p.as_array()).into_iter().flatten() {
         out.extend(page.as_table().into_iter().flat_map(|t| t.keys()).filter(|k| !PAGE_KEYS.contains(&k.as_str())).map(|k| format!("pages.{k}")));
+    }
+    for control in table.get("controls").and_then(|c| c.as_array()).into_iter().flatten() {
+        out.extend(control.as_table().into_iter().flat_map(|t| t.keys()).filter(|k| !CONTROL_KEYS.contains(&k.as_str())).map(|k| format!("controls.{k}")));
     }
     // Each as it may be shown (a key may be any string), and a few at most: they go in the log.
     let n = out.len();
@@ -337,6 +373,28 @@ impl Manifest {
             }
             pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32), sidebar: p.sidebar.unwrap_or(true) });
         }
+        let mut controls: Vec<ControlDecl> = Vec::new();
+        let mut unknown = unknown;
+        for c in raw.controls {
+            let id = c.id.ok_or(ManifestError::Missing("controls.id"))?;
+            if !valid_key(&id) || controls.iter().any(|o| o.id == id) {
+                return Err(ManifestError::Invalid { key: "controls.id", why: format!("{:?} is not 1 to 64 of a-z 0-9 - _ . :, or is there twice", label(&id, 64)) });
+            }
+            let label = required(c.label, "controls.label", 40)?;
+            let place = match c.place.as_deref().map(str::trim) {
+                Some("song") => Place::Song,
+                // One of a later app's places: left out here, as an unknown key is.
+                Some(other) => {
+                    unknown.push(format!("controls.place {:?}", crate::label(other, 32)));
+                    continue;
+                }
+                None => return Err(ManifestError::Missing("controls.place")),
+            };
+            if controls.iter().filter(|o| o.place == place).count() >= MAX_SONG_ENTRIES {
+                return Err(ManifestError::Invalid { key: "controls", why: format!("more than {MAX_SONG_ENTRIES} entries for the menu of a song") });
+            }
+            controls.push(ControlDecl { id, label, place });
+        }
         let update = match raw.update {
             None => None,
             Some(u) => {
@@ -361,6 +419,7 @@ impl Manifest {
             entry,
             permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search, queue: raw.permissions.queue, user_network },
             pages,
+            controls,
             update,
             unknown,
         })

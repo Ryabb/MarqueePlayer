@@ -91,6 +91,10 @@ pub enum Act {
     LyricsOnline,
     /// The menu of several tracks (the selection: `selected.rs`).
     Many(crate::selected::Many),
+    /// A plugin's entry (plugins/controls.rs) in the menu of a list's row (ctx, index) or of a
+    /// queue row: the plugin's ID, and the entry's.
+    PluginIn(String, i32, String, String),
+    PluginQueue(i32, String, String),
 }
 
 /// What an entry of the "Add to playlist" submenu is.
@@ -297,6 +301,8 @@ fn reanchored(st: &State, act: Act) -> Option<Act> {
         Act::QueuePlay(i) => Act::QueuePlay(queued(i)?),
         Act::QueueRemove(i) => Act::QueueRemove(queued(i)?),
         Act::QueueMetadata(i) => Act::QueueMetadata(queued(i)?),
+        Act::PluginIn(c, i, plugin, id) => Act::PluginIn(c.clone(), row(&c, i)?, plugin, id),
+        Act::PluginQueue(i, plugin, id) => Act::PluginQueue(queued(i)?, plugin, id),
         other => other,
     })
 }
@@ -410,6 +416,20 @@ pub fn build(kind: &str, ctx: &str, index: i32, id: i32, track: Option<TrackInfo
         }
         _ => Vec::new(),
     }
+}
+
+/// The running plugins' entries for the menu of one song (a list's row, or the queue's), each
+/// plugin's under its name, after the app's own.
+fn plugin_entries(kind: &str, ctx: &str, index: i32) -> Vec<Entry> {
+    let mut v = Vec::new();
+    for crate::plugins::controls::SongEntries { plugin, name, entries } in crate::plugins::controls::song_entries() {
+        v.extend([Entry::Separator, Entry::Heading { label: name }]);
+        v.extend(entries.into_iter().map(|(id, label)| {
+            let act = if kind == "queue" { Act::PluginQueue(index, plugin.clone(), id) } else { Act::PluginIn(ctx.into(), index, plugin.clone(), id) };
+            item(&label, act)
+        }));
+    }
+    v
 }
 
 /// The menu of several tracks chosen in a list (`ctx`; the queue's is `selected::QUEUE`): what
@@ -564,7 +584,10 @@ fn open_menu(st: &Rc<State>, kind: &str, ctx: &str, index: i32, id: i32, x: f32,
         "queue" => st.queue.borrow().items().get(index.max(0) as usize).map(|q| Anchor::Queue { index, uid: q.uid }),
         _ => None,
     };
-    let entries = build(kind, ctx, index, id, track, album, queue);
+    let mut entries = build(kind, ctx, index, id, track, album, queue);
+    if kind == "track" || kind == "queue" {
+        entries.extend(plugin_entries(kind, ctx, index));
+    }
     show(st, entries, x, y, from_keys);
     ANCHOR.with(|a| *a.borrow_mut() = anchor);
 }
@@ -823,6 +846,17 @@ pub fn activate(st: &Rc<State>, i: i32, sub: i32) {
             crate::lyrics::set_online(st, on);
         }
         Act::Many(what) => crate::selected::act(st, what),
+        Act::PluginIn(ctx, i, plugin, id) => {
+            if let Some(t) = st.lists.by_ctx(&ctx).and_then(|l| l.get(i.max(0) as usize)) {
+                crate::plugins::controls::chosen(&plugin, &id, &t);
+            }
+        }
+        Act::PluginQueue(i, plugin, id) => {
+            let t = st.queue.borrow().items().get(i.max(0) as usize).map(|i| i.track.clone());
+            if let Some(t) = t {
+                crate::plugins::controls::chosen(&plugin, &id, &t);
+            }
+        }
     }
 }
 

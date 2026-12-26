@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
-use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
+use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo, TrackInfo};
 use plugin_host::{Done, Fault, LOG_LINES, MAX_BEHIND, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
@@ -545,11 +545,14 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
         w.send(Event::Toggled { page: "picks".into(), id: "s".into(), on: true });
         w.send(Event::QueueAdded { queue: 1, added: 1, missing: vec![] });
         w.send(Event::Pressed { page: "picks".into(), id: "radio".into() });
+        let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
+        w.send(Event::MenuChosen { id: "radio".into(), track });
         w.send(Event::Timer { id: "end".into() });
         let seen = until(&rx, logged("end"));
         let played: Vec<_> = seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect();
         if queue {
-            assert_eq!(played, [Action::QueuePlay { remote_ids: vec!["a1".into(), "b2".into()] }], "{seen:?}");
+            // A press, and an entry of its chosen in a menu.
+            assert_eq!(played, vec![Action::QueuePlay { remote_ids: vec!["a1".into(), "b2".into()] }; 2], "{seen:?}");
             assert!(refused(&seen).iter().filter(|w| w.contains("only in answer to a press")).count() >= 3, "{seen:?}");
         } else {
             assert!(played.is_empty() && refused(&seen).iter().all(|w| w == "not allowed the queue"), "{seen:?}");

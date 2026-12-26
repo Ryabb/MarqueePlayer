@@ -39,7 +39,8 @@
 //!   starting, a song the library lacks named, a second add within a second refused, the songs
 //!   then ahead told by their IDs, and an add for a queue replaced while it was coming refused;
 //! - one playing songs at a press on its page: the queue replaced, the first playing, a song
-//!   the library lacks left out;
+//!   the library lacks left out; one adding to the menu of a song: its row says so, its entry
+//!   last under its name, chosen: told the song, and its answer played;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -816,9 +817,38 @@ pub fn run() {
         drop(q);
         crate::playback::stop(st);
     });
+    // bench-menus adds "Start radio" to the menu of a song, and answers it with that song's
+    // `queue_play`.
+    step!(500, |st, app, _r| {
+        app.global::<Actions>().invoke_plugin_allow("bench-plays".into(), false);
+        let reply = r#"{"actions": [{"type": "queue_play", "remote_ids": ["bench-q2"]}]}"#;
+        install(&st.paths.plugins(), "bench-menus", "queue = true\n\n[[controls]]\nid = \"radio\"\nlabel = \"Start radio\"\nplace = \"song\"", &answering(b'm', b'e', reply));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-menus".into(), true);
+    });
+    step!(800, |st, app, r| {
+        let hint = row(app, "bench-menus").map(|r| r.1).unwrap_or_default();
+        check(r, "one adding to the menu of a song: its row says so", hint.contains("Adds \u{201c}Start radio\u{201d} to the menus of songs."), hint);
+        crate::menus::request(st, "queue", "", 0, 0, 100.0, 100.0);
+        let labels: Vec<String> = app.global::<crate::MenuStore>().get_items().iter().map(|m| m.label.to_string()).collect();
+        let at = labels.iter().position(|l| l == "Start radio");
+        check(r, "the menu of a queued song: its entry at the end, under its name", at.is_some_and(|i| i + 1 == labels.len() && i > 0 && labels[i - 1] == "bench-menus"), format!("{labels:?}"));
+        if let Some(i) = at {
+            crate::menus::activate(st, i as i32, -1);
+        }
+    });
+    let i = ids.clone();
+    step!(2500, move |st, app, r| {
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-menus.json")).unwrap_or_default();
+        let now: Vec<i64> = st.queue.borrow().items().iter().map(|t| t.track.id).collect();
+        let want = i.borrow().get(2).map(|x| vec![*x]).unwrap_or_default();
+        let playing = app.global::<crate::Player>().get_playing();
+        check(r, "its entry chosen: told which, with the song, and its answer played", told.contains(r#"\"id\":\"radio\""#) && told.contains(r#"\"remote_id\":\"bench-q3\""#) && now == want && playing, format!("{now:?} {want:?} playing {playing} {told}"));
+        crate::playback::stop(st);
+    });
     let i = ids.clone();
     step!(500, move |st, app, _r| {
-        app.global::<Actions>().invoke_plugin_allow("bench-plays".into(), false);
+        app.global::<Actions>().invoke_plugin_allow("bench-menus".into(), false);
         for id in i.borrow().iter() {
             let _ = st.db.execute("UPDATE tracks SET remote_id = NULL WHERE id = ?1", [id]);
         }

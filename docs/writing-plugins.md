@@ -60,6 +60,11 @@ id = "account"
 title = "Account"
 sidebar = false              # no entry in the sidebar (below)
 
+[[controls]]                 # what it adds to the app's own places (below)
+id = "radio"
+label = "Start radio"
+place = "song"               # an entry in the menu of a song
+
 [update]                     # optional: where its updates are published
 repository = "someone/now-playing-file"
 key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
@@ -74,7 +79,8 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   kept in the app's settings, not in `plugin.toml`, so an update keeps them. The plugin is told
   them with `hosts_changed`; see [Network](#network).
 - Text is cut at these lengths, in characters: `name` 60, `version` 32, `author` 60,
-  `description` 500, a page's `title` 40 and `icon` 32, `user_network` 60.
+  `description` 500, a page's `title` 40 and `icon` 32, a control's `label` 40, `user_network`
+  60.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
@@ -202,6 +208,7 @@ timer set uses no time at all until it is sent something.
 | `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled` |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
+| `menu_chosen` | One of its entries in the menu of a song was chosen: the entry's `id` and the `track`, as in `track_started` (see [Controls](#controls)) |
 | `artist_opened` | An artist's page was opened, or was open when the plugin started: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` (as tagged: the primary type, then any secondary ones, joined with `; `, such as `album; live`) and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `searched` | What is searched for, once typing has stopped (and as the plugin starts, what was searched last): the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
 | `queue_changed` | The queue, after `started` and whenever it changes: which `queue` it is, how many tracks are `ahead` and the server's IDs of those that have one (`upcoming`), whether `repeat` is on, and the `current` track (as in `track_started`, or `null`). Never while a radio station plays. Only with `queue` (see [The queue](#the-queue)) |
@@ -226,11 +233,11 @@ A request's `result` holds one of the three, by name:
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
 | `notify` | A short message at the bottom of the window, after the plugin's name ("Picks: Something new"), cut at 200 characters |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
-| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed` or `submitted` (see [Pages](#pages)) |
+| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed`, `submitted` or `menu_chosen` (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 | `queue_add` | Songs added to the end of the `queue` it was told, by the music server's IDs (`remote_ids`, 1 to 50); never starts playback (see [The queue](#the-queue)). Only with `queue` |
-| `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed` or `submitted` (see [The queue](#the-queue)). Only with `queue` |
+| `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed`, `submitted` or `menu_chosen` (see [The queue](#the-queue)). Only with `queue` |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
@@ -469,8 +476,8 @@ picks: play that song, then keep the queue going with `queue_add`):
 {"type": "queue_play", "remote_ids": ["a1b2", "c3d4"]}
 ```
 
-- Only in answer to a `pressed` or `submitted` of its own, as `open_page`, so it never starts
-  playback by itself; in any other reply it is refused.
+- Only in answer to a `pressed`, `submitted` or `menu_chosen` of its own, as `open_page`, so it
+  never starts playback by itself; in any other reply it is refused.
 - The songs the library has replace the queue and the first plays (under Shuffle, the rest
   are shuffled); a radio station playing ends. With none in the library, the queue is not
   touched. The app answers with `queue_added`, its `queue` the one that then plays, and then
@@ -478,6 +485,29 @@ picks: play that song, then keep the queue going with `queue_add`):
 
 In Rust, `marquee_plugin::queue_add(queue, ids)` and `queue_play(ids)` make the actions, and
 `MAX_QUEUE_ADD` and `MAX_AHEAD` are the limits.
+
+## Controls
+
+A plugin may add to the app's own places what its manifest's `[[controls]]` list, each with an
+`id` (unique among its controls), a `label` and a `place`. They show only while the plugin
+runs, and its row in Settings says what it adds. With no plugin, the app looks as it always
+does.
+
+- `place = "song"`: an entry in the menu of a song, in any list of songs and in the queue,
+  after the app's own entries, under a heading with the plugin's name. Two at most. Choosing it
+  sends `menu_chosen` with the entry's `id` and the song as `track_started` has it:
+
+  ```json
+  {"type": "menu_chosen", "id": "radio", "track": {"title": "First Light", "artist": "Aardvark Quartet", "album": "Dawn", "album_artist": "Aardvark Quartet", "duration": 214.0, "library_id": 52, "remote_id": "a1b2"}}
+  ```
+
+  It is told only to the plugin whose entry it is, and needs no permission: the user chose to
+  give it that song. It is a press of the user's, so its reply may `open_page` and, with
+  `queue`, `queue_play` (radio from that song: play it, then keep the queue going with
+  `queue_add`).
+
+A `place` this app does not know (one of a later app's) is left out, and named in the log as an
+unknown key is.
 
 ## Updates
 
