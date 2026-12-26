@@ -268,7 +268,7 @@ impl Run {
                 for (action, why) in reply.refused {
                     self.refuse(&action, why);
                 }
-                self.act(reply.actions, matches!(event, Event::Pressed { .. } | Event::Submitted { .. } | Event::MenuChosen { .. }));
+                self.act(reply.actions, matches!(event, Event::Pressed { .. } | Event::Submitted { .. } | Event::MenuChosen { .. } | Event::SongsChosen { .. }));
                 // Told, but not of what its answer to being told had refused: that could go on.
                 let refusals = std::mem::take(&mut self.refusals);
                 if matches!(event, Event::Refused { .. } | Event::Stopping) {

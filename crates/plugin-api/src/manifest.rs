@@ -15,8 +15,8 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_HOSTS: usize = 16;
 /// The sidebar has room for a few.
 pub const MAX_PAGES: usize = 8;
-/// Entries a plugin may add to the menu of a song.
-pub const MAX_SONG_ENTRIES: usize = 2;
+/// Entries a plugin may add to the menu of a song, and to that of an album or a playlist.
+pub const MAX_MENU_ENTRIES: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
@@ -95,6 +95,10 @@ pub enum Place {
     /// `song`: an entry in the menu of a song (in a list, or in the queue), under the plugin's
     /// name; choosing it is `menu_chosen`, with the song.
     Song,
+    /// `album`: an entry in the menu of an album; choosing it is `songs_chosen`, with its songs.
+    Album,
+    /// `playlist`: an entry in the menu of a playlist, as an album's.
+    Playlist,
     /// `queue`: a button in the queue panel's header; pressing it is `pressed` with the page
     /// [`QUEUE`](crate::message::QUEUE).
     Queue,
@@ -107,7 +111,7 @@ impl Place {
     /// The most controls a plugin may have there.
     pub fn most(self) -> usize {
         match self {
-            Place::Song => MAX_SONG_ENTRIES,
+            Place::Song | Place::Album | Place::Playlist => MAX_MENU_ENTRIES,
             Place::Queue | Place::Player => 1,
         }
     }
@@ -403,6 +407,8 @@ impl Manifest {
             let label = required(c.label, "controls.label", 40)?;
             let place = match c.place.as_deref().map(str::trim) {
                 Some("song") => Place::Song,
+                Some("album") => Place::Album,
+                Some("playlist") => Place::Playlist,
                 Some("queue") => Place::Queue,
                 Some("player") => Place::Player,
                 // One of a later app's places: left out here, as an unknown key is.

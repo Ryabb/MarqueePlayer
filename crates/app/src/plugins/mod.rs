@@ -4,8 +4,8 @@
 //!
 //! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
-//! - `controls.rs`: what a plugin adds to the app's own places: entries in the menu of a song,
-//!   a button in the queue panel and on the player bar.
+//! - `controls.rs`: what a plugin adds to the app's own places: entries in the menus of songs,
+//!   albums and playlists, a button in the queue panel and on the player bar.
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
@@ -484,6 +484,14 @@ fn asks(m: &Manifest) -> String {
     let songs = named(Place::Song);
     if !songs.is_empty() {
         parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of songs.", songs));
+    }
+    let albums = named(Place::Album);
+    if !albums.is_empty() {
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of albums.", albums));
+    }
+    let playlists = named(Place::Playlist);
+    if !playlists.is_empty() {
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of playlists.", playlists));
     }
     let queue = named(Place::Queue);
     if !queue.is_empty() {

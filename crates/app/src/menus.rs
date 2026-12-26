@@ -95,6 +95,8 @@ pub enum Act {
     /// queue row: the plugin's ID, and the entry's.
     PluginIn(String, i32, String, String),
     PluginQueue(i32, String, String),
+    /// A plugin's entry in the menu of an album or a playlist (its kind and ID).
+    PluginOn(String, i32, String, String),
 }
 
 /// What an entry of the "Add to playlist" submenu is.
@@ -418,14 +420,25 @@ pub fn build(kind: &str, ctx: &str, index: i32, id: i32, track: Option<TrackInfo
     }
 }
 
-/// The running plugins' entries for the menu of one song (a list's row, or the queue's), each
-/// plugin's under its name, after the app's own.
-fn plugin_entries(kind: &str, ctx: &str, index: i32) -> Vec<Entry> {
+/// The running plugins' entries for the menu of one song (a list's row, or the queue's), an
+/// album or a playlist (`id`), each plugin's under its name, after the app's own.
+fn plugin_entries(kind: &str, ctx: &str, index: i32, id: i32) -> Vec<Entry> {
+    use plugin_api::Place;
+    let place = match kind {
+        "track" | "queue" => Place::Song,
+        "album" => Place::Album,
+        "playlist" => Place::Playlist,
+        _ => return Vec::new(),
+    };
     let mut v = Vec::new();
-    for crate::plugins::controls::SongEntries { plugin, name, entries } in crate::plugins::controls::song_entries() {
+    for crate::plugins::controls::MenuEntries { plugin, name, entries } in crate::plugins::controls::menu_entries(place) {
         v.extend([Entry::Separator, Entry::Heading { label: name }]);
-        v.extend(entries.into_iter().map(|(id, label)| {
-            let act = if kind == "queue" { Act::PluginQueue(index, plugin.clone(), id) } else { Act::PluginIn(ctx.into(), index, plugin.clone(), id) };
+        v.extend(entries.into_iter().map(|(entry, label)| {
+            let act = match kind {
+                "queue" => Act::PluginQueue(index, plugin.clone(), entry),
+                "track" => Act::PluginIn(ctx.into(), index, plugin.clone(), entry),
+                _ => Act::PluginOn(kind.into(), id, plugin.clone(), entry),
+            };
             item(&label, act)
         }));
     }
@@ -585,9 +598,7 @@ fn open_menu(st: &Rc<State>, kind: &str, ctx: &str, index: i32, id: i32, x: f32,
         _ => None,
     };
     let mut entries = build(kind, ctx, index, id, track, album, queue);
-    if kind == "track" || kind == "queue" {
-        entries.extend(plugin_entries(kind, ctx, index));
-    }
+    entries.extend(plugin_entries(kind, ctx, index, id));
     show(st, entries, x, y, from_keys);
     ANCHOR.with(|a| *a.borrow_mut() = anchor);
 }
@@ -857,6 +868,7 @@ pub fn activate(st: &Rc<State>, i: i32, sub: i32) {
                 crate::plugins::controls::chosen(&plugin, &id, &t);
             }
         }
+        Act::PluginOn(kind, of, plugin, id) => crate::plugins::controls::chosen_in(st, &kind, i64::from(of), &plugin, &id),
     }
 }
 

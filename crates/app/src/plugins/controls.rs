@@ -1,12 +1,14 @@
 //! What a running plugin adds to the app's own places (docs/writing-plugins.md, "Controls"):
-//! entries in the menu of a song, under its name, and a button in the queue panel's header and
-//! on the player bar.
+//! entries in the menu of a song, an album or a playlist, under its name, and a button in the
+//! queue panel's header and on the player bar.
 //! Choosing one tells the plugin, as a press on one of its pages would.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use library::query;
+use plugin_api::message::MAX_CHOSEN;
 use plugin_api::{Event, PLAYER, Place, QUEUE};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -24,21 +26,22 @@ thread_local! {
     static ON: RefCell<BTreeMap<(String, String), bool>> = const { RefCell::new(BTreeMap::new()) };
 }
 
-/// A running plugin's entries for the menu of a song.
-pub struct SongEntries {
+/// A running plugin's entries for a menu.
+pub struct MenuEntries {
     pub plugin: String,
     pub name: String,
     /// Each entry's ID and label.
     pub entries: Vec<(String, String)>,
 }
 
-/// The running plugins' entries for the menu of a song, by plugin in order.
-pub fn song_entries() -> Vec<SongEntries> {
+/// The running plugins' entries for the menus of `place` (a song, an album, a playlist), by
+/// plugin in order.
+pub fn menu_entries(place: Place) -> Vec<MenuEntries> {
     let mut out = Vec::new();
     super::each_running(|m| {
-        let entries: Vec<(String, String)> = m.controls.iter().filter(|c| c.place == Place::Song).map(|c| (c.id.clone(), c.label.clone())).collect();
+        let entries: Vec<(String, String)> = m.controls.iter().filter(|c| c.place == place).map(|c| (c.id.clone(), c.label.clone())).collect();
         if !entries.is_empty() {
-            out.push(SongEntries { plugin: m.id.clone(), name: m.name.clone(), entries });
+            out.push(MenuEntries { plugin: m.id.clone(), name: m.name.clone(), entries });
         }
     });
     out
@@ -50,13 +53,37 @@ pub fn chosen(plugin: &str, id: &str, track: &library::Track) {
     super::send(plugin, Event::MenuChosen { id: id.into(), track: super::info(track) });
 }
 
+/// The entry `id` of `plugin` chosen in the menu of album or playlist `of` (`place`: "album",
+/// "playlist"); a smart playlist's songs are worked out first.
+pub fn chosen_in(st: &Rc<State>, place: &str, of: i64, plugin: &str, id: &str) {
+    let (name, remote_id, tracks) = match place {
+        "album" => {
+            let Ok(Some(a)) = query::album(&st.db, of) else { return };
+            (a.title, a.remote_id, query::album_tracks(&st.db, of))
+        }
+        _ if crate::playlists::smart::is_smart(st, of) => {
+            let act = crate::playlists::smart::Act::Plugin { plugin: plugin.into(), id: id.into() };
+            return crate::playlists::smart::act(st, of, act);
+        }
+        _ => (query::playlist_name(&st.db, of).ok().flatten().unwrap_or_default(), None, query::playlist_tracks(&st.db, of)),
+    };
+    songs(plugin, id, place, name, remote_id, &tracks.unwrap_or_default());
+}
+
+/// Tells `plugin` its entry `id` was chosen for `name`'s songs, the first [`MAX_CHOSEN`].
+pub fn songs(plugin: &str, id: &str, place: &str, name: String, remote_id: Option<String>, tracks: &[library::Track]) {
+    super::pages::pressed_in(plugin, MENU);
+    let tracks = tracks.iter().take(MAX_CHOSEN).map(super::info).collect();
+    super::send(plugin, Event::SongsChosen { id: id.into(), place: place.into(), name, remote_id, tracks });
+}
+
 /// The running plugins' buttons drawn (`plugins::show`, as plugins start and stop, and as one is
 /// shown on or off); the model is left as it is when they are the same.
 pub fn show(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
     let (mut queue, mut player) = (Vec::new(), Vec::new());
     super::each_running(|m| {
-        for c in m.controls.iter().filter(|c| c.place != Place::Song) {
+        for c in m.controls.iter().filter(|c| matches!(c.place, Place::Queue | Place::Player)) {
             let on = ON.with(|o| o.borrow().get(&(m.id.clone(), c.id.clone())).copied().unwrap_or(false));
             // Named by its plugin, so it is not taken for the app's own.
             let tip = tr!("{}: {}", m.name, c.label);

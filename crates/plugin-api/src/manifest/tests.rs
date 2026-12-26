@@ -67,6 +67,8 @@ fn controls_go_where_they_say_a_few_at_most() {
     assert!(control(two).unwrap_err().to_string().contains("more than 1 for the place \"queue\""));
     let bar = control("[[controls]]\nid = \"r\"\nlabel = \"Radio\"\nplace = \"player\"\nicon = \"radio\"").unwrap();
     assert_eq!(bar.controls[0].place, Place::Player);
+    let menus = control("[[controls]]\nid = \"a\"\nlabel = \"A\"\nplace = \"album\"\n[[controls]]\nid = \"p\"\nlabel = \"P\"\nplace = \"playlist\"").unwrap();
+    assert_eq!(menus.controls.iter().map(|c| c.place).collect::<Vec<_>>(), [Place::Album, Place::Playlist]);
     assert_eq!(control("[[controls]]\nid = \"r\"\nplace = \"song\"").unwrap_err(), ManifestError::Missing("controls.label"));
     assert_eq!(control("[[controls]]\nid = \"r\"\nlabel = \"R\"").unwrap_err(), ManifestError::Missing("controls.place"));
     // A later app's place is left out here, and named as an unknown key is.

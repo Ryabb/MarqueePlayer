@@ -51,6 +51,11 @@ pub enum Event {
     /// The user chose one of its entries (`[[controls]]` with `place = "song"`) in the menu of
     /// a song: its `id`, and the song. A press of its own, as `pressed` is.
     MenuChosen { id: String, track: TrackInfo },
+    /// The user chose one of its entries in the menu of an album or a playlist (`place`:
+    /// `album`, `playlist`): its `id`, the album's or the playlist's `name`, the music server's
+    /// ID of an album it has, and its songs in order, the first [`MAX_CHOSEN`]. A press, as
+    /// `menu_chosen` is.
+    SongsChosen { id: String, place: String, name: String, #[serde(default, skip_serializing_if = "Option::is_none")] remote_id: Option<String>, tracks: Vec<TrackInfo> },
     /// An artist's page was opened, or was open when the plugin started: the artist's key, its
     /// name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
@@ -109,6 +114,8 @@ pub const MAX_QUEUE_ADD: usize = 50;
 /// Nor any while this many tracks or more are ahead; `queue_changed` names the songs of this
 /// many ahead at most.
 pub const MAX_AHEAD: usize = 100;
+/// `songs_chosen` gives the first this many songs.
+pub const MAX_CHOSEN: usize = 100;
 /// The longest song ID, in characters.
 pub const MAX_REMOTE_ID: usize = 200;
 
@@ -270,8 +277,8 @@ pub enum Action {
     /// What one of its pages (`[[pages]]`) shows, in place of what it showed.
     ShowPage { page: String, #[serde(default)] children: Vec<crate::ui::Node> },
     /// One of its pages opened on screen, as its sidebar entry would: only in answer to a
-    /// `pressed`, `submitted` or `menu_chosen` of its own, so that it cannot take the screen by
-    /// itself.
+    /// `pressed`, `submitted`, `menu_chosen` or `songs_chosen` of its own, so that it cannot
+    /// take the screen by itself.
     OpenPage { page: String },
     /// The sections of an artist's page, from the albums `artist_opened` gave; those it leaves
     /// out stay in the page's own. Only with the `library` permission.
@@ -285,8 +292,8 @@ pub enum Action {
     /// playback. Answered with `queue_added`, or `refused`. Only with the `queue` permission.
     QueueAdd { queue: u64, remote_ids: Vec<String> },
     /// Songs played in place of the queue, from the first, by the music server's IDs, as the
-    /// user's playing a list of them would: only in answer to a `pressed`, `submitted` or
-    /// `menu_chosen` of its own, so that it never starts playback by itself. 1 to [`MAX_QUEUE_ADD`], those the
+    /// user's playing a list of them would: only in answer to a `pressed`, `submitted`,
+    /// `menu_chosen` or `songs_chosen` of its own, so that it never starts playback by itself. 1 to [`MAX_QUEUE_ADD`], those the
     /// library does not have left out; with none left the queue is not touched. Answered with
     /// `queue_added` for the queue it then is, or `refused`. Only with the `queue` permission.
     QueuePlay { remote_ids: Vec<String> },
@@ -410,6 +417,8 @@ mod tests {
         let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
         let chosen = serde_json::to_string(&Event::MenuChosen { id: "radio".into(), track }).unwrap();
         assert!(chosen.starts_with(r#"{"type":"menu_chosen","id":"radio","track":{"title":"T""#) && chosen.contains(r#""remote_id":"a1""#), "{chosen}");
+        let songs = Event::SongsChosen { id: "radio".into(), place: "album".into(), name: "B".into(), remote_id: Some("al1".into()), tracks: vec![] };
+        assert_eq!(serde_json::to_string(&songs).unwrap(), r#"{"type":"songs_chosen","id":"radio","place":"album","name":"B","remote_id":"al1","tracks":[]}"#);
         let added = Event::QueueAdded { queue: 4, added: 1, missing: vec!["b2".into()] };
         assert_eq!(serde_json::to_string(&added).unwrap(), r#"{"type":"queue_added","queue":4,"added":1,"missing":["b2"]}"#);
         assert!(added.is_queue());

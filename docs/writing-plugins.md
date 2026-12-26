@@ -63,7 +63,7 @@ sidebar = false              # no entry in the sidebar (below)
 [[controls]]                 # what it adds to the app's own places (below)
 id = "radio"
 label = "Start radio"
-place = "song"               # an entry in the menu of a song
+place = "song"               # an entry in the menu of a song; "album", "playlist": of those
 
 [[controls]]
 id = "keep"
@@ -215,6 +215,7 @@ timer set uses no time at all until it is sent something.
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
 | `menu_chosen` | One of its entries in the menu of a song was chosen: the entry's `id` and the `track`, as in `track_started` (see [Controls](#controls)) |
+| `songs_chosen` | One of its entries in the menu of an album or a playlist was chosen: the entry's `id`, the `place`, the `name`, an album's `remote_id`, and its `tracks`, the first 100 (see [Controls](#controls)) |
 | `artist_opened` | An artist's page was opened, or was open when the plugin started: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` (as tagged: the primary type, then any secondary ones, joined with `; `, such as `album; live`) and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `searched` | What is searched for, once typing has stopped (and as the plugin starts, what was searched last): the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
 | `queue_changed` | The queue, after `started` and whenever it changes: which `queue` it is, how many tracks are `ahead` and the server's IDs of those that have one (`upcoming`), whether `repeat` is on, and the `current` track (as in `track_started`, or `null`). Never while a radio station plays. Only with `queue` (see [The queue](#the-queue)) |
@@ -239,11 +240,11 @@ A request's `result` holds one of the three, by name:
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
 | `notify` | A short message at the bottom of the window, after the plugin's name ("Picks: Something new"), cut at 200 characters |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
-| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed`, `submitted` or `menu_chosen` (see [Pages](#pages)) |
+| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 | `queue_add` | Songs added to the end of the `queue` it was told, by the music server's IDs (`remote_ids`, 1 to 50); never starts playback (see [The queue](#the-queue)). Only with `queue` |
-| `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed`, `submitted` or `menu_chosen` (see [The queue](#the-queue)). Only with `queue` |
+| `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` (see [The queue](#the-queue)). Only with `queue` |
 | `set_control` | One of its buttons (`[[controls]]`) shown `on`, as a switch is, or off, by its `id` (see [Controls](#controls)) |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
@@ -483,8 +484,8 @@ picks: play that song, then keep the queue going with `queue_add`):
 {"type": "queue_play", "remote_ids": ["a1b2", "c3d4"]}
 ```
 
-- Only in answer to a `pressed`, `submitted` or `menu_chosen` of its own, as `open_page`, so it
-  never starts playback by itself; in any other reply it is refused.
+- Only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` of its own, as
+  `open_page`, so it never starts playback by itself; in any other reply it is refused.
 - The songs the library has replace the queue and the first plays (under Shuffle, the rest
   are shuffled); a radio station playing ends. With none in the library, the queue is not
   touched. The app answers with `queue_added`, its `queue` the one that then plays, and then
@@ -512,6 +513,19 @@ does.
   give it that song. It is a press of the user's, so its reply may `open_page` and, with
   `queue`, `queue_play` (radio from that song: play it, then keep the queue going with
   `queue_add`).
+
+- `place = "album"` or `"playlist"`: an entry in the menu of an album (on its tile and its
+  page) or of a playlist (in the sidebar and on Playlists), as a song's: two at most of each.
+  Choosing it sends `songs_chosen` with the entry's `id`, the `place`, the album's or the
+  playlist's `name`, the music server's `remote_id` of an album it has (a playlist has none),
+  and its `tracks` in order as `track_started` has them, the first 100 (`MAX_CHOSEN`); a smart
+  playlist's are worked out by its rules first:
+
+  ```json
+  {"type": "songs_chosen", "id": "radio", "place": "album", "name": "Dawn", "remote_id": "al1", "tracks": [{"title": "First Light", "artist": "Aardvark Quartet", "album": "Dawn", "album_artist": "Aardvark Quartet", "duration": 214.0, "library_id": 52, "remote_id": "a1b2"}]}
+  ```
+
+  Told and allowed as `menu_chosen` is.
 
 - `place = "queue"`: a button in the queue panel's header, before the app's own, with the
   `icon` named (as a page's is) and its `label` after the plugin's name as its tooltip. One a

@@ -546,13 +546,14 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
         w.send(Event::QueueAdded { queue: 1, added: 1, missing: vec![] });
         w.send(Event::Pressed { page: "picks".into(), id: "radio".into() });
         let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
-        w.send(Event::MenuChosen { id: "radio".into(), track });
+        w.send(Event::MenuChosen { id: "radio".into(), track: track.clone() });
+        w.send(Event::SongsChosen { id: "radio".into(), place: "album".into(), name: "B".into(), remote_id: None, tracks: vec![track] });
         w.send(Event::Timer { id: "end".into() });
         let seen = until(&rx, logged("end"));
         let played: Vec<_> = seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect();
         if queue {
-            // A press, and an entry of its chosen in a menu.
-            assert_eq!(played, vec![Action::QueuePlay { remote_ids: vec!["a1".into(), "b2".into()] }; 2], "{seen:?}");
+            // A press, and an entry of its chosen in the menu of a song and of an album.
+            assert_eq!(played, vec![Action::QueuePlay { remote_ids: vec!["a1".into(), "b2".into()] }; 3], "{seen:?}");
             assert!(refused(&seen).iter().filter(|w| w.contains("only in answer to a press")).count() >= 3, "{seen:?}");
         } else {
             assert!(played.is_empty() && refused(&seen).iter().all(|w| w == "not allowed the queue"), "{seen:?}");
