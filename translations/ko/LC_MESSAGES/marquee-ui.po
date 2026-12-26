@@ -3548,7 +3548,7 @@ msgstr "사용자 프로필(AppData)"
 msgid "Start with Windows"
 msgstr "Windows와 함께 시작"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4149,6 +4149,18 @@ msgstr "대기열에서 재생 중인 음악과 다음에 나올 곡을 전달�
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "직접 입력한 호스트에 연결합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "곡 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "대기열에 “{}” 버튼을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "플레이어 막대에 “{}” 버튼을 추가합니다."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."

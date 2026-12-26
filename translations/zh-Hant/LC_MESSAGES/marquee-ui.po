@@ -3548,7 +3548,7 @@ msgstr "使用者設定檔（AppData）"
 msgid "Start with Windows"
 msgstr "隨 Windows 啟動"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}：{}"
 
@@ -4149,6 +4149,18 @@ msgstr "會得知待播清單中正在播放什麼、接下來播放什麼，可
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "連線你為它輸入的主機。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "在歌曲選單中加入「{}」。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "在待播清單中加入「{}」按鈕。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "在播放列中加入「{}」按鈕。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."

@@ -3548,7 +3548,7 @@ msgstr "ユーザープロファイル（AppData）"
 msgid "Start with Windows"
 msgstr "Windows と同時に起動"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4149,6 +4149,18 @@ msgstr "キューから再生中の曲と次に流れる曲を知り、キュー
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "入力したホストに接続します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "曲のメニューに「{}」を追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "キューに「{}」ボタンを追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "プレーヤーバーに「{}」ボタンを追加します。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."

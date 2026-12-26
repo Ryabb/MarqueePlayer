@@ -3573,7 +3573,7 @@ msgstr "user profile (AppData)"
 msgid "Start with Windows"
 msgstr "Start with Windows"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4180,6 +4180,18 @@ msgstr "Is told what plays from your queue and what comes next, adds songs to it
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "Reaches the hosts you type for it."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "Adds “{}” to the menus of songs."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "Adds the button “{}” to the queue."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "Adds the button “{}” to the player bar."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
