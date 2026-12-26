@@ -35,6 +35,8 @@ pub const MAX_QUEUED: usize = 256;
 pub const MAX_QUEUED_BODIES: usize = 8 * 1024 * 1024;
 /// The `refused` events sent for one reply, at most: each is a call of its own.
 pub const MAX_TOLD: usize = 8;
+/// One `queue_add` at most this often, and none while the last is not answered.
+pub const MIN_ADD_MS: u64 = 1000;
 
 enum Msg {
     Event(Event),
@@ -91,6 +93,8 @@ struct Run {
     refusals: Vec<(String, String)>,
     /// The refusals logged this minute.
     lines: Lines,
+    /// When the last `queue_add` went to the app, and whether it is still to be answered.
+    added: Option<(Instant, bool)>,
 }
 
 impl Worker {
@@ -143,7 +147,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default() };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default(), added: None };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).min();
@@ -159,7 +163,18 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
             Ok(Msg::Event(e)) if e.is_search() && !run.granted.search => true,
             Ok(Msg::Event(e)) if e.is_queue() && !run.granted.queue => true,
-            Ok(Msg::Event(e)) => run.event(&e),
+            Ok(Msg::Event(e)) => {
+                // The app's answer to its `queue_add`: another may follow.
+                let answer = match &e {
+                    Event::QueueAdded { .. } => true,
+                    Event::Refused { action, .. } => action == "queue_add",
+                    _ => false,
+                };
+                if answer && let Some((_, waiting)) = &mut run.added {
+                    *waiting = false;
+                }
+                run.event(&e)
+            }
             Ok(Msg::Server(s)) => {
                 run.server = s.as_ref().and_then(|s| s.url.as_deref()).and_then(|u| policy::authority(u).ok());
                 run.check_queued();
@@ -183,8 +198,8 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
 }
 
 /// Of what is for the app, the last of each that replaces what was shown before: a page's, an
-/// artist's sections, Search's section; and one notice and one page to open at most. The rest
-/// keep their order.
+/// artist's sections, Search's section; and one notice, one page to open and one `queue_add` at
+/// most. The rest keep their order.
 pub fn keep_last(actions: &mut Vec<Action>) {
     let mut seen = BTreeSet::new();
     actions.reverse();
@@ -194,6 +209,7 @@ pub fn keep_last(actions: &mut Vec<Action>) {
             Action::ArrangeArtist { artist, .. } => (1, artist.clone()),
             Action::ShowSearch { .. } => (2, String::new()),
             Action::OpenPage { .. } => (4, String::new()),
+            Action::QueueAdd { .. } => (5, String::new()),
             _ => (3, String::new()),
         })
     });
@@ -280,6 +296,16 @@ impl Run {
                 Action::ShowSearch { query, mut children } => match plugin_api::ui::prepare(&mut children) {
                     Ok(()) => for_app.push(Action::ShowSearch { query, children }),
                     Err(why) => self.refuse("show_search", why),
+                },
+                Action::QueueAdd { .. } if !self.granted.queue => self.refuse("queue_add", "not allowed the queue".into()),
+                Action::QueueAdd { .. } if self.added.is_some_and(|(_, waiting)| waiting) => self.refuse("queue_add", "the last is not answered yet".into()),
+                Action::QueueAdd { .. } if self.added.is_some_and(|(at, _)| at.elapsed() < Duration::from_millis(MIN_ADD_MS)) => self.refuse("queue_add", "at most one a second".into()),
+                Action::QueueAdd { queue, mut remote_ids } => match plugin_api::message::prepare_remote_ids(&mut remote_ids) {
+                    Ok(()) => {
+                        self.added = Some((Instant::now(), true));
+                        for_app.push(Action::QueueAdd { queue, remote_ids });
+                    }
+                    Err(why) => self.refuse("queue_add", why),
                 },
             }
         }

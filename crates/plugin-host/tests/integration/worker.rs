@@ -483,6 +483,41 @@ fn only_a_plugin_allowed_the_queue_is_told_how_much_is_left() {
 }
 
 #[test]
+fn a_plugin_adds_to_the_queue_only_when_allowed_and_one_at_a_time() {
+    let add = r#"{"actions": [{"type": "queue_add", "queue": 2, "remote_ids": ["a1", "a1", "b2"]}, {"type": "queue_add", "queue": 2, "remote_ids": ["c3"]}]}"#;
+    let adds = |seen: &[Output]| seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect::<Vec<_>>();
+    let refused = |seen: &[Output]| seen.iter().filter_map(|o| if let Output::Refused { action, why } = o { (action == "queue_add").then(|| why.clone()) } else { None }).collect::<Vec<_>>();
+    for queue in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { queue, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(add), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        if !queue {
+            assert!(adds(&seen).is_empty() && refused(&seen).iter().all(|w| w == "not allowed the queue"), "{seen:?}");
+            continue;
+        }
+        // `started` sent the first; the second in its reply, and the whole reply to `after`,
+        // wait for its answer.
+        assert_eq!(adds(&seen), [Action::QueueAdd { queue: 2, remote_ids: vec!["a1".into(), "b2".into()] }]);
+        assert!(refused(&seen).iter().all(|w| w == "the last is not answered yet"), "{seen:?}");
+        w.send(Event::QueueAdded { queue: 2, added: 1, missing: vec!["b2".into()] });
+        w.send(Event::Timer { id: "soon".into() });
+        let seen = until(&rx, logged("soon"));
+        assert!(adds(&seen).is_empty() && refused(&seen).iter().any(|w| w == "at most one a second"), "{seen:?}");
+        std::thread::sleep(Duration::from_millis(plugin_host::MIN_ADD_MS));
+        // What a reply asks for comes after the event's line in the log: `end` follows it.
+        w.send(Event::Timer { id: "later".into() });
+        w.send(Event::Timer { id: "end".into() });
+        let seen = until(&rx, logged("end"));
+        assert_eq!(adds(&seen).len(), 1, "{seen:?}");
+    }
+}
+
+#[test]
 fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
     let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
     for search in [false, true] {

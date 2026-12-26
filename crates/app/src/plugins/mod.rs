@@ -7,7 +7,7 @@
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
-//! - `queue.rs`: what plays from the queue and how much of it is left.
+//! - `queue.rs`: what plays from the queue and how much of it is left, and songs added to it.
 //! - `search.rs`: a plugin's section of Search.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
 //! - `update.rs`: a plugin's updates, from where its manifest says they are published.
@@ -52,7 +52,7 @@ pub struct Grant {
     pub library: bool,
     /// It may be told what is searched for.
     pub search: bool,
-    /// It may be told what plays from the queue and how much of it is left.
+    /// It may be told what plays from the queue and how much of it is left, and add to its end.
     pub queue: bool,
     /// It may be given hosts the user types (`user_network`).
     pub user_network: bool,
@@ -469,7 +469,7 @@ fn asks(p: &Permissions) -> String {
         parts.push(tr!("Is told what you search for."));
     }
     if p.queue {
-        parts.push(tr!("Is told what plays from your queue and how much is left."));
+        parts.push(tr!("Is told what plays from your queue and how much is left, and adds songs to its end."));
     }
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
@@ -538,6 +538,11 @@ fn workers(f: impl Fn(&Worker)) {
 /// Whether a plugin runs that was allowed what `f` says.
 fn any_running(f: impl Fn(&Permissions) -> bool) -> bool {
     PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && f(&e.granted)))
+}
+
+/// Whether the plugin `id` runs, allowed what `f` says.
+fn allows(id: &str, f: impl Fn(&Permissions) -> bool) -> bool {
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.worker.is_some() && f(&e.granted)))
 }
 
 fn language() -> Event {
@@ -634,6 +639,8 @@ fn output(id: &str, run: u64, o: Output) {
                         Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
                         Action::ShowSearch { query, children } => search::shown(st, &id, query, children),
                         Action::OpenPage { page } => pages::open_page(st, &id, &page),
+                        // Checked by the worker too: the one action that changes what the user has.
+                        Action::QueueAdd { queue: told, remote_ids } if allows(&id, |p| p.queue) => queue::add(st, &id, told, remote_ids),
                         _ => {}
                     }
                 }

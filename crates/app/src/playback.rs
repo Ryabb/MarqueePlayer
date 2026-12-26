@@ -287,6 +287,14 @@ pub fn enqueue(st: &Rc<State>, tracks: Vec<Track>, next: bool) {
     }
 }
 
+/// Tracks added to the end of the queue without starting anything, as `enqueue` would an
+/// empty queue's: a stopped or paused queue stays so (a plugin's, plugins/queue.rs).
+pub fn append(st: &Rc<State>, tracks: Vec<Track>) {
+    st.queue.borrow_mut().append(tracks);
+    sync_next(st);
+    refresh_queue(st);
+}
+
 pub fn toggle_play(st: &Rc<State>) {
     crate::ticker::kick();
     if crate::radio::on_air() {

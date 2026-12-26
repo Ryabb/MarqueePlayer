@@ -28,7 +28,7 @@ mod host;
 pub mod ui;
 
 pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
-pub use plugin_api::message::MAX_ACTIONS;
+pub use plugin_api::message::{MAX_ACTIONS, MAX_AHEAD, MAX_QUEUE_ADD};
 pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, SEARCH, ServerInfo, TrackInfo, label, valid_key};
 
 /// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
@@ -78,6 +78,14 @@ pub fn show_page(page: impl Into<String>, children: Vec<ui::Node>) -> Action {
 /// to a `pressed` or `submitted` (a "Sign in" button opening a page kept out of the sidebar).
 pub fn open_page(page: impl Into<String>) -> Action {
     Action::OpenPage { page: page.into() }
+}
+
+/// Songs added to the end of the queue `queue` (as the last `queue_changed` told it), by the music
+/// server's IDs: 1 to [`MAX_QUEUE_ADD`], one at a time and at most one a second, none while
+/// [`MAX_AHEAD`] tracks are ahead. Answered with `queue_added`, which names the IDs the library
+/// does not have, or `refused`. Needs the `queue` permission.
+pub fn queue_add(queue: u64, remote_ids: impl IntoIterator<Item = impl Into<String>>) -> Action {
+    Action::QueueAdd { queue, remote_ids: remote_ids.into_iter().map(Into::into).collect() }
 }
 
 /// Makes `$plugin` (a [`Plugin`]) the module's: on `wasm32` it exports `mp_alloc`, `mp_free` and
@@ -229,6 +237,24 @@ mod tests {
         assert!(serde_json::to_string(&[arranged, searched]).unwrap().contains(r#""round":true"#));
         assert!(SEARCH.starts_with('$') && MAX_QUERY > 2 && ui::MAX_VALUE > MAX_QUERY);
         let _: fn(&AlbumInfo) -> &str = |a| &a.title;
+    }
+
+    #[test]
+    fn a_plugin_that_keeps_the_queue_going_is_made_with_this_crate_alone() {
+        #[derive(Default)]
+        struct TopUp;
+        impl Plugin for TopUp {
+            fn event(&mut self, event: Event) -> Vec<Action> {
+                match event {
+                    Event::QueueChanged { queue, ahead: 0..2, repeat: false, current: Some(_) } => vec![queue_add(queue, ["s-1", "s-2"])],
+                    _ => vec![],
+                }
+            }
+        }
+        let told = r#"{"type":"queue_changed","queue":7,"ahead":1,"repeat":false,"current":{"title":"T","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":3,"remote_id":"s-0"}}"#;
+        assert_eq!(reply(&mut TopUp, told), [Action::QueueAdd { queue: 7, remote_ids: vec!["s-1".into(), "s-2".into()] }]);
+        assert!(reply(&mut TopUp, r#"{"type":"queue_added","queue":7,"added":1,"missing":["s-2"]}"#).is_empty());
+        assert!(told.len() > MAX_AHEAD && MAX_AHEAD > MAX_QUEUE_ADD);
     }
 
     #[test]

@@ -84,7 +84,8 @@
 //!   429, the token refused, diagnostics, love, disconnecting.
 //! - `MP_BENCH=plugins`: Settings > Connections > Plugins (`bench/plugins.rs`), with plugins it
 //!   writes itself: the list, allowing one and what it is then told, one that fails, one that
-//!   asks for more after an update, turning one off.
+//!   asks for more after an update, turning one off, and its pages, artist pages, Search, the
+//!   queue and updates (docs/testing.md has the whole list).
 //! - `MP_BENCH=home` / `library`: the home page at two sizes, and several artists per
 //!   track, compilations, disc headers and forgiving tags on the messy fixtures
 //!   (`bench/messy_library.rs`).

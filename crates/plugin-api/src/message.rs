@@ -63,6 +63,9 @@ pub enum Event {
     /// not run out; `current`, the track playing from it, if any. Never told while a radio
     /// station plays. Only with the `queue` permission.
     QueueChanged { queue: u64, ahead: u32, repeat: bool, #[serde(default)] current: Option<TrackInfo> },
+    /// The answer to a [`Action::QueueAdd`]: for which `queue`, how many of its songs were
+    /// added, and the IDs the library does not have, which were left out.
+    QueueAdded { queue: u64, added: u32, #[serde(default)] missing: Vec<String> },
     /// An action of the plugin's last reply was not carried out: its `type`, and why. Not sent
     /// for a request `http_done` answers (only for an `http` action that cannot be read), nor
     /// for the reply to a `refused`.
@@ -91,8 +94,30 @@ impl Event {
 
     /// What only a plugin allowed `queue` is told.
     pub fn is_queue(&self) -> bool {
-        matches!(self, Event::QueueChanged { .. })
+        matches!(self, Event::QueueChanged { .. } | Event::QueueAdded { .. })
     }
+}
+
+/// A `queue_add` adds at most this many songs.
+pub const MAX_QUEUE_ADD: usize = 50;
+/// Nor any while this many tracks or more are ahead.
+pub const MAX_AHEAD: usize = 100;
+/// The longest song ID, in characters.
+pub const MAX_REMOTE_ID: usize = 200;
+
+/// A `queue_add`'s IDs as the app looks them up: 1 to [`MAX_QUEUE_ADD`], each 1 to
+/// [`MAX_REMOTE_ID`] characters without a control character; one given twice is kept where it
+/// first is.
+pub fn prepare_remote_ids(ids: &mut Vec<String>) -> Result<(), String> {
+    if ids.is_empty() || ids.len() > MAX_QUEUE_ADD {
+        return Err(format!("1 to {MAX_QUEUE_ADD} songs at a time"));
+    }
+    if let Some(id) = ids.iter().find(|id| id.is_empty() || id.chars().count() > MAX_REMOTE_ID || id.chars().any(char::is_control)) {
+        return Err(format!("not a song ID: {:?}", crate::label(id, 64)));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
+    Ok(())
 }
 
 /// The `page` of a press, Enter or turn in a plugin's section of Search: not a key, so no
@@ -242,6 +267,11 @@ pub enum Action {
     /// Its section of Search's results for `query`, as `searched` told it, under the library's:
     /// dropped when something else is searched by then. Only with the `search` permission.
     ShowSearch { query: String, #[serde(default)] children: Vec<crate::ui::Node> },
+    /// Songs added to the end of the queue, by the music server's IDs (as
+    /// [`TrackInfo::remote_id`] has them), while it is the `queue` that `queue_changed` told:
+    /// 1 to [`MAX_QUEUE_ADD`], those the library does not have left out. It never starts
+    /// playback. Answered with `queue_added`, or `refused`. Only with the `queue` permission.
+    QueueAdd { queue: u64, remote_ids: Vec<String> },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).
@@ -342,6 +372,21 @@ mod tests {
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![] }; MAX_GROUPS + 1]).is_err());
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2] }; 2]).is_ok());
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2 + 1] }; 2]).is_err());
+    }
+
+    #[test]
+    fn songs_are_added_to_the_queue_by_their_ids_a_few_at_a_time() {
+        let r = Reply::parse(br#"{"actions": [{"type": "queue_add", "queue": 4, "remote_ids": ["a1", "b2", "a1"]}]}"#).unwrap();
+        let [Action::QueueAdd { queue: 4, remote_ids }] = &r.actions[..] else { panic!("{r:?}") };
+        let mut ids = remote_ids.clone();
+        assert_eq!((prepare_remote_ids(&mut ids), ids), (Ok(()), vec!["a1".to_string(), "b2".into()]));
+        assert!(prepare_remote_ids(&mut vec![]).is_err());
+        assert!(prepare_remote_ids(&mut vec!["x".into(); MAX_QUEUE_ADD + 1]).is_err());
+        assert!(prepare_remote_ids(&mut vec!["x".repeat(MAX_REMOTE_ID + 1)]).is_err());
+        assert!(prepare_remote_ids(&mut vec!["a\nb".into()]).is_err() && prepare_remote_ids(&mut vec![String::new()]).is_err());
+        let added = Event::QueueAdded { queue: 4, added: 1, missing: vec!["b2".into()] };
+        assert_eq!(serde_json::to_string(&added).unwrap(), r#"{"type":"queue_added","queue":4,"added":1,"missing":["b2"]}"#);
+        assert!(added.is_queue());
     }
 
     #[test]

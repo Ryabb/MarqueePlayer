@@ -35,7 +35,9 @@
 //!   newer release offered on its row; one whose module is not signed with its key refused, the
 //!   plugin left as it was; the signed one put in its place, off and marked for asking more;
 //! - one allowed the queue: told which queue plays, how much of it is left and Repeat, and
-//!   told it is another once cleared;
+//!   told it is another once cleared; one adding to it: a stopped queue topped up without
+//!   starting, a song the library lacks named, a second add within a second refused, and an
+//!   add for a queue replaced while it was coming refused;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -120,6 +122,23 @@ fn answering(a: u8, b: u8, reply: &str) -> Vec<u8> {
   (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
     (drop (call $set (i32.add (local.get $ptr) (i32.const 9)) (i32.const 3) (local.get $ptr) (local.get $len)))
     (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const {a})) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 10))) (i32.const {b})))
+      (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
+    (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
+    wat::parse_str(wat).expect("the bench plugin's WAT")
+}
+
+/// Answers `queue_changed` (an event whose type starts with `q` and has `c` as its seventh
+/// letter) with `reply`, and anything else with nothing. Keeps each event under the first seven
+/// letters of its type (`queue_c`, `queue_a`, `refused`).
+fn topping_up(reply: &str) -> Vec<u8> {
+    let wat = format!(r#"(module
+  (import "marquee" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 1024) "{}")
+  (func (export "mp_alloc") (param i32) (result i32) (i32.const 8192))
+  (func (export "mp_event") (param $ptr i32) (param $len i32) (result i64)
+    (drop (call $set (i32.add (local.get $ptr) (i32.const 9)) (i32.const 7) (local.get $ptr) (local.get $len)))
+    (if (i32.and (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 113)) (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 15))) (i32.const 99)))
       (then (return (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const {})))))
     (i64.const 0)))"#, reply.replace('"', "\\22"), reply.len());
     wat::parse_str(wat).expect("the bench plugin's WAT")
@@ -731,6 +750,49 @@ pub fn run() {
         let (told, n) = (queue_told(st), st.queue.borrow().replaced());
         check(r, "cleared, but for the track it is on: told it is another queue, nothing ahead", n > 0 && told.contains(&format!(r#"\"queue\":{n},\"ahead\":0,\"repeat\":false,\"current\":{{"#)), told);
         app.global::<Actions>().invoke_plugin_allow("bench-queue".into(), false);
+    });
+
+    // ---- adding to the queue -------------------------------------------------------------------
+    // bench-adds answers each `queue_changed` with a `queue_add` for the queue below
+    // (`topping_up`): two songs the library has (given server IDs here) and one it has not.
+    let ids: Rc<RefCell<Vec<i64>>> = Rc::default();
+    let i = ids.clone();
+    step!(500, move |st, app, _r| {
+        crate::playback::stop(st);
+        let tracks = queue_tracks(st, 4);
+        for (n, t) in tracks.iter().enumerate().skip(2) {
+            let _ = st.db.execute("UPDATE tracks SET remote_id = ?1 WHERE id = ?2", (format!("bench-q{n}"), t.id));
+        }
+        *i.borrow_mut() = tracks.iter().map(|t| t.id).collect();
+        st.queue.borrow_mut().replace(tracks[..2].to_vec(), 0);
+        crate::playback::refresh_queue(st);
+        let n = st.queue.borrow().replaced();
+        let reply = format!(r#"{{"actions": [{{"type": "queue_add", "queue": {n}, "remote_ids": ["bench-q2", "bench-q3", "bench-gone"]}}]}}"#);
+        install(&st.paths.plugins(), "bench-adds", "queue = true", &topping_up(&reply));
+        crate::plugins::install(st);
+        app.global::<Actions>().invoke_plugin_allow("bench-adds".into(), true);
+    });
+    let i = ids.clone();
+    step!(1500, move |st, app, r| {
+        let now: Vec<i64> = st.queue.borrow().items().iter().map(|t| t.track.id).collect();
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-adds.json")).unwrap_or_default();
+        let stopped = !app.global::<crate::Player>().get_playing() && st.queue.borrow().current_index() == Some(0);
+        check(r, "a stopped queue topped up: the songs the library has at its end, the one it lacks named, nothing started", now == *i.borrow() && stopped && told.contains(r#"\"added\":2,\"missing\":[\"bench-gone\"]"#), format!("{now:?} {told}"));
+        check(r, "one add a second at most: the next, at once, refused", told.contains("at most one a second"), String::new());
+        // Replaced (the track on kept): its next add is for the queue it was told before.
+        crate::playback::queue_clear(st);
+    });
+    step!(1500, |st, _app, r| {
+        let len = st.queue.borrow().items().len();
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-adds.json")).unwrap_or_default();
+        check(r, "the queue replaced while an add was coming: refused, nothing added", len == 1 && told.contains("the queue was replaced since"), format!("{len} {told}"));
+    });
+    let i = ids.clone();
+    step!(500, move |st, app, _r| {
+        app.global::<Actions>().invoke_plugin_allow("bench-adds".into(), false);
+        for id in i.borrow().iter() {
+            let _ = st.db.execute("UPDATE tracks SET remote_id = NULL WHERE id = ?1", [id]);
+        }
     });
 
     // ---- an update -----------------------------------------------------------------------------

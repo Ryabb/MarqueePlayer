@@ -48,7 +48,8 @@ pub struct Permissions {
     pub library: bool,
     /// `search = true`: what is searched for, to add a section of its own to Search's results.
     pub search: bool,
-    /// `queue = true`: what plays from the queue and how much of it is left.
+    /// `queue = true`: what plays from the queue and how much of it is left, and songs added to
+    /// its end (`queue_add`).
     pub queue: bool,
     /// `user_network = "<label>"`: the user may type hosts for it in Settings, in a field so
     /// labelled ("Your server's address"), and allow them. They are the user's, kept with what
