@@ -15,7 +15,8 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_HOSTS: usize = 16;
 /// The sidebar has room for a few.
 pub const MAX_PAGES: usize = 8;
-/// Entries a plugin may add to the menu of a song, and to that of an album or a playlist.
+/// Entries a plugin may add to the menu of a song, and to that of an album, an artist or a
+/// playlist.
 pub const MAX_MENU_ENTRIES: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -97,6 +98,8 @@ pub enum Place {
     Song,
     /// `album`: an entry in the menu of an album; choosing it is `songs_chosen`, with its songs.
     Album,
+    /// `artist`: an entry in the menu of an artist on Artists, as an album's.
+    Artist,
     /// `playlist`: an entry in the menu of a playlist, as an album's.
     Playlist,
     /// `queue`: a button in the queue panel's header; pressing it is `pressed` with the page
@@ -111,7 +114,7 @@ impl Place {
     /// The most controls a plugin may have there.
     pub fn most(self) -> usize {
         match self {
-            Place::Song | Place::Album | Place::Playlist => MAX_MENU_ENTRIES,
+            Place::Song | Place::Album | Place::Artist | Place::Playlist => MAX_MENU_ENTRIES,
             Place::Queue | Place::Player => 1,
         }
     }
@@ -408,6 +411,7 @@ impl Manifest {
             let place = match c.place.as_deref().map(str::trim) {
                 Some("song") => Place::Song,
                 Some("album") => Place::Album,
+                Some("artist") => Place::Artist,
                 Some("playlist") => Place::Playlist,
                 Some("queue") => Place::Queue,
                 Some("player") => Place::Player,

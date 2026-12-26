@@ -501,7 +501,7 @@ export component CoverShadow inherits Rectangle {
 
 // A cover with title and artist under it, play button on hover. As a browse tile
 // (`group`: an artist, a genre, a label), the second line is plain text ("12 albums"),
-// with no play button and no album menu; `round` for an artist.
+// with no play button and no album menu (`group-menu` instead); `round` for an artist.
 export component AlbumTile inherits Rectangle {
     in property <AlbumCard> album;
     in property <length> size: Theme.cover-size;
@@ -514,6 +514,8 @@ export component AlbumTile inherits Rectangle {
     callback open();
     callback play();
     callback open-artist();
+    // A browse tile's menu (the Artists page's, for plugins' entries).
+    callback group-menu(length, length);
     width: size;
     height: cover.height + 50px;
     accessible-role: list-item;
@@ -523,6 +525,8 @@ export component AlbumTile inherits Rectangle {
     function menu-at(x: length, y: length) {
         if !root.group {
             Actions.menu-request("album", "", 0, root.album.id, x, y);
+        } else {
+            root.group-menu(x, y);
         }
     }
     cover := Cover {

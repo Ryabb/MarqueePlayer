@@ -42,9 +42,11 @@
 //!   the library lacks left out; one adding to the menu of a song: its row says so, its entry
 //!   last under its name, chosen: told the song, and its answer played; one with a button in
 //!   the queue panel: named by its plugin, pressed and told, shown on as it answered, gone once
-//!   it is off; and one on the player bar, the same; one adding to the menus of albums and
-//!   playlists: its row says so, its entry last in an album's, chosen: told the album with the
-//!   server's ID and its songs, and its answer played; told a playlist's songs in order;
+//!   it is off; and one on the player bar, the same; an artist's tile with no menu while no
+//!   plugin adds to it; one adding to the menus of albums, artists and playlists: its row says
+//!   so, its entry last in an album's, chosen: told the album with the server's ID and its
+//!   songs, and its answer played; told a playlist's songs in order; an artist's tile with only
+//!   its entry, chosen: told the artist and its songs;
 //! - one updated to ask for more: not started, marked, until allowed again;
 //! - turned off and on again at once: started again once the last worker has stopped;
 //! - turned off: out of settings.json, stopped, told nothing more, its page gone.
@@ -896,10 +898,15 @@ pub fn run() {
     // bench-lists adds entries to the menus of albums and playlists, and answers one with a
     // `queue_play`.
     let (album, list): (Rc<Cell<i64>>, Rc<Cell<i64>>) = Default::default();
+    let was = Rc::new(Cell::new(Page::Home));
     let (i, al, pl) = (ids.clone(), album.clone(), list.clone());
-    step!(500, move |st, app, _r| {
+    step!(500, move |st, app, r| {
+        // Before any plugin adds to them, an artist's tile has no menu, as ever.
+        app.global::<crate::MenuStore>().set_open(false);
+        crate::menus::request(st, "artist", "", 0, 0, 400.0, 300.0);
+        check(r, "no plugin adding to the menus of artists: an artist's tile opens none", !app.global::<crate::MenuStore>().get_open(), String::new());
         let reply = r#"{"actions": [{"type": "queue_play", "remote_ids": ["bench-q2"]}]}"#;
-        let controls = "queue = true\n\n[[controls]]\nid = \"al\"\nlabel = \"Album radio\"\nplace = \"album\"\n\n[[controls]]\nid = \"pl\"\nlabel = \"Playlist radio\"\nplace = \"playlist\"";
+        let controls = "queue = true\n\n[[controls]]\nid = \"al\"\nlabel = \"Album radio\"\nplace = \"album\"\n\n[[controls]]\nid = \"pl\"\nlabel = \"Playlist radio\"\nplace = \"playlist\"\n\n[[controls]]\nid = \"ar\"\nlabel = \"Artist radio\"\nplace = \"artist\"";
         install(&st.paths.plugins(), "bench-lists", controls, &answering(b's', b'o', reply));
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-lists".into(), true);
@@ -912,7 +919,7 @@ pub fn run() {
     let al = album.clone();
     step!(800, move |st, app, r| {
         let hint = row(app, "bench-lists").map(|r| r.1).unwrap_or_default();
-        check(r, "one adding to the menus of albums and playlists: its row says so", hint.contains("Adds \u{201c}Album radio\u{201d} to the menus of albums.") && hint.contains("Adds \u{201c}Playlist radio\u{201d} to the menus of playlists."), hint);
+        check(r, "one adding to the menus of albums, artists and playlists: its row says so", hint.contains("Adds \u{201c}Album radio\u{201d} to the menus of albums.") && hint.contains("Adds \u{201c}Artist radio\u{201d} to the menus of artists.") && hint.contains("Adds \u{201c}Playlist radio\u{201d} to the menus of playlists."), hint);
         crate::menus::request(st, "album", "", 0, al.get() as i32, 400.0, 300.0);
         let labels: Vec<String> = app.global::<crate::MenuStore>().get_items().iter().map(|m| m.label.to_string()).collect();
         let at = labels.iter().position(|l| l == "Album radio");
@@ -935,7 +942,7 @@ pub fn run() {
             crate::menus::activate(st, i as i32, -1);
         }
     });
-    let (al, pl) = (album.clone(), list.clone());
+    let (al, pl, w) = (album.clone(), list.clone(), was.clone());
     step!(1500, move |st, app, r| {
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-lists.json")).unwrap_or_default();
         // In what it was told last, not the queue it was told of before.
@@ -945,7 +952,25 @@ pub fn run() {
         crate::playback::stop(st);
         let _ = library::query::delete_playlist(&st.db, pl.get());
         let _ = st.db.execute("UPDATE albums SET remote_id = NULL WHERE id = ?1", [al.get()]);
+        w.set(app.global::<Nav>().get_page());
+        views::go(st, Page::Artists);
+    });
+    step!(800, |st, app, r| {
+        crate::menus::request(st, "artist", "", 0, 0, 400.0, 300.0);
+        let labels: Vec<String> = app.global::<crate::MenuStore>().get_items().iter().map(|m| m.label.to_string()).collect();
+        check(r, "the menu of an artist's tile: only its entry, under its name", labels == ["bench-lists", "Artist radio"], format!("{labels:?}"));
+        snapshot(app, "plugins-10-artist-menu");
+        crate::menus::activate(st, 1, -1);
+    });
+    let w = was.clone();
+    step!(1500, move |st, app, r| {
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-lists.json")).unwrap_or_default();
+        let name = crate::views::artist_at(0).and_then(|k| library::query::find_artist(&st.db, &k).ok().flatten()).map(|a| a.name).unwrap_or_default();
+        let want = format!(r#"\"place\":\"artist\",\"name\":{}"#, serde_json::to_string(&name).unwrap_or_default().replace('"', "\\\""));
+        check(r, "its artist entry chosen: told the artist by name, and its songs", !name.is_empty() && told.contains(&want) && told.contains(r#"\"tracks\":[{"#), format!("{want} {told}"));
+        crate::playback::stop(st);
         app.global::<Actions>().invoke_plugin_allow("bench-lists".into(), false);
+        views::go(st, w.get());
     });
     let i = ids.clone();
     step!(500, move |st, app, _r| {

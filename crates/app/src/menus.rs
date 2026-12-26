@@ -95,7 +95,7 @@ pub enum Act {
     /// queue row: the plugin's ID, and the entry's.
     PluginIn(String, i32, String, String),
     PluginQueue(i32, String, String),
-    /// A plugin's entry in the menu of an album or a playlist (its kind and ID).
+    /// A plugin's entry in the menu of an album, an artist tile or a playlist (its kind and ID).
     PluginOn(String, i32, String, String),
 }
 
@@ -421,12 +421,13 @@ pub fn build(kind: &str, ctx: &str, index: i32, id: i32, track: Option<TrackInfo
 }
 
 /// The running plugins' entries for the menu of one song (a list's row, or the queue's), an
-/// album or a playlist (`id`), each plugin's under its name, after the app's own.
+/// album, an artist tile or a playlist (`id`), each plugin's under its name, after the app's own.
 fn plugin_entries(kind: &str, ctx: &str, index: i32, id: i32) -> Vec<Entry> {
     use plugin_api::Place;
     let place = match kind {
         "track" | "queue" => Place::Song,
         "album" => Place::Album,
+        "artist" => Place::Artist,
         "playlist" => Place::Playlist,
         _ => return Vec::new(),
     };
@@ -528,7 +529,8 @@ pub fn row_y(entries: &[Entry], i: usize) -> f32 {
     6.0 + entries[..i].iter().map(entry_height).sum::<f32>()
 }
 
-/// A menu for what was right-clicked (`kind`: "album", "track", "queue", "playlist").
+/// A menu for what was right-clicked (`kind`: "album", "track", "queue", "playlist", "artist":
+/// a tile of Artists, which has only plugins' entries).
 pub fn request(st: &Rc<State>, kind: &str, ctx: &str, index: i32, id: i32, x: f32, y: f32) {
     open_menu(st, kind, ctx, index, id, x, y, false);
 }
@@ -598,7 +600,12 @@ fn open_menu(st: &Rc<State>, kind: &str, ctx: &str, index: i32, id: i32, x: f32,
         _ => None,
     };
     let mut entries = build(kind, ctx, index, id, track, album, queue);
-    entries.extend(plugin_entries(kind, ctx, index, id));
+    let plugins = plugin_entries(kind, ctx, index, id);
+    // An artist's menu has only plugins' entries: none without them, and no line above.
+    entries.extend(plugins.into_iter().skip(usize::from(entries.is_empty())));
+    if entries.is_empty() {
+        return;
+    }
     show(st, entries, x, y, from_keys);
     ANCHOR.with(|a| *a.borrow_mut() = anchor);
 }

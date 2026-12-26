@@ -1635,9 +1635,14 @@ pub fn open_artist(st: &Rc<State>, key_or_name: &str) {
 
 /// The artist tile at `index` of the artists shown.
 pub fn open_artist_at(st: &Rc<State>, index: usize) {
-    if let Some(key) = ARTISTS_SHOWN.with(|a| a.borrow().get(index).map(|(key, _)| key.clone())) {
+    if let Some(key) = artist_at(index) {
         open_artist(st, &key);
     }
+}
+
+/// The key of the artist on tile `index` of Artists.
+pub fn artist_at(index: usize) -> Option<String> {
+    ARTISTS_SHOWN.with(|a| a.borrow().get(index).map(|(key, _)| key.clone()))
 }
 
 /// A credit as links: each credited artist where their name stands in it (`kind` "track"

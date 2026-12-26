@@ -1,6 +1,6 @@
 //! What a running plugin adds to the app's own places (docs/writing-plugins.md, "Controls"):
-//! entries in the menu of a song, an album or a playlist, under its name, and a button in the
-//! queue panel's header and on the player bar.
+//! entries in the menu of a song, an album, an artist or a playlist, under its name, and a
+//! button in the queue panel's header and on the player bar.
 //! Choosing one tells the plugin, as a press on one of its pages would.
 
 use std::cell::RefCell;
@@ -34,8 +34,8 @@ pub struct MenuEntries {
     pub entries: Vec<(String, String)>,
 }
 
-/// The running plugins' entries for the menus of `place` (a song, an album, a playlist), by
-/// plugin in order.
+/// The running plugins' entries for the menus of `place` (a song, an album, an artist, a
+/// playlist), by plugin in order.
 pub fn menu_entries(place: Place) -> Vec<MenuEntries> {
     let mut out = Vec::new();
     super::each_running(|m| {
@@ -53,13 +53,17 @@ pub fn chosen(plugin: &str, id: &str, track: &library::Track) {
     super::send(plugin, Event::MenuChosen { id: id.into(), track: super::info(track) });
 }
 
-/// The entry `id` of `plugin` chosen in the menu of album or playlist `of` (`place`: "album",
-/// "playlist"); a smart playlist's songs are worked out first.
+/// The entry `id` of `plugin` chosen in the menu of album, artist tile or playlist `of`
+/// (`place`: "album", "artist", "playlist"); a smart playlist's songs are worked out first.
 pub fn chosen_in(st: &Rc<State>, place: &str, of: i64, plugin: &str, id: &str) {
     let (name, remote_id, tracks) = match place {
         "album" => {
             let Ok(Some(a)) = query::album(&st.db, of) else { return };
             (a.title, a.remote_id, query::album_tracks(&st.db, of))
+        }
+        "artist" => {
+            let Some(Ok(Some(a))) = crate::views::artist_at(of.max(0) as usize).map(|key| query::find_artist(&st.db, &key)) else { return };
+            (a.name, None, query::artist_top_tracks(&st.db, a.id, MAX_CHOSEN))
         }
         _ if crate::playlists::smart::is_smart(st, of) => {
             let act = crate::playlists::smart::Act::Plugin { plugin: plugin.into(), id: id.into() };

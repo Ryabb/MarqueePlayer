@@ -51,10 +51,10 @@ pub enum Event {
     /// The user chose one of its entries (`[[controls]]` with `place = "song"`) in the menu of
     /// a song: its `id`, and the song. A press of its own, as `pressed` is.
     MenuChosen { id: String, track: TrackInfo },
-    /// The user chose one of its entries in the menu of an album or a playlist (`place`:
-    /// `album`, `playlist`): its `id`, the album's or the playlist's `name`, the music server's
-    /// ID of an album it has, and its songs in order, the first [`MAX_CHOSEN`]. A press, as
-    /// `menu_chosen` is.
+    /// The user chose one of its entries in the menu of an album, an artist or a playlist
+    /// (`place`: `album`, `artist`, `playlist`): its `id`, the `name`, the music server's ID of
+    /// an album it has, and its songs in order (an artist's most played first), the first
+    /// [`MAX_CHOSEN`]. A press, as `menu_chosen` is.
     SongsChosen { id: String, place: String, name: String, #[serde(default, skip_serializing_if = "Option::is_none")] remote_id: Option<String>, tracks: Vec<TrackInfo> },
     /// An artist's page was opened, or was open when the plugin started: the artist's key, its
     /// name, and its albums as the page shows them, which the plugin may arrange
