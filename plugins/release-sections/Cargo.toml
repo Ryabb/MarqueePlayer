@@ -1,0 +1,25 @@
+[package]
+name = "release-sections"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "A Marquee Player plugin that comes with the app: an artist's albums in sections by release type"
+publish = false
+
+# A workspace of its own, as the example plugins are: built for wasm32 by `cargo xtask plugins`
+# into plugin.wasm, which the app takes in (crates/app/src/plugins/bundled.rs).
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+marquee-plugin = { path = "../../crates/plugin-sdk" }
+
+# A small module: optimized for size, one unit, and a panic stops the module at once.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
