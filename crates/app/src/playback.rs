@@ -826,8 +826,9 @@ pub fn tick(st: &Rc<State>) {
     let Some(app) = st.app.upgrade() else { return };
     let p = app.global::<Player>();
     // A server track not started yet shows as playing (pause pauses it) unless paused.
-    p.set_playing(s.state == PlayState::Playing || (STARTING.with(Cell::get).is_some() && !st.player.is_paused()));
-    crate::plugins::playing(s.state == PlayState::Playing);
+    let playing = s.state == PlayState::Playing || (STARTING.with(Cell::get).is_some() && !st.player.is_paused());
+    p.set_playing(playing);
+    crate::plugins::playing(playing);
     let mut position = s.position;
     if let Some(starting) = STARTING.with(Cell::get)
         && s.token != Some(starting)
