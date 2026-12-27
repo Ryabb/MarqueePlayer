@@ -64,7 +64,7 @@ struct HostState {
 
 /// Counts the lines of each minute against [`LOG_LINES`].
 #[derive(Default)]
-pub(crate) struct Lines {
+pub struct Lines {
     minute: u64,
     count: u32,
 }
@@ -72,7 +72,7 @@ pub(crate) struct Lines {
 impl Lines {
     /// True while this minute's lines are within [`LOG_LINES`]; `say_over` is called once, for the
     /// first past it, to say the rest are left out.
-    pub(crate) fn take(&mut self, say_over: impl FnOnce(String)) -> bool {
+    pub fn take(&mut self, say_over: impl FnOnce(String)) -> bool {
         let minute = now_ms() as u64 / 60_000;
         if minute != self.minute {
             (self.minute, self.count) = (minute, 0);
@@ -369,9 +369,23 @@ impl Instance {
         reply
     }
 
+    /// When what it stored and was held back is to be written ([`Storage::due`]).
+    pub fn storage_due(&self) -> Option<std::time::Instant> {
+        self.store.data().storage.due()
+    }
+
+    /// What it stored and was held back, written down if it may be now.
+    pub fn flush_storage(&mut self) {
+        flush(&mut self.store);
+    }
+
     fn answer(&mut self, message: &[u8]) -> Result<Vec<u8>, Fault> {
         self.store.set_fuel(FUEL).map_err(|e| Fault::Crashed(short(e)))?;
-        let (ptr, len) = unpack(give(&mut self.store, &self.memory, &self.alloc, message).map_err(fault)?);
+        // `mp_alloc` placing the event may not ask for a value either.
+        self.store.data_mut().giving = true;
+        let given = give(&mut self.store, &self.memory, &self.alloc, message);
+        self.store.data_mut().giving = false;
+        let (ptr, len) = unpack(given.map_err(fault)?);
         let (ptr, len) = unpack(self.event.call(&mut self.store, (ptr as i32, len as i32)).map_err(fault)?);
         let bytes = read(&self.memory, &self.store, ptr as i32, len as i32, MAX_REPLY).map_err(|e| Fault::Crashed(short(e)))?;
         if let Some(free) = &self.free

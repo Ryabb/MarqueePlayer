@@ -135,6 +135,10 @@ component AlbumGridView inherits Rectangle {
                             Actions.menu-request-keys("album", "", 0, root.albums[root.filtered ? root.matches[root.at] : root.at].id,
                                 self.absolute-position.x + Theme.page-margin + mod(root.at, root.cols) * root.step + Theme.cover-size / 2,
                                 self.absolute-position.y + floor(root.at / root.cols) * root.row-h + root.scroll + Theme.cover-size / 2);
+                        } else if root.kind == "artist" {
+                            Actions.menu-request-keys("artist", "", 0, root.albums[root.filtered ? root.matches[root.at] : root.at].id,
+                                self.absolute-position.x + Theme.page-margin + mod(root.at, root.cols) * root.step + Theme.cover-size / 2,
+                                self.absolute-position.y + floor(root.at / root.cols) * root.row-h + root.scroll + Theme.cover-size / 2);
                         }
                         return accept;
                     }
@@ -173,6 +177,9 @@ component AlbumGridView inherits Rectangle {
                         open => { Tiles.open(root.kind, self.album); }
                         play => { Actions.play-album(self.album.id); }
                         open-artist => { Actions.open-artist(self.album.artist); }
+                        group-menu(x, y) => {
+                            if root.kind == "artist" { Actions.menu-request("artist", "", 0, self.album.id, x, y); }
+                        }
                     }
                 }
             }

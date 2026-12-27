@@ -43,10 +43,11 @@ description = "Writes the playing track to a text file."
 entry = "plugin.wasm"        # the module, beside plugin.toml (this is the default)
 
 [permissions]
-network = ["api.example.com", "music.example:4600", "$server"]
+network = ["api.example.com", "music.example:4600", "*.cdn.example.com", "$server"]
 listening = true             # told what plays (below)
 library = "read"             # none (the default) or read: sees the library (below)
 search = true                # told what is searched, to add to Search's results (below)
+queue = true                 # told what plays from the queue, may add to it or play (below)
 user_network = "Your server's address"   # the user may type hosts for it in Settings (below)
 
 [[pages]]                    # up to 8, each with an entry in the sidebar
@@ -58,6 +59,17 @@ icon = "sparkle"             # one of the app's own (below); a plain one otherwi
 id = "account"
 title = "Account"
 sidebar = false              # no entry in the sidebar (below)
+
+[[controls]]                 # what it adds to the app's own places (below)
+id = "radio"
+label = "Start radio"
+place = "song"               # an entry in the menu of a song; "album", "artist", "playlist"
+
+[[controls]]
+id = "keep"
+label = "Keep going"
+place = "queue"              # a button in the queue panel; "player": on the player bar
+icon = "radio"
 
 [update]                     # optional: where its updates are published
 repository = "someone/now-playing-file"
@@ -73,7 +85,8 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   kept in the app's settings, not in `plugin.toml`, so an update keeps them. The plugin is told
   them with `hosts_changed`; see [Network](#network).
 - Text is cut at these lengths, in characters: `name` 60, `version` 32, `author` 60,
-  `description` 500, a page's `title` 40 and `icon` 32, `user_network` 60.
+  `description` 500, a page's `title` 40 and `icon` 32, a control's `label` 40, `user_network`
+  60.
 - Ask for no more than the plugin needs: the user sees each permission before turning it on,
   and an update that asks for more stays off until they allow that too.
 - `[update]` names a GitHub repository (`owner/name`) and the minisign public key (the second
@@ -157,10 +170,13 @@ It may import these from module `marquee`, and nothing else:
 A call past one of these limits is refused, and the log says why, within the same 120 lines a
 minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Each
 call may use a fixed amount of work, about a second and a half on a fast machine; an ordinary
-one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
+one uses a ten-thousandth of it. There is no limit over many calls: a plugin that uses all of
+each, at every timer, keeps one of the computer's cores busy while it runs, and only turning
+it off stops that. The app's functions count towards it by the bytes they read
 or write (`now` by a little each time), and a `storage_set` or `storage_remove` uses a
 hundredth of it, so one call keeps at most about a hundred values. What it keeps is written to
-its file once, when the call is over. Its memory is capped at 64 MiB, each of its tables at
+its file once, when the call is over; past 64 MiB written in a minute, the rest is written when
+the minute is over, or as it stops. Its memory is capped at 64 MiB, each of its tables at
 100,000 elements, and what it stores at 8 MiB in all, counted as its file holds it (each key
 and value a JSON string).
 
@@ -172,7 +188,9 @@ JSON, is larger than 4 MiB or holds more than 256 actions. An empty reply is not
 ## Events and actions
 
 The app sends a plugin one event at a time, each a JSON object with a `type`, and the plugin
-answers each with a list of actions:
+answers each with a list of actions. A plugin slower than the events come, 256 of them behind,
+misses those after until it catches up (the log says how many), but for `queue_added` and
+`refused`:
 
 ```json
 {"type": "timer", "id": "poll"}
@@ -194,12 +212,16 @@ timer set uses no time at all until it is sent something.
 | `track_started` | A track started (never a radio station): its `track`, with a `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` (0 for a file from outside the library) and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
 | `paused`, `resumed` | Only with `listening`. A station is never told: while one plays, the queue's track is `paused` |
-| `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
-| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled` |
+| `page_opened` | One of its pages was opened: its `page`; what it shows is up to date once the plugin shows it again |
+| `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled`; `$queue` or `$player` for its button in the queue panel or on the player bar ([Controls](#controls)) |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
+| `menu_chosen` | One of its entries in the menu of a song was chosen: the entry's `id` and the `track`, as in `track_started` (see [Controls](#controls)) |
+| `songs_chosen` | One of its entries in the menu of an album, an artist or a playlist was chosen: the entry's `id`, the `place`, the `name`, an album's `remote_id`, and its `tracks`, the first 100 (see [Controls](#controls)) |
 | `artist_opened` | An artist's page was opened, or was open when the plugin started: the artist's key (`artist`, which `arrange_artist` gives back), `name`, and `albums`, each with its `id`, `title`, `year`, `release_type` (as tagged: the primary type, then any secondary ones, joined with `; `, such as `album; live`) and whether the artist only `appears` on it. Only with `library` (see [Artist pages](#artist-pages)) |
 | `searched` | What is searched for, once typing has stopped (and as the plugin starts, what was searched last): the `query`, 2 to 100 characters; empty when the search is cleared or uses operators. Only with `search` (see [Search](#search)) |
+| `queue_changed` | The queue, after `started` and whenever it changes: which `queue` it is, how many tracks are `ahead` and the server's IDs of those that have one (`upcoming`), whether `repeat` is on, and the `current` track (as in `track_started`, or `null`). Never while a radio station plays. Only with `queue` (see [The queue](#the-queue)) |
+| `queue_added` | The answer to its `queue_add` or `queue_play`: the `queue`, how many songs were `added`, and the IDs the library does not have (`missing`). Only with `queue` |
 | `http_done` | A request it made was answered: the request's `id` and a `result` that is `ok` (with `status`, `headers` and `body`), `refused` or `failed` (each with `why`), as below. A body that is not text is `failed`. Header names are in lower case; a repeated one is joined with `, `, but `set-cookie` with a line break |
 | `language_changed` | The `language` the app shows (BCP 47: `en-GB`, `fr`, `zh-Hans`), after `started` and whenever it is changed. A plugin's text is shown as it gives it, so this is how it writes in the user's language |
 | `refused` | An action of its last reply was not carried out: its `action` (type) and `why`. Not for a request `http_done` answers (only for an `http` action that cannot be read, without a `method` say), nor for the reply to a `refused`; at most 8 for one reply |
@@ -218,16 +240,20 @@ A request's `result` holds one of the three, by name:
 | --- | --- |
 | `http` | A request: an `id`, `method`, `url`, `headers`, a text `body` and a `timeout` in seconds (see [Network](#network)) |
 | `set_timer`, `cancel_timer` | Once after `after` ms, then every `every` ms if given; never sooner than 250 ms, at most 32 |
-| `notify` | A short message at the bottom of the window, after the plugin's name ("Picks: Something new") |
+| `notify` | A short message at the bottom of the window, after the plugin's name ("Picks: Something new"), cut at 200 characters |
 | `show_page` | What one of its pages shows (see [Pages](#pages)) |
-| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed` or `submitted` (see [Pages](#pages)) |
+| `open_page` | One of its pages opened on screen, by its `page` ID, as its entry would; only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` (see [Pages](#pages)) |
 | `arrange_artist` | The sections of an artist's page (see [Artist pages](#artist-pages)). Only with `library` |
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
+| `queue_add` | Songs added to the end of the `queue` it was told, by the music server's IDs (`remote_ids`, 1 to 50); never starts playback (see [The queue](#the-queue)). Only with `queue` |
+| `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` (see [The queue](#the-queue)). Only with `queue` |
+| `set_control` | One of its buttons (`[[controls]]` in the queue panel or on the player bar) shown `on`, as a switch is, or off, by its `id`; any other `id` is refused (see [Controls](#controls)) |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
 other actions still run. Of a reply's `show_page`s for one page, `arrange_artist`s for one
-artist, `show_search`s, `open_page`s and `notify`s, only the last is carried out. The other way
+artist, `show_search`s, `open_page`s, `notify`s, `queue_add`s, `queue_play`s and `set_control`s
+for one button, only the last is carried out. The other way
 round, a plugin should leave alone an event `type` and fields it does not know: a later app may
 send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
 Text the app shows loses the unseen characters that change how text reads (direction
@@ -239,17 +265,24 @@ a length of its own, given with the manifest's keys and the page's nodes below.
 ## Network
 
 A plugin reaches only the hosts its manifest's `network` lists and the user allowed, and those
-the user typed for it (`user_network`), over `http://` or `https://`; `$server` follows the server they are signed in to and reaches nothing
-while they are signed out (requests still waiting their turn when it changes are checked
-again). The plugin is not given the sign-in: a request to the server carries
-only what the plugin puts in it. A redirect is followed only to the same scheme, host and port.
+the user typed for it (`user_network`), over `http://` or `https://`. An entry of `*.` and a
+domain of two labels or more (`*.cdn.example.com`) reaches every host under that domain, at
+any depth (`a.cdn.example.com`, `b.eu.cdn.example.com`), on the scheme's own port, but not the
+domain itself: list that on its own if it is needed. Settings shows it as written. A domain
+that is local (`localhost`, or ending `.local`, `.lan`, `.home.arpa` or `.internal`) cannot be
+an entry's: each device would be reached without the app asking where it leads. `$server`
+follows the server they are signed in to and reaches nothing while they are signed out
+(requests still waiting their turn when it changes are checked again). The plugin is not given
+the sign-in: a request to the server carries only what the plugin puts in it. A redirect is
+followed only to the same scheme, host and port.
 
 A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
 action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
-seconds, 30 when left out. A request is not sent, but logged and answered `refused`, when:
+seconds, 30 when left out; it is rounded up to 5, 10, 15, 30, 60, 120 or 300. A request is not
+sent, but logged and answered `refused`, when:
 
 - it goes to any other host, or its address holds a user name or password, a `#` before its
-  path, or is longer than 8192 characters;
+  path, or is longer than 8192 bytes;
 - it has more than 32 headers, a header name of anything but letters, digits and `-`, a
   header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
   `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
@@ -257,11 +290,12 @@ seconds, 30 when left out. A request is not sent, but logged and answered `refus
 - its body is over 8 MiB, or it has one with `GET` or `DELETE`.
 
 At most 8 requests are out at once, and up to 256 more wait their turn, counting the answers
-not yet told; past that a request is refused and not answered. A request is answered a
-quarter of a second after it was made at the soonest (one refused or failing at once is held
-until then), and at most 8 held answers each quarter of a second, so answering each answer
-with another request keeps a plugin no busier than a timer would. A request whose
-body would make those waiting hold more than 8 MiB is refused. Refusals are logged, at most
+not yet told; past that a request is refused and not answered. A request is refused too while
+the answers not yet told hold more than 32 MiB. A request is answered a quarter of a second
+after it was made at the soonest (one refused or failing at once is held until then), and at
+most 8 held answers each quarter of a second, so answering each answer with another request
+keeps a plugin no busier than a timer would. A request whose body would make those waiting
+hold more than 8 MiB is refused. Refusals are logged, at most
 120 a minute. The `result` of `http_done` is `ok`, `refused` or `failed`; another kind would
 come only with a later plugin API.
 
@@ -278,32 +312,38 @@ another service on the user's network through it by those addresses. The app kno
 network only by them: an IPv6 address the network was given from outside (as most home
 networks are), or its public IPv4 address, is not recognised as local, so a name that leads
 there is reached. A host the user typed for it is reached wherever it leads: the user chose
-it, and their own server is often on their own network. A name that cannot be looked up when it
-is checked is refused too. The name is looked up again when the request is sent, so one
-pointed elsewhere in between (DNS rebinding) is not caught.
+it, and their own server is often on their own network. A name that cannot be looked up within
+10 seconds when it is checked is refused too. The name is looked up again when the request is
+sent, so one pointed elsewhere in between (DNS rebinding) is not caught.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
-the plugin may reach, and not one on the local network by a name that does not show it, following
-a redirect only to the same host. It may be PNG, JPEG or WebP,
-up to 4 MiB and 2048 pixels a side; it is kept in memory for the session, and one that cannot be had is not asked for
-again until the app starts again.
+the plugin may reach, and not one on the local network by a name that does not show it. A
+redirect is followed, up to 10, to any host the plugin may reach, each checked as the first
+is, and never from `https` to `http`: for pictures that `covers.example.com` sends on to
+storage hosts whose names change (`ia800204.us.example.org`), list `covers.example.com` and
+`*.example.org`. Its address is up to 2048 bytes (a tile with a longer one is refused). It may
+be PNG, JPEG or WebP, up to 4 MiB and 2048 pixels a side; it is kept in memory for the session,
+and one that cannot be had is not asked for again until the app starts again. The first 120
+tiles of a page, and of a Search section, are shown with their pictures; the rest keep their
+placeholder.
 
 ## Pages
 
-Each page in a running plugin's manifest has an entry in the sidebar, in a group of the
-plugin's own headed by its `name`, after the app's own groups, with the icon it names: `albums`, `bar-chart`, `clock`,
-`cloud`, `download`, `flame`, `heart`, `link`, `person`, `playlist`, `radio`, `search`,
-`sparkle` or `tag` (a note for any other). Back and Forward return to it like any page, and the
-plugin hears `page_opened` each time it is opened. Turned off, or stopped with an error, its
-entries go, and a page of it on screen gives way to Home. The user can leave any of them out
-of the sidebar in Settings > Interface > Sidebar.
+Each page in a running plugin's manifest has an entry in the sidebar, under the plugin's `name`
+after the app's own entries (a heading the user can fold them away under), with the icon it
+names: `albums`, `bar-chart`, `clock`, `cloud`, `download`, `flame`, `heart`, `link`, `person`,
+`playlist`, `radio`, `search`, `sparkle` or `tag` (a note for any other). Back and Forward
+return to it like any page, and the plugin hears `page_opened` each time it is opened. Turned
+off, or stopped with an error, its entries go, and a page of it on screen gives way to Home.
+The user can leave any of them out of the sidebar in Settings > Interface > Sidebar.
 
 A page with `sidebar = false` has no entry: a page for signing in, say, that is opened once. The
 plugin's row in Settings > Connections > Plugins has an **Open** button for the first such page,
 and the plugin can open any of its pages with `open_page` in answer to a `pressed` or
 `submitted` of its own (a Sign in button on its other pages, or in its section of Search), so
 that it never takes the screen by itself: at another time, it is refused. It is also left out
-when the user is no longer where they pressed (that page, or Search) by the time it comes.
+when the user is no longer where they pressed (that page, or Search) by the time it comes, or
+when it comes more than 10 seconds after the press.
 
 ```json
 {"actions": [{"type": "open_page", "page": "account"}]}
@@ -372,11 +412,12 @@ albums, and may arrange them in sections of its own: up to 16, each with a `titl
 ]}
 ```
 
-An album is shown once, in the first section that names it. The albums no section names stay
-in the page's own two, **Albums** and **Appears on**, after the plugin's; an ID that is not one
-of the page's albums is left out, so a plugin can neither hide an album nor add one. A section
-without albums is not shown. The page is shown at once, then again as the plugin arranges it;
-opened again, it is shown at once as last arranged. When two plugins arrange one artist, the
+A section's `title` is cut at 60 characters. An album is shown once, in the first section
+that names it. The albums no section names stay in the page's own two, **Albums** and
+**Appears on**, after the plugin's; an ID that is not one of the page's albums is left out,
+so a plugin can neither hide an album nor add one. A section without albums is not shown. The
+page is shown at once, then again as the plugin arranges it; opened again, it is shown at once
+as last arranged. When two plugins arrange one artist, the
 one first in Settings > Connections > Plugins has it. An `arrange_artist` for an artist whose
 page was not opened (one the plugin was not told of) is left out.
 
@@ -403,6 +444,118 @@ told again even when it is the one told last (typed on, then back before typing 
 sections follow the library's results, in the order of Settings > Connections > Plugins; a
 plugin's answer replaces its last, and one with no `children` takes its section away. A press,
 Enter or turn in it comes as `pressed`, `submitted` or `toggled` with the `page` `$search`.
+
+## The queue
+
+A plugin allowed `queue` is told the queue with `queue_changed`: after `started`, and whenever
+the queue is replaced or cleared, the track playing from it changes, a track ahead is added or
+taken away, the songs `upcoming` names or their order change, or Repeat is turned on or off.
+Changes made together (a selection removed, say) are told as one.
+
+```json
+{"type": "queue_changed", "queue": 4, "ahead": 2, "repeat": false, "current": {"title": "First Light", "artist": "Aardvark Quartet", "album": "Dawn", "album_artist": "Aardvark Quartet", "duration": 214.0, "library_id": 52, "remote_id": "a1b2"}, "upcoming": ["c3d4", "e5f6"]}
+```
+
+- `queue` is a number that changes only when the user replaces the queue (plays an album, say)
+  or clears it, not when tracks are added, moved, removed or skipped. It is the same queue only
+  while the number is.
+- `ahead` is how many tracks come after the current one, in the order they play (shuffled
+  too). With `repeat` on (Repeat All or One), the queue starts again rather than run out.
+- `current` is the track playing from the queue, as in `track_started`, or `null` when none
+  is. It is told with `queue` alone, without `listening`; `paused` and `resumed` still need
+  `listening`.
+- `upcoming` is the music server's IDs (`remote_id`) of the tracks ahead, in the order they
+  play, of the first 100 ahead; a file of the library's own has none and is left out. A plugin
+  that keeps the queue going leaves out what is already there.
+
+While a radio station plays nothing is told; once the queue plays again, it is told as it is.
+
+A plugin that keeps the queue going (with songs like the one playing, say) adds to its end with
+`queue_add`, by the music server's song IDs, the ones `remote_id` holds:
+
+```json
+{"type": "queue_add", "queue": 4, "remote_ids": ["c3d4", "e5f6"]}
+```
+
+- The songs the library has are added after the last track, in order (an ID given twice,
+  once); they are like any the user added, saved with the queue, and stay when the plugin is
+  turned off. The app answers with `queue_added`: how many were `added`, and the IDs the
+  library does not have, which are left out (`missing`); none in the library is not an error.
+- It never starts playback: a stopped or paused queue stays so, and the songs play only when
+  the queue gets to them.
+- It is refused, and the plugin told why with `refused`, when `queue` is no longer the
+  queue's (the user replaced or cleared it since, so a late answer never lands in an album they
+  have just started), while a radio station plays, when nothing in the queue is current, or
+  when 100 tracks or more are ahead already.
+- One at a time: another before the app has answered the last, or within a second of it, is
+  refused. 1 to 50 IDs, each up to 200 characters without control characters.
+
+A plugin may also play songs in place of the queue, from the first, with `queue_play`, as the
+user playing a list of them would (a Play button on a mix, or radio from a song the user
+picks: play that song, then keep the queue going with `queue_add`):
+
+```json
+{"type": "queue_play", "remote_ids": ["a1b2", "c3d4"]}
+```
+
+- Only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` of its own, as
+  `open_page`, so it never starts playback by itself; in any other reply it is refused, and so
+  it is when it comes more than 10 seconds after the press.
+- The songs the library has replace the queue and the first plays (under Shuffle, the rest
+  are shuffled); a radio station playing ends. With none in the library, the queue is not
+  touched. The app answers with `queue_added`, its `queue` the one that then plays, and then
+  tells `queue_changed` as for any queue replaced. 1 to 50 IDs, as for `queue_add`.
+
+In Rust, `marquee_plugin::queue_add(queue, ids)` and `queue_play(ids)` make the actions, and
+`MAX_QUEUE_ADD` and `MAX_AHEAD` are the limits.
+
+## Controls
+
+A plugin may add to the app's own places what its manifest's `[[controls]]` list, each with an
+`id` (unique among its controls), a `label` and a `place`. They show only while the plugin
+runs, and its row in Settings says what it adds. With no plugin, the app looks as it always
+does.
+
+- `place = "song"`: an entry in the menu of a song, in any list of songs and in the queue,
+  after the app's own entries, under a heading with the plugin's name. Two at most. Choosing it
+  sends `menu_chosen` with the entry's `id` and the song as `track_started` has it:
+
+  ```json
+  {"type": "menu_chosen", "id": "radio", "track": {"title": "First Light", "artist": "Aardvark Quartet", "album": "Dawn", "album_artist": "Aardvark Quartet", "duration": 214.0, "library_id": 52, "remote_id": "a1b2"}}
+  ```
+
+  It is told only to the plugin whose entry it is, and needs no permission: the user chose to
+  give it that song. It is a press of the user's, so its reply may `open_page` and, with
+  `queue`, `queue_play` (radio from that song: play it, then keep the queue going with
+  `queue_add`).
+
+- `place = "album"`, `"artist"` or `"playlist"`: an entry in the menu of an album (on its tile
+  and its page), of an artist (its picture on Artists, which has a menu only for plugins'
+  entries) or of a playlist (in the sidebar and on Playlists), as a song's: two at most of
+  each. Choosing it sends `songs_chosen` with the entry's `id`, the `place`, the `name`, the
+  music server's `remote_id` of an album it has (an artist or a playlist has none), and its
+  `tracks` as `track_started` has them, the first 100 (`MAX_CHOSEN`): an album's and a
+  playlist's in order, a smart playlist's worked out by its rules first, an artist's most
+  played first:
+
+  ```json
+  {"type": "songs_chosen", "id": "radio", "place": "album", "name": "Dawn", "remote_id": "al1", "tracks": [{"title": "First Light", "artist": "Aardvark Quartet", "album": "Dawn", "album_artist": "Aardvark Quartet", "duration": 214.0, "library_id": 52, "remote_id": "a1b2"}]}
+  ```
+
+  Told and allowed as `menu_chosen` is.
+
+- `place = "queue"`: a button in the queue panel's header, before the app's own, with the
+  `icon` named (as a page's is) and its `label` after the plugin's name as its tooltip. One a
+  plugin, and two in all (the first plugins'). Pressing it sends `pressed` with the `page`
+  `$queue` and its `id`, a press like any: its reply may `open_page` or `queue_play`. The plugin
+  may show it on, as a switch is, with `set_control` (`{"type": "set_control", "id": "keep",
+  "on": true}`), and off again; it starts off.
+- `place = "player"`: a button on the player bar, before Sound, as the queue's is: one a
+  plugin, two in all; a press is `pressed` with the `page` `$player`. The bar has little room,
+  so keep it for what is used while listening (radio for the song playing, say).
+
+A `place` this app does not know (one of a later app's) is left out, and named in the log as an
+unknown key is.
 
 ## Updates
 

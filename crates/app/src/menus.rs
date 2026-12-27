@@ -91,6 +91,15 @@ pub enum Act {
     LyricsOnline,
     /// The menu of several tracks (the selection: `selected.rs`).
     Many(crate::selected::Many),
+    /// A plugin's entry (plugins/controls.rs) in the menu of a list's row (ctx, index) or of a
+    /// queue row: the plugin's ID, and the entry's.
+    PluginIn(String, i32, String, String),
+    PluginQueue(i32, String, String),
+    /// A plugin's entry in the menu of an album or a playlist (its kind and ID).
+    PluginOn(String, i32, String, String),
+    /// A plugin's entry in the menu of an artist's tile: the artist's key, as the tile's place
+    /// in the list may change while the menu is open.
+    PluginArtist(String, String, String),
 }
 
 /// What an entry of the "Add to playlist" submenu is.
@@ -297,6 +306,8 @@ fn reanchored(st: &State, act: Act) -> Option<Act> {
         Act::QueuePlay(i) => Act::QueuePlay(queued(i)?),
         Act::QueueRemove(i) => Act::QueueRemove(queued(i)?),
         Act::QueueMetadata(i) => Act::QueueMetadata(queued(i)?),
+        Act::PluginIn(c, i, plugin, id) => Act::PluginIn(c.clone(), row(&c, i)?, plugin, id),
+        Act::PluginQueue(i, plugin, id) => Act::PluginQueue(queued(i)?, plugin, id),
         other => other,
     })
 }
@@ -412,6 +423,37 @@ pub fn build(kind: &str, ctx: &str, index: i32, id: i32, track: Option<TrackInfo
     }
 }
 
+/// The running plugins' entries for the menu of one song (a list's row, or the queue's), an
+/// album, an artist tile or a playlist (`id`), each plugin's under its name, after the app's own.
+fn plugin_entries(kind: &str, ctx: &str, index: i32, id: i32) -> Vec<Entry> {
+    use plugin_api::Place;
+    let place = match kind {
+        "track" | "queue" => Place::Song,
+        "album" => Place::Album,
+        "artist" => Place::Artist,
+        "playlist" => Place::Playlist,
+        _ => return Vec::new(),
+    };
+    let artist = if kind == "artist" { crate::views::artist_at(id.max(0) as usize) } else { None };
+    if kind == "artist" && artist.is_none() {
+        return Vec::new();
+    }
+    let mut v = Vec::new();
+    for crate::plugins::controls::MenuEntries { plugin, name, entries } in crate::plugins::controls::menu_entries(place) {
+        v.extend([Entry::Separator, Entry::Heading { label: name }]);
+        v.extend(entries.into_iter().map(|(entry, label)| {
+            let act = match kind {
+                "queue" => Act::PluginQueue(index, plugin.clone(), entry),
+                "track" => Act::PluginIn(ctx.into(), index, plugin.clone(), entry),
+                "artist" => Act::PluginArtist(artist.clone().unwrap_or_default(), plugin.clone(), entry),
+                _ => Act::PluginOn(kind.into(), id, plugin.clone(), entry),
+            };
+            item(&label, act)
+        }));
+    }
+    v
+}
+
 /// The menu of several tracks chosen in a list (`ctx`; the queue's is `selected::QUEUE`): what
 /// the menu of one track has that makes sense for all of them at once. `all_favourite`: every
 /// one is a favourite already. View metadata is for one track: shown, but not for several.
@@ -495,7 +537,8 @@ pub fn row_y(entries: &[Entry], i: usize) -> f32 {
     6.0 + entries[..i].iter().map(entry_height).sum::<f32>()
 }
 
-/// A menu for what was right-clicked (`kind`: "album", "track", "queue", "playlist").
+/// A menu for what was right-clicked (`kind`: "album", "track", "queue", "playlist", "artist":
+/// a tile of Artists, which has only plugins' entries).
 pub fn request(st: &Rc<State>, kind: &str, ctx: &str, index: i32, id: i32, x: f32, y: f32) {
     open_menu(st, kind, ctx, index, id, x, y, false);
 }
@@ -564,7 +607,13 @@ fn open_menu(st: &Rc<State>, kind: &str, ctx: &str, index: i32, id: i32, x: f32,
         "queue" => st.queue.borrow().items().get(index.max(0) as usize).map(|q| Anchor::Queue { index, uid: q.uid }),
         _ => None,
     };
-    let entries = build(kind, ctx, index, id, track, album, queue);
+    let mut entries = build(kind, ctx, index, id, track, album, queue);
+    let plugins = plugin_entries(kind, ctx, index, id);
+    // An artist's menu has only plugins' entries: none without them, and no line above.
+    entries.extend(plugins.into_iter().skip(usize::from(entries.is_empty())));
+    if entries.is_empty() {
+        return;
+    }
     show(st, entries, x, y, from_keys);
     ANCHOR.with(|a| *a.borrow_mut() = anchor);
 }
@@ -823,6 +872,19 @@ pub fn activate(st: &Rc<State>, i: i32, sub: i32) {
             crate::lyrics::set_online(st, on);
         }
         Act::Many(what) => crate::selected::act(st, what),
+        Act::PluginIn(ctx, i, plugin, id) => {
+            if let Some(t) = st.lists.by_ctx(&ctx).and_then(|l| l.get(i.max(0) as usize)) {
+                crate::plugins::controls::chosen(&plugin, &id, &t);
+            }
+        }
+        Act::PluginQueue(i, plugin, id) => {
+            let t = st.queue.borrow().items().get(i.max(0) as usize).map(|i| i.track.clone());
+            if let Some(t) = t {
+                crate::plugins::controls::chosen(&plugin, &id, &t);
+            }
+        }
+        Act::PluginOn(kind, of, plugin, id) => crate::plugins::controls::chosen_in(st, &kind, i64::from(of), &plugin, &id),
+        Act::PluginArtist(key, plugin, id) => crate::plugins::controls::chosen_artist(st, &key, &plugin, &id),
     }
 }
 

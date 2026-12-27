@@ -269,6 +269,23 @@ fn a_value_asked_for_from_mp_alloc_stops_the_module_not_the_app() {
     values.0.lock().unwrap().insert("k".into(), "v".into());
     let mut i = Instance::load(&module, Box::new(values), |_, _| {}).unwrap();
     assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("mp_alloc")));
+    // Asked for, once, while its mp_alloc places the event: the same.
+    let early = wat(r#"(module
+        (import "marquee" "storage_get" (func $get (param i32 i32) (result i64)))
+        (memory (export "memory") 4)
+        (data (i32.const 512) "k")
+        (global $bump (mut i32) (i32.const 65536))
+        (global $once (mut i32) (i32.const 1))
+        (func (export "mp_alloc") (param $n i32) (result i32) (local $p i32)
+            (if (global.get $once) (then (global.set $once (i32.const 0)) (drop (call $get (i32.const 512) (i32.const 1)))))
+            (local.set $p (global.get $bump))
+            (global.set $bump (i32.add (global.get $bump) (local.get $n)))
+            (local.get $p))
+        (func (export "mp_event") (param i32 i32) (result i64) (i64.const 0)))"#);
+    let values = Values::default();
+    values.0.lock().unwrap().insert("k".into(), "v".into());
+    let mut i = Instance::load(&early, Box::new(values), |_, _| {}).unwrap();
+    assert!(matches!(i.call(b"x"), Err(Fault::Crashed(why)) if why.contains("mp_alloc")));
 }
 
 #[test]

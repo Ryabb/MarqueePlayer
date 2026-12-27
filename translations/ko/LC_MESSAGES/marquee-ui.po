@@ -3548,7 +3548,7 @@ msgstr "사용자 프로필(AppData)"
 msgid "Start with Windows"
 msgstr "Windows와 함께 시작"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4128,7 +4128,7 @@ msgstr "로그인한 서버"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches {}."
-msgstr "{}에 접속합니다."
+msgstr "{}에 연결합니다."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
@@ -4143,8 +4143,40 @@ msgid "Is told what you search for."
 msgstr "검색하는 내용을 전달받습니다."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
+msgstr "대기열에서 재생 중인 음악과 다음에 나올 곡을 전달받고, 대기열 끝에 곡을 추가하며, 버튼을 누르면 곡을 재생합니다."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "직접 입력한 호스트에 연결합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "”, “"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "곡 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr "앨범 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr "아티스트 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr "플레이리스트 메뉴에 “{}” 항목을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "대기열에 “{}” 버튼을 추가합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "플레이어 막대에 “{}” 버튼을 추가합니다."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -5492,14 +5524,6 @@ msgstr "테마 폴더 열기"
 msgid "Open plugins folder"
 msgstr "플러그인 폴더 열기"
 
-#: crates/app/src/sidebar.rs
-msgid "LIBRARY"
-msgstr "라이브러리"
-
-#: crates/app/src/sidebar.rs
-msgid "LISTEN"
-msgstr "듣기"
-
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "연결 안 됨"
@@ -6480,12 +6504,12 @@ msgid "Always shown."
 msgstr "항상 표시."
 
 #: crates/app/ui/chrome.slint
-msgid "Left out, its key still opens it."
-msgstr "숨김. 키로는 여전히 열 수 있습니다."
-
-#: crates/app/ui/chrome.slint
 msgid "Only this page lists them."
 msgstr "이 페이지에서만 목록을 보여 줍니다."
+
+#: crates/app/ui/chrome.slint
+msgid "Left out, its key still opens it."
+msgstr "숨김. 키로는 여전히 열 수 있습니다."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."
@@ -8193,11 +8217,11 @@ msgstr "다른 사람이 만든 기능입니다. 각각 허용해야만 실행�
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
-msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
+msgstr "플러그인의 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
 
 #: crates/app/ui/pages/settings/connections.slint
-msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
-msgstr "하루에 한 번, 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "하루에 한 번, 켜 둔 플러그인 중 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."

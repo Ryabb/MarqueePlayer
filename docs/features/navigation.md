@@ -2,13 +2,9 @@
 
 ## The window
 
-- **Sidebar** (left): slides in at the left edge or from ☰; `Ctrl+B` pins it. Home, Search and
-  Now playing are at the top; then **LIBRARY** (Albums, Artists, Genres, Playlists), **LISTEN**
-  (Radio, Listening), a group for each [plugin](plugins.md) with pages, headed by its name, your
-  playlists under **PLAYLISTS** and your [radio stations](radio.md) under **STATIONS**.
-  Settings stays at the foot; what does not fit above it scrolls. A click on a heading (or Enter
-  or Space on it) folds its group away, and again brings it back; the sidebar remembers which
-  are folded. A folded group's page stays on screen.
+- **Sidebar** (left): slides in at the left edge or from ☰; `Ctrl+B` pins it. Under its pages:
+  each running [plugin](plugins.md)'s pages under its name (a click on the name folds them
+  away), your playlists and, under **STATIONS**, your [radio stations](radio.md).
 - **Queue** (right): slides in at the right edge or from the queue button; `Ctrl+Q` pins it.
   Drag rows to reorder, × to remove, double-click to play. Drop albums or tracks on it to insert
   them; a drop on the right edge appends.
@@ -21,10 +17,9 @@
 - **Hide the player bar while playing** (Settings > Interface): the bar slides away while music
   plays and comes back when the pointer reaches the bottom of the window.
 
-Settings > Interface > Sidebar has a switch for each of Search, Now playing, Albums, Artists,
-Genres, Playlists, Radio, Listening and each plugin page, and for the playlists and stations
-lists. A page left out still opens from its key or links; a group with nothing left in it has
-no heading.
+Settings > Interface > Sidebar has a switch for each of Albums, Artists, Genres, Search,
+Playlists, Radio, Listening and Now playing, for the playlists and stations lists, and for each
+page of a running [plugin](plugins.md)'s. A page left out still opens from its key or links.
 
 ## Browsing
 
@@ -38,7 +33,8 @@ no heading.
   to narrow the list. Case and accents are ignored. Esc clears the filter.
 - Names sort in natural order ("Vol. 2" before "Vol. 10"), case ignored.
 - **Search** ignores case and accents ("beyonce" finds "Beyoncé") and finds featured artists.
-  **See all** opens a section in full.
+  **See all** opens a section in full. A [plugin](plugins.md) allowed to see searches may add
+  a section of its own under the results, headed by its name.
 
 ## Search operators
 

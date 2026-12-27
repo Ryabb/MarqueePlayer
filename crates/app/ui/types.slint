@@ -266,6 +266,18 @@ export struct PluginButton {
     label: string,
 }
 
+// A plugin's button in one of the app's own places (plugins/controls.rs): whose, which, its
+// tooltip (with the plugin's name), its icon, and whether the plugin shows it on.
+export struct PluginControl {
+    plugin: string,
+    id: string,
+    tip: string,
+    glyph: string,
+    on: bool,
+    // Shown on or off by its plugin (`set_control`) at least once: a switch, to a screen reader.
+    switch: bool,
+}
+
 // One of a plugin page's tiles: shown as an album's tile, its line where the artist goes.
 export struct PluginTile {
     // Which a press reports; none, and it is only shown.
@@ -440,9 +452,6 @@ export enum Page { home, albums, album, artist, search, playlists, playlist, now
 export struct SidebarEntry {
     // Its name in settings.json (`sidebar_hidden`).
     id: string,
-    // The group it is listed in (sidebar.rs): "top", "library", "listen", "plugin:<id>", or
-    // "foot" for Settings.
-    group: string,
     glyph: string,
     text: string,
     page: Page,
@@ -453,8 +462,8 @@ export struct SidebarEntry {
     // Settings > Interface: where else the page opens from.
     hint: string,
 }
-// A group of the sidebar's entries under its heading (sidebar.rs): "" for none, which never
-// folds. Folded, it has no entries.
+// A running plugin's entries in the sidebar, under its name (sidebar.rs): `plugin:<id>`. Folded,
+// it has no entries.
 export struct SidebarGroup {
     id: string,
     title: string,

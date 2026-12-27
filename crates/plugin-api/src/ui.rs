@@ -177,7 +177,8 @@ pub fn prepare(nodes: &mut [Node]) -> Result<(), String> {
 pub const MAX_TEXT: usize = 64 * 1024;
 
 fn walk(nodes: &mut [Node], depth: usize, count: &mut usize, chars: &mut usize) -> Result<(), String> {
-    if depth > MAX_DEPTH {
+    // A section with nothing in it at the deepest level holds nothing deeper.
+    if depth > MAX_DEPTH && !nodes.is_empty() {
         return Err(format!("nested more than {MAX_DEPTH} deep"));
     }
     for node in nodes {
@@ -302,6 +303,12 @@ mod tests {
             deep = format!(r#"{{"kind": "section", "title": "s", "children": [{deep}]}}"#);
         }
         assert!(prepare(&mut nodes(&format!("[{deep}]"))).unwrap_err().contains("deep"));
+        // Eight sections, the deepest empty: nothing deeper than eight.
+        let mut deepest = r#"{"kind": "section", "title": "s"}"#.to_string();
+        for _ in 1..MAX_DEPTH {
+            deepest = format!(r#"{{"kind": "section", "title": "s", "children": [{deepest}]}}"#);
+        }
+        prepare(&mut nodes(&format!("[{deepest}]"))).unwrap();
         assert!(prepare(&mut nodes(r#"[{"id": "Bad Id", "kind": "text", "text": "x"}]"#)).is_err());
         assert!(prepare(&mut nodes(r#"[{"kind": "button", "label": "Go"}]"#)).unwrap_err().contains("id"));
         assert!(prepare(&mut nodes(r#"[{"kind": "row", "title": "x", "buttons": [{"id": "A B", "label": "Go"}]}]"#)).is_err());

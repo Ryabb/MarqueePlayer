@@ -3573,7 +3573,7 @@ msgstr "profil utilisateur (AppData)"
 msgid "Start with Windows"
 msgstr "Démarrer avec Windows"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{} : {}"
 
@@ -4159,7 +4159,7 @@ msgstr "le serveur auquel vous êtes connecté"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches {}."
-msgstr "Accède à {}."
+msgstr "Joint {}."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
@@ -4174,8 +4174,40 @@ msgid "Is told what you search for."
 msgstr "Sait ce que vous recherchez."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
+msgstr "Sait ce qui est lu depuis votre file d'attente et ce qui vient ensuite, ajoute des titres à la fin et lit des titres quand vous appuyez sur ses boutons."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "Joint les hôtes que vous saisissez pour elle."
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr " », « "
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "Ajoute « {} » aux menus des titres."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr "Ajoute « {} » aux menus des albums."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr "Ajoute « {} » aux menus des artistes."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr "Ajoute « {} » aux menus des playlists."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "Ajoute le bouton « {} » à la file d'attente."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "Ajoute le bouton « {} » à la barre de lecture."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -5537,14 +5569,6 @@ msgstr "Ouvrir le dossier des thèmes"
 msgid "Open plugins folder"
 msgstr "Ouvrir le dossier des extensions"
 
-#: crates/app/src/sidebar.rs
-msgid "LIBRARY"
-msgstr "BIBLIOTHÈQUE"
-
-#: crates/app/src/sidebar.rs
-msgid "LISTEN"
-msgstr "ÉCOUTER"
-
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "non connecté"
@@ -6537,12 +6561,12 @@ msgid "Always shown."
 msgstr "Toujours affiché."
 
 #: crates/app/ui/chrome.slint
-msgid "Left out, its key still opens it."
-msgstr "Masqué, son raccourci l'ouvre encore."
-
-#: crates/app/ui/chrome.slint
 msgid "Only this page lists them."
 msgstr "Seule cette page les liste."
+
+#: crates/app/ui/chrome.slint
+msgid "Left out, its key still opens it."
+msgstr "Masqué, son raccourci l'ouvre encore."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."
@@ -8260,8 +8284,8 @@ msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player
 msgstr "Copiez le dossier d'une extension dans le dossier des extensions, puis relancez Marquee Player."
 
 #: crates/app/ui/pages/settings/connections.slint
-msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
-msgstr "Une fois par jour, GitHub est interrogé pour savoir si une extension qui indique où sont publiées ses mises à jour a une version plus récente. Rien n'est installé avant que vous cliquiez sur Mettre à jour."
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "Une fois par jour, GitHub est interrogé pour savoir si une extension que vous avez activée et qui indique où sont publiées ses mises à jour a une version plus récente. Rien n'est installé avant que vous cliquiez sur Mettre à jour."
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."

@@ -171,7 +171,7 @@ pub(super) fn download(req: &Request, sink: &mut dyn Sink, follow: bool) -> Resu
             etag: header(&request, WINHTTP_QUERY_ETAG),
             last_modified: header(&request, WINHTTP_QUERY_LAST_MODIFIED),
             icy: crate::ICY_HEADERS.iter().filter_map(|&n| custom_header(&request, n).map(|v| (n, v))).collect(),
-            headers: header(&request, WINHTTP_QUERY_RAW_HEADERS_CRLF).map(|raw| crate::raw_headers(&raw)).unwrap_or_default(),
+            headers: if sink.every_header() { header(&request, WINHTTP_QUERY_RAW_HEADERS_CRLF).map(|raw| crate::raw_headers(&raw)).unwrap_or_default() } else { Vec::new() },
         };
         if sink.head(&head).is_break() {
             return Ok((head, true));

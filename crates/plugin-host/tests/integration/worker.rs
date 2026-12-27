@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
-use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo};
-use plugin_host::{Done, Fault, LOG_LINES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
+use plugin_api::{Action, Event, HttpRequest, HttpResult, Network, Permissions, ServerInfo, TrackInfo};
+use plugin_host::{Done, Fault, LOG_LINES, MAX_BEHIND, MAX_HELD_BODIES, MAX_IN_FLIGHT, MAX_QUEUED, MAX_QUEUED_BODIES, MAX_TIMERS, MAX_TOLD, Net, Output, Setup, Worker};
 
 use crate::guests::{LOG, echo, guest};
 use crate::module::Values;
@@ -33,7 +33,7 @@ impl Net for Held {
 fn start_with(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()] };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -98,11 +98,24 @@ fn stopping_leaves_what_is_queued() {
 }
 
 #[test]
+fn a_plugin_too_far_behind_misses_the_events_after() {
+    let body = r#"(local $i i32)
+        (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 1000000))))"#;
+    let (w, rx) = start(guest(LOG, body, ""));
+    for _ in 0..1000 {
+        w.send(Event::Timer { id: "x".into() });
+    }
+    let seen = until(&rx, logged("of the app's events left out"));
+    let n: usize = logs(&seen).last().and_then(|l| l.split(' ').next()?.parse().ok()).unwrap();
+    assert!((1000 - MAX_BEHIND - 8..=1000 - MAX_BEHIND).contains(&n), "{n} left out");
+}
+
+#[test]
 fn checked_actions_go_to_the_app_and_the_rest_are_refused() {
-    let (_w, rx) = start(echo(r#"{"actions": [{"type": "fly"}, {"type": "notify", "text": " "}, {"type": "notify", "text": "Done"}]}"#));
+    let (_w, rx) = start(echo(r#"{"actions": [{"type": "fly"}, {"type": "notify", "text": " "}, {"type": "notify", "text": "\u0007\u200d"}, {"type": "notify", "text": "Done"}]}"#));
     let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
     let refused: Vec<_> = seen.iter().filter_map(|o| if let Output::Refused { action, .. } = o { Some(action.as_str()) } else { None }).collect();
-    assert_eq!(refused, ["fly", "notify"]);
+    assert_eq!(refused, ["fly", "notify", "notify"]);
     assert_eq!(seen.last(), Some(&Output::Actions(vec![Action::Notify { text: "Done".into() }])));
 }
 
@@ -249,7 +262,7 @@ fn a_request_that_cannot_be_read_is_told_as_refused() {
 #[test]
 fn only_a_plugin_allowed_the_server_is_told_its_address() {
     let (tx, rx) = crossbeam_channel::unbounded();
-    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -290,7 +303,7 @@ fn no_more_than_eight_requests_are_out_at_once() {
     let net = Arc::new(Held::default());
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone(), pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone(), pages: vec![], controls: vec![] };
     let _w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -318,6 +331,36 @@ fn no_more_requests_wait_than_the_queue_allows_nor_answers_to_refused_ones() {
     assert_eq!(net.0.lock().unwrap().len(), MAX_IN_FLIGHT);
     assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "http" && why.contains(&format!("more than {MAX_QUEUED}")))));
     assert!(logs(&seen).iter().all(|l| !l.contains("http_done")), "{:?}", logs(&seen));
+}
+
+/// Answers each request at once with a body of this many bytes, counting them.
+struct Answers(usize, std::sync::atomic::AtomicUsize);
+
+impl Net for Answers {
+    fn request(&self, _: HttpRequest, done: Done) {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let body = "x".repeat(self.0);
+        std::thread::spawn(move || done(HttpResult::Ok { status: 200, headers: Default::default(), body }));
+    }
+}
+
+#[test]
+fn answers_not_yet_told_count_as_waiting_and_their_bodies_are_capped() {
+    // Each event is answered with 8 requests, answered at once; none of the answers may be told
+    // for a quarter of a second, so with 100 events in that time they would pile up.
+    let requests: Vec<String> = (0..8).map(|i| format!(r#"{{"type": "http", "id": "r{i}", "method": "GET", "url": "https://api.example.com/{i}"}}"#)).collect();
+    let reply = format!(r#"{{"actions": [{}]}}"#, requests.join(","));
+    for (body, most) in [(16, MAX_QUEUED + MAX_IN_FLIGHT), (256 << 10, MAX_HELD_BODIES / (256 << 10) + 1 + MAX_IN_FLIGHT)] {
+        let net = Arc::new(Answers(body, Default::default()));
+        let (w, rx) = start_with(echo(&reply), net.clone());
+        until(&rx, logged("started"));
+        for _ in 0..100 {
+            w.send(Event::Timer { id: "go".into() });
+        }
+        std::thread::sleep(Duration::from_millis(120));
+        let sent = net.1.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(sent <= most, "{body} bytes each: {sent} sent, at most {most} may wait");
+    }
 }
 
 #[test]
@@ -369,7 +412,7 @@ fn start_counted(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>,
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Calls(calls.clone())), granted, net, pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Calls(calls.clone())), granted, net, pages: vec![], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -432,7 +475,7 @@ fn only_a_plugin_allowed_listening_is_told_what_plays() {
     for listening in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { listening, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -451,7 +494,7 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
     for library in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { library, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -467,12 +510,153 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
 }
 
 #[test]
+fn only_a_plugin_allowed_the_queue_is_told_how_much_is_left() {
+    for queue in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { queue, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::QueueChanged { queue: 1, ahead: 2, repeat: false, current: None, upcoming: vec![] });
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        assert_eq!(logs(&seen).iter().any(|l| l.contains("queue_changed")), queue, "{seen:?}");
+    }
+}
+
+#[test]
+fn a_plugin_adds_to_the_queue_only_when_allowed_and_one_at_a_time() {
+    let add = r#"{"actions": [{"type": "queue_add", "queue": 2, "remote_ids": ["a1", "a1", "b2"]}, {"type": "queue_add", "queue": 2, "remote_ids": ["c3"]}]}"#;
+    let adds = |seen: &[Output]| seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect::<Vec<_>>();
+    let refused = |seen: &[Output]| seen.iter().filter_map(|o| if let Output::Refused { action, why } = o { (action == "queue_add").then(|| why.clone()) } else { None }).collect::<Vec<_>>();
+    for queue in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { queue, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(add), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        w.send(Event::Timer { id: "after".into() });
+        let seen = until(&rx, logged("after"));
+        if !queue {
+            assert!(adds(&seen).is_empty() && refused(&seen).iter().all(|w| w == "not allowed the queue"), "{seen:?}");
+            continue;
+        }
+        // `started` sent the first; the second in its reply, and the whole reply to `after`,
+        // wait for its answer.
+        assert_eq!(adds(&seen), [Action::QueueAdd { queue: 2, remote_ids: vec!["a1".into(), "b2".into()] }]);
+        assert!(refused(&seen).iter().all(|w| w == "the last is not answered yet"), "{seen:?}");
+        w.send(Event::QueueAdded { queue: 2, added: 1, missing: vec!["b2".into()] });
+        w.send(Event::Timer { id: "soon".into() });
+        let seen = until(&rx, logged("soon"));
+        assert!(adds(&seen).is_empty() && refused(&seen).iter().any(|w| w == "at most one a second"), "{seen:?}");
+        std::thread::sleep(Duration::from_millis(plugin_host::MIN_ADD_MS));
+        // What a reply asks for comes after the event's line in the log: `end` follows it.
+        w.send(Event::Timer { id: "later".into() });
+        w.send(Event::Timer { id: "end".into() });
+        let seen = until(&rx, logged("end"));
+        assert_eq!(adds(&seen).len(), 1, "{seen:?}");
+    }
+}
+
+#[test]
+fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
+    let play = r#"{"actions": [{"type": "queue_play", "remote_ids": ["a1", "a1", "b2"]}]}"#;
+    let refused = |seen: &[Output]| seen.iter().filter_map(|o| if let Output::Refused { action, why } = o { (action == "queue_play").then(|| why.clone()) } else { None }).collect::<Vec<_>>();
+    for queue in [false, true] {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let granted = Permissions { queue, ..Default::default() };
+        let setup = Setup { id: "test".into(), wasm: echo(play), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec!["picks".into()], controls: vec![] };
+        let w = Worker::start(setup, move |o| {
+            let _ = tx.send(o);
+        }).unwrap();
+        // Not a press: `started`, a timer, a switch turned, and its own answer.
+        w.send(Event::Toggled { page: "picks".into(), id: "s".into(), on: true });
+        w.send(Event::QueueAdded { queue: 1, added: 1, missing: vec![] });
+        w.send(Event::Pressed { page: "picks".into(), id: "radio".into() });
+        let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
+        w.send(Event::MenuChosen { id: "radio".into(), track: track.clone() });
+        w.send(Event::SongsChosen { id: "radio".into(), place: "album".into(), name: "B".into(), remote_id: None, tracks: vec![track] });
+        w.send(Event::Timer { id: "end".into() });
+        let seen = until(&rx, logged("end"));
+        let played: Vec<_> = seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect();
+        if queue {
+            // A press, and an entry of its chosen in the menu of a song and of an album.
+            assert_eq!(played, vec![Action::QueuePlay { remote_ids: vec!["a1".into(), "b2".into()] }; 3], "{seen:?}");
+            assert!(refused(&seen).iter().filter(|w| w.contains("only in answer to a press")).count() >= 3, "{seen:?}");
+        } else {
+            assert!(played.is_empty() && refused(&seen).iter().all(|w| w == "not allowed the queue"), "{seen:?}");
+        }
+    }
+}
+
+#[test]
+fn a_fault_of_the_app_s_own_on_the_thread_still_ends_the_run() {
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let setup = Setup { id: "test".into(), wasm: echo(r#"{"actions": [{"type": "notify", "text": "Hi"}]}"#), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
+    let _w = Worker::start(setup, move |o| {
+        assert!(!matches!(o, Output::Actions(_)), "the app's fault");
+        let _ = tx.send(o);
+    }).unwrap();
+    let seen = until(&rx, |o| matches!(o, Output::Stopped));
+    assert!(seen.iter().any(|o| matches!(o, Output::Failed(Fault::Crashed(_)))), "{seen:?}");
+}
+
+#[test]
+fn events_a_plugin_is_not_allowed_take_no_room() {
+    let (w, rx) = start(echo(r#"{"actions": []}"#));
+    until(&rx, logged("started"));
+    for _ in 0..4 * MAX_BEHIND {
+        w.send(Event::Paused);
+    }
+    w.send(Event::Pressed { page: "p".into(), id: "go".into() });
+    let seen = until(&rx, logged(r#""type":"pressed""#));
+    assert!(logs(&seen).iter().all(|l| !l.contains("left out")), "{:?}", logs(&seen));
+}
+
+#[test]
+fn timers_fire_while_events_keep_coming() {
+    // Sets its timer at `started` (the message's tenth byte is its type's first letter); takes a
+    // while over each other event, so they come faster than it answers them.
+    let slow = r#"(local $i i32)
+        (call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 115)) (then
+            (local.set $i (i32.const 300000))
+            (loop $l (local.set $i (i32.sub (local.get $i) (i32.const 1))) (br_if $l (local.get $i)))
+            (return (i64.const 0))))"#;
+    let (w, rx) = start(guest(LOG, slow, r#"{"actions": [{"type": "set_timer", "id": "tick", "after": 250, "every": 250}]}"#));
+    until(&rx, logged("started"));
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(1500) {
+        w.send(Event::PageOpened { page: "p".into() });
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let fired = logs(&rx.try_iter().collect::<Vec<_>>()).iter().filter(|l| l.contains(r#""id":"tick""#)).count();
+    assert!(fired >= 3, "{fired} timer events in 1.5 s");
+}
+
+#[test]
+fn a_plugin_shows_on_only_the_buttons_its_manifest_lists() {
+    let reply = r#"{"actions": [{"type": "set_control", "id": "keep", "on": true}, {"type": "set_control", "id": "made-up", "on": true}]}"#;
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let setup = Setup { id: "test".into(), wasm: echo(reply), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec!["keep".into()] };
+    let _w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
+    let shown: Vec<_> = seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect();
+    assert_eq!(shown, [Action::SetControl { id: "keep".into(), on: true }], "{seen:?}");
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "set_control" && why.contains("made-up"))), "{seen:?}");
+}
+
+#[test]
 fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
     let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
     for search in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { search, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(answer), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(answer), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -518,4 +702,42 @@ fn a_plugin_is_told_what_was_refused_but_not_over_and_over() {
     assert!(logs(&rest).iter().all(|l| !l.contains("refused")), "{rest:?}");
     let refused = seen.iter().chain(&rest).filter(|o| matches!(o, Output::Refused { .. })).count();
     assert_eq!(refused, 3 + 3 * 3, "each logged, the first reply's and the three answers'");
+}
+
+/// Holds back what it has until `at`, and counts the writes made from then on.
+struct Later(Instant, Arc<std::sync::atomic::AtomicUsize>);
+
+impl plugin_host::Storage for Later {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn set(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<(), String> {
+        if Instant::now() >= self.0 {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.0 = Instant::now() + Duration::from_secs(3600);
+        }
+        Ok(())
+    }
+    fn due(&self) -> Option<Instant> {
+        Some(self.0)
+    }
+}
+
+#[test]
+fn what_storage_held_back_is_written_when_due_without_a_call() {
+    let written = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let storage = Box::new(Later(Instant::now() + Duration::from_millis(300), written.clone()));
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage, granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
+    let w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    until(&rx, logged("started"));
+    assert_eq!(written.load(std::sync::atomic::Ordering::Relaxed), 0);
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(written.load(std::sync::atomic::Ordering::Relaxed), 1, "written once it was due, with nothing sent");
+    drop(w);
 }

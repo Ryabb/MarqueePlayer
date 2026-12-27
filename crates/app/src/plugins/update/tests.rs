@@ -37,6 +37,7 @@ fn versions_compare_as_numbers() {
     assert!(later(&numbers("1.10").unwrap(), &numbers("1.9").unwrap()));
     assert!(later(&numbers("1.0.1").unwrap(), &numbers("1").unwrap()));
     assert!(!later(&numbers("1.0.0").unwrap(), &numbers("1").unwrap()));
+    assert!(is_later("v1.1", "1.0") && !is_later("v1.0", "1.0") && !is_later("v2", "1.0-beta"));
     for v in ["", "1.0-beta", "1..2", "1.2.3.4.5", "+1", "next"] {
         assert_eq!(numbers(v), None, "{v}");
     }
@@ -103,5 +104,12 @@ fn an_update_takes_the_folders_place_or_leaves_it_as_it_was() {
     assert!(!root.join("p-1/notes.txt").exists(), "the folder is the release's");
     assert!(put(&root, "p-2", b"new", "plugin.wasm", b"").is_err(), "no folder to replace");
     assert!(!root.join(".p-2.update").exists() && !root.join("p-2").exists());
+    // Stopped between the two moves: its folder put back at the next start, the new one let go.
+    fs::rename(root.join("p-1"), root.join(".p-1.old")).unwrap();
+    fs::create_dir_all(root.join(".p-1.update")).unwrap();
+    recover(&root);
+    let mut names: Vec<String> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["p-1"], "put back, nothing left beside it");
     let _ = fs::remove_dir_all(&root);
 }

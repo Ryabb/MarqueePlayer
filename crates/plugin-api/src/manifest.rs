@@ -15,6 +15,9 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_HOSTS: usize = 16;
 /// The sidebar has room for a few.
 pub const MAX_PAGES: usize = 8;
+/// Entries a plugin may add to the menu of a song, and to that of an album, an artist or a
+/// playlist.
+pub const MAX_MENU_ENTRIES: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
@@ -28,8 +31,10 @@ pub struct Manifest {
     /// The module's file name, beside the manifest.
     pub entry: String,
     pub permissions: Permissions,
-    /// Its pages, each with an entry in the sidebar, in order.
+    /// Its pages, in order; each has an entry in the sidebar unless `sidebar = false`.
     pub pages: Vec<PageDecl>,
+    /// What it adds to the app's own places (`[[controls]]`), in order.
+    pub controls: Vec<ControlDecl>,
     /// Where its updates are published (`[update]`), if anywhere.
     pub update: Option<Update>,
     /// Keys this app does not know (`plugin.homepage`), for the log.
@@ -48,6 +53,9 @@ pub struct Permissions {
     pub library: bool,
     /// `search = true`: what is searched for, to add a section of its own to Search's results.
     pub search: bool,
+    /// `queue = true`: what plays from the queue and how much of it is left, and songs added to
+    /// its end (`queue_add`).
+    pub queue: bool,
     /// `user_network = "<label>"`: the user may type hosts for it in Settings, in a field so
     /// labelled ("Your server's address"), and allow them. They are the user's, kept with what
     /// was allowed, not in the manifest.
@@ -70,6 +78,48 @@ pub struct PageDecl {
     pub sidebar: bool,
 }
 
+/// What a plugin adds to one of the app's own places (`[[controls]]`): choosing it tells the
+/// plugin, as a press on its page would.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ControlDecl {
+    /// A key ([`valid_key`]), unique among its controls.
+    pub id: String,
+    pub label: String,
+    pub place: Place,
+    /// A button's: a name from the app's own icons, as a page's is.
+    pub icon: String,
+}
+
+/// Where a control goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// `song`: an entry in the menu of a song (in a list, or in the queue), under the plugin's
+    /// name; choosing it is `menu_chosen`, with the song.
+    Song,
+    /// `album`: an entry in the menu of an album; choosing it is `songs_chosen`, with its songs.
+    Album,
+    /// `artist`: an entry in the menu of an artist on Artists, as an album's.
+    Artist,
+    /// `playlist`: an entry in the menu of a playlist, as an album's.
+    Playlist,
+    /// `queue`: a button in the queue panel's header; pressing it is `pressed` with the page
+    /// [`QUEUE`](crate::message::QUEUE).
+    Queue,
+    /// `player`: a button on the player bar, before Sound; pressing it is `pressed` with the
+    /// page [`PLAYER`](crate::message::PLAYER).
+    Player,
+}
+
+impl Place {
+    /// The most controls a plugin may have there.
+    pub fn most(self) -> usize {
+        match self {
+            Place::Song | Place::Album | Place::Artist | Place::Playlist => MAX_MENU_ENTRIES,
+            Place::Queue | Place::Player => 1,
+        }
+    }
+}
+
 /// Where a plugin's updates are published, and the key each is signed with (`[update]`). An
 /// update is taken only when signed with the key the installed manifest names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +134,9 @@ pub struct Update {
 pub enum Network {
     /// A host name, lower case, with a port when it is not the scheme's own.
     Host(String),
+    /// `*.<domain>`: any host under the domain (at least two labels, a name, not an address),
+    /// on the scheme's own port; not the domain itself.
+    Domain(String),
     /// `$server`: whichever music server the user is signed in to.
     SignedInServer,
 }
@@ -94,6 +147,7 @@ impl Permissions {
     pub fn may_reach(&self, host: &str, signed_in: Option<&str>) -> bool {
         self.network.iter().any(|n| match n {
             Network::Host(h) => h.eq_ignore_ascii_case(host),
+            Network::Domain(d) => !host.contains(':') && host.len() > d.len() + 1 && host.is_char_boundary(host.len() - d.len() - 1) && host[host.len() - d.len() - 1..].eq_ignore_ascii_case(&format!(".{d}")),
             Network::SignedInServer => signed_in.is_some_and(|s| s.eq_ignore_ascii_case(host)),
         })
     }
@@ -103,6 +157,7 @@ impl fmt::Display for Network {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Network::Host(h) => f.write_str(h),
+            Network::Domain(d) => write!(f, "*.{d}"),
             Network::SignedInServer => f.write_str("$server"),
         }
     }
@@ -139,7 +194,18 @@ struct Raw {
     permissions: RawPermissions,
     #[serde(default)]
     pages: Vec<RawPage>,
+    #[serde(default)]
+    controls: Vec<RawControl>,
     update: Option<RawUpdate>,
+}
+
+#[derive(Deserialize)]
+struct RawControl {
+    id: Option<String>,
+    label: Option<String>,
+    place: Option<String>,
+    #[serde(default)]
+    icon: String,
 }
 
 #[derive(Deserialize)]
@@ -179,16 +245,20 @@ struct RawPermissions {
     library: Option<String>,
     #[serde(default)]
     search: bool,
+    #[serde(default)]
+    queue: bool,
     user_network: Option<String>,
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
     ("plugin", &["id", "name", "version", "api", "author", "description", "entry"]),
     ("pages", &[]),
-    ("permissions", &["network", "listening", "library", "search", "user_network"]),
+    ("controls", &[]),
+    ("permissions", &["network", "listening", "library", "search", "queue", "user_network"]),
     ("update", &["repository", "key"]),
 ];
 const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
+const CONTROL_KEYS: &[&str] = &["id", "label", "place", "icon"];
 
 /// The most keys [`Manifest::unknown`] names.
 const MAX_UNKNOWN: usize = 20;
@@ -206,6 +276,9 @@ fn unknown_keys(table: &toml::Table) -> Vec<String> {
     }
     for page in table.get("pages").and_then(|p| p.as_array()).into_iter().flatten() {
         out.extend(page.as_table().into_iter().flat_map(|t| t.keys()).filter(|k| !PAGE_KEYS.contains(&k.as_str())).map(|k| format!("pages.{k}")));
+    }
+    for control in table.get("controls").and_then(|c| c.as_array()).into_iter().flatten() {
+        out.extend(control.as_table().into_iter().flat_map(|t| t.keys()).filter(|k| !CONTROL_KEYS.contains(&k.as_str())).map(|k| format!("controls.{k}")));
     }
     // Each as it may be shown (a key may be any string), and a few at most: they go in the log.
     let n = out.len();
@@ -239,8 +312,11 @@ fn valid_key_text(s: &str) -> bool {
     s.len() == 56 && (s.starts_with("RW") || s.starts_with("U0")) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
+/// A file name for the module: not one Windows keeps for a device (`nul.wasm`, `COM1.wasm`),
+/// which would read nothing there.
 fn valid_entry(entry: &str) -> bool {
-    entry.strip_suffix(".wasm").is_some_and(|stem| (1..=64).contains(&stem.len()) && !stem.starts_with('.') && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
+    let device = |stem: &str| windows_device(&stem.split('.').next().unwrap_or(stem).to_ascii_lowercase());
+    entry.strip_suffix(".wasm").is_some_and(|stem| (1..=64).contains(&stem.len()) && !stem.starts_with('.') && !device(stem) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
 }
 
 /// Whether a host is read as an IPv4 address, as a URL's is when its last label is a number,
@@ -271,6 +347,14 @@ pub fn host(s: &str) -> Option<String> {
         None | Some(80 | 443) => name.to_string(),
         Some(p) => format!("{name}:{p}"),
     })
+}
+
+/// The domain of a `network` entry `*.<domain>`: a host name of two labels or more, not an
+/// address, with no port, and not under a suffix kept for local names (whose hosts the app
+/// reaches without asking where they lead).
+fn domain(s: &str) -> Option<String> {
+    let local = |d: &str| ["local", "lan", "home.arpa", "internal", "localhost"].iter().any(|l| d == *l || d.ends_with(&format!(".{l}")));
+    host(s).filter(|d| !s.contains(':') && d.split('.').count() >= 2 && !numeric(d) && !local(d))
 }
 
 fn required(v: Option<String>, key: &'static str, limit: usize) -> Result<String, ManifestError> {
@@ -309,6 +393,7 @@ impl Manifest {
         for n in &raw.permissions.network {
             network.insert(match n.trim() {
                 "$server" => Network::SignedInServer,
+                n if n.starts_with("*.") => Network::Domain(domain(&n[2..]).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not *. and a domain of two labels or more, such as *.example.com (no port)", label(n, 80)) })?),
                 _ => Network::Host(host(n).ok_or_else(|| ManifestError::Invalid { key: "permissions.network", why: format!("{:?} is not a host name or an address such as 192.0.2.1 (no scheme or path)", label(n, 80)) })?),
             });
         }
@@ -332,6 +417,36 @@ impl Manifest {
             }
             pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32), sidebar: p.sidebar.unwrap_or(true) });
         }
+        let mut controls: Vec<ControlDecl> = Vec::new();
+        let mut unknown = unknown;
+        for c in raw.controls {
+            let id = c.id.ok_or(ManifestError::Missing("controls.id"))?;
+            if !valid_key(&id) || controls.iter().any(|o| o.id == id) {
+                return Err(ManifestError::Invalid { key: "controls.id", why: format!("{:?} is not 1 to 64 of a-z 0-9 - _ . :, or is there twice", label(&id, 64)) });
+            }
+            let label = required(c.label, "controls.label", 40)?;
+            let place = match c.place.as_deref().map(str::trim) {
+                Some("song") => Place::Song,
+                Some("album") => Place::Album,
+                Some("artist") => Place::Artist,
+                Some("playlist") => Place::Playlist,
+                Some("queue") => Place::Queue,
+                Some("player") => Place::Player,
+                // One of a later app's places: left out here, as an unknown key is.
+                Some(other) => {
+                    // Within the first `MAX_UNKNOWN` the log lists, as the keys are.
+                    if unknown.len() < MAX_UNKNOWN {
+                        unknown.push(format!("controls.place {:?}", crate::label(other, 32)));
+                    }
+                    continue;
+                }
+                None => return Err(ManifestError::Missing("controls.place")),
+            };
+            if controls.iter().filter(|o| o.place == place).count() >= place.most() {
+                return Err(ManifestError::Invalid { key: "controls", why: format!("more than {} for the place {:?}", place.most(), c.place.as_deref().unwrap_or_default().trim()) });
+            }
+            controls.push(ControlDecl { id, label, place, icon: crate::label(&c.icon, 32) });
+        }
         let update = match raw.update {
             None => None,
             Some(u) => {
@@ -354,8 +469,9 @@ impl Manifest {
             author: label(&p.author, 60),
             description: label(&p.description, 500),
             entry,
-            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search, user_network },
+            permissions: Permissions { network: network.into_iter().collect(), listening: raw.permissions.listening, library, search: raw.permissions.search, queue: raw.permissions.queue, user_network },
             pages,
+            controls,
             update,
             unknown,
         })

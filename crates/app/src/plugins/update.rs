@@ -16,6 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -64,7 +65,7 @@ fn newer(status: u16, body: &str, installed: &str) -> Option<String> {
     let json: serde_json::Value = serde_json::from_str(body).ok()?;
     let flagged = |k: &str| json.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
     let tag = json.get("tag_name")?.as_str()?.trim();
-    (!flagged("draft") && !flagged("prerelease") && later(&numbers(tag)?, &numbers(installed)?)).then(|| tag.to_string())
+    (!flagged("draft") && !flagged("prerelease") && is_later(tag, installed)).then(|| tag.to_string())
 }
 
 /// What its row offers: the version out (empty: none), and whether it is being updated.
@@ -81,7 +82,10 @@ pub fn set_checking(st: &Rc<State>, on: bool) {
         OFFERS.with(|o| o.borrow_mut().clear());
     }
     super::show(st);
-    check_if_due(st);
+    // Asked at once, as Settings says, though the last check was within the day.
+    if on {
+        check(st);
+    }
 }
 
 /// The daily check (from `updates::check_if_due`, at start and each hour), when on and due.
@@ -141,16 +145,24 @@ fn checked(st: &Rc<State>, answered: bool, found: BTreeMap<String, String>) {
         st.save_settings_soon();
     }
     if st.settings.borrow().plugin_update_check {
+        // One updated while this check ran is already at what it found.
+        let installed: BTreeMap<String, String> = super::found().into_iter().map(|f| (f.manifest.id, f.manifest.version)).collect();
+        let found = found.into_iter().filter(|(id, tag)| installed.get(id).is_some_and(|v| is_later(tag, v))).collect();
         OFFERS.with(|o| *o.borrow_mut() = found);
         super::show(st);
     }
+}
+
+/// Whether the release `tag` is later than the version `installed`.
+fn is_later(tag: &str, installed: &str) -> bool {
+    numbers(tag).zip(numbers(installed)).is_some_and(|(t, i)| later(&t, &i))
 }
 
 /// Update, clicked on the plugin `id`'s row: its release downloaded and checked off the UI
 /// thread (`mp-plugin-update`), then put in its place.
 pub fn update(st: &Rc<State>, id: &str) {
     let Some(tag) = OFFERS.with(|o| o.borrow().get(id).cloned()) else { return };
-    let Some(found) = super::found().into_iter().find(|f| f.manifest.id == id) else { return };
+    let Some(found) = super::found().into_iter().find(|f| f.manifest.id == id && is_later(&tag, &f.manifest.version)) else { return };
     let Some(repo) = found.manifest.update.as_ref().map(|u| u.repository.clone()) else { return };
     let root = crate::updates::api_root();
     if crate::bench_run() && root == crate::updates::API {
@@ -177,12 +189,39 @@ pub fn update(st: &Rc<State>, id: &str) {
     }
 }
 
+/// A release file's body, let go once it would be over its most, or takes longer than
+/// `http_client::MAX_TIME`.
+struct Capped {
+    body: Vec<u8>,
+    max: usize,
+    too_big: bool,
+    deadline: std::time::Instant,
+}
+
+impl http_client::Sink for Capped {
+    fn head(&mut self, head: &http_client::Head) -> std::ops::ControlFlow<()> {
+        self.too_big = head.status == 200 && head.content_length.is_some_and(|n| n > self.max as u64);
+        if self.too_big { std::ops::ControlFlow::Break(()) } else { std::ops::ControlFlow::Continue(()) }
+    }
+
+    fn chunk(&mut self, bytes: &[u8]) -> std::ops::ControlFlow<()> {
+        self.too_big = self.body.len() + bytes.len() > self.max;
+        if self.too_big || std::time::Instant::now() >= self.deadline {
+            return std::ops::ControlFlow::Break(());
+        }
+        self.body.extend_from_slice(bytes);
+        std::ops::ControlFlow::Continue(())
+    }
+}
+
 fn fetch(url: &str, name: &str, agent: &str, max: usize) -> Result<Vec<u8>, String> {
     let req = http_client::Request { method: "GET", url, headers: &[], body: &[], user_agent: agent, timeout_ms: TIMEOUT_MS };
-    let r = http_client::request_bytes(&req).map_err(|e| format!("{name} not downloaded ({e})"))?;
-    match r.status {
-        200 if r.body.len() <= max => Ok(r.body),
-        200 => Err(format!("{name} is larger than {} KiB", max / 1024)),
+    let mut sink = Capped { body: Vec::new(), max, too_big: false, deadline: std::time::Instant::now() + http_client::MAX_TIME };
+    let d = http_client::download(&req, &mut sink).map_err(|e| format!("{name} not downloaded ({e})"))?;
+    match d.head.status {
+        200 if sink.too_big => Err(format!("{name} is larger than {} KiB", max / 1024)),
+        200 if d.stopped => Err(format!("{name} took longer than {} s", http_client::MAX_TIME.as_secs())),
+        200 => Ok(sink.body),
         s => Err(format!("{name}: the answer was {s}")),
     }
 }
@@ -226,12 +265,14 @@ fn signed_update(m: &Manifest, tag: &str, get: impl Fn(&str, usize) -> Result<Ve
 }
 
 /// An update's files written beside the plugin `id` in `plugins`, then put in its place: its
-/// folder moved aside, the new one moved in, the old one removed. As it was, if a step fails.
+/// folder moved aside, the new one moved in, the old one removed. As it was, if a step fails;
+/// and at the next start (`recover`) if the app stops between the two moves.
 fn put(plugins: &Path, id: &str, toml: &[u8], entry: &str, wasm: &[u8]) -> Result<(), String> {
     let (here, next, old) = (plugins.join(id), plugins.join(format!(".{id}.update")), plugins.join(format!(".{id}.old")));
     let _ = fs::remove_dir_all(&next);
     let _ = fs::remove_dir_all(&old);
-    let written = fs::create_dir(&next).and_then(|_| fs::write(next.join("plugin.toml"), toml)).and_then(|_| fs::write(next.join(entry), wasm));
+    let write = |name: &str, bytes: &[u8]| fs::File::create(next.join(name)).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()));
+    let written = fs::create_dir(&next).and_then(|_| write("plugin.toml", toml)).and_then(|_| write(entry, wasm));
     let moved = written.map_err(|e| format!("not written beside it ({e})")).and_then(|_| fs::rename(&here, &old).map_err(|e| format!("its folder not moved aside ({e})")));
     if let Err(why) = moved {
         let _ = fs::remove_dir_all(&next);
@@ -244,6 +285,29 @@ fn put(plugins: &Path, id: &str, toml: &[u8], entry: &str, wasm: &[u8]) -> Resul
     }
     let _ = fs::remove_dir_all(&old);
     Ok(())
+}
+
+/// At start, before the plugins folder is read: a plugin's folder moved aside by an update the
+/// app stopped in the middle of put back, and what such an update left beside it removed.
+pub(super) fn recover(plugins: &Path) {
+    let Ok(dir) = fs::read_dir(plugins) else { return };
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(n) = name.strip_prefix('.') else { continue };
+        let Some((id, old)) = n.strip_suffix(".old").map(|id| (id, true)).or_else(|| n.strip_suffix(".update").map(|id| (id, false))) else { continue };
+        // Only a name `put` gives: a plugin's ID.
+        if id.len() < 3 || !id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) {
+            continue;
+        }
+        if old && !plugins.join(id).exists() {
+            match fs::rename(e.path(), plugins.join(id)) {
+                Ok(()) => log::info!("plugin {id}: put back as it was before an update that did not finish"),
+                Err(err) => log::warn!("plugin {id}: not put back from before an update that did not finish ({err})"),
+            }
+        } else {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 fn updated(st: &Rc<State>, id: &str, name: &str, tag: &str, done: Result<(), String>) {

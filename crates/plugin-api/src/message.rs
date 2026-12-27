@@ -40,15 +40,24 @@ pub enum Event {
     /// One of its pages was opened (from the sidebar, or Back and Forward to it): what it shows
     /// is up to date only once the plugin shows it again.
     PageOpened { page: String },
-    /// A button of a page was pressed; `page` is [`SEARCH`] for one of its section of Search.
+    /// A button of a page was pressed; `page` is [`SEARCH`] for one of its section of Search,
+    /// [`QUEUE`] for its button in the queue panel, [`PLAYER`] for its button on the player bar.
     Pressed { page: String, id: String },
     /// Enter was pressed in a field of a page: what it held, at most
     /// [`MAX_VALUE`](crate::ui::MAX_VALUE) characters.
     Submitted { page: String, id: String, value: String },
     /// A switch of a page was turned, to `on`.
     Toggled { page: String, id: String, on: bool },
-    /// An artist's page was opened, or its albums changed while it was open: the artist's key,
-    /// its name, and its albums as the page shows them, which the plugin may arrange
+    /// The user chose one of its entries (`[[controls]]` with `place = "song"`) in the menu of
+    /// a song: its `id`, and the song. A press of its own, as `pressed` is.
+    MenuChosen { id: String, track: TrackInfo },
+    /// The user chose one of its entries in the menu of an album, an artist or a playlist
+    /// (`place`: `album`, `artist`, `playlist`): its `id`, the `name`, the music server's ID of
+    /// an album it has, and its songs in order (an artist's most played first), the first
+    /// [`MAX_CHOSEN`]. A press, as `menu_chosen` is.
+    SongsChosen { id: String, place: String, name: String, #[serde(default, skip_serializing_if = "Option::is_none")] remote_id: Option<String>, tracks: Vec<TrackInfo> },
+    /// An artist's page was opened, or was open when the plugin started: the artist's key, its
+    /// name, and its albums as the page shows them, which the plugin may arrange
     /// ([`Action::ArrangeArtist`]). Only with the `library` permission.
     ArtistOpened { artist: String, name: String, albums: Vec<AlbumInfo> },
     /// What is searched for, once typing has stopped: 2 to [`MAX_QUERY`] characters, and none
@@ -56,6 +65,18 @@ pub enum Event {
     /// is cleared or becomes one of those. The plugin may answer with its section of the results
     /// ([`Action::ShowSearch`]). Only with the `search` permission.
     Searched { query: String },
+    /// The queue as it is now: after `started`, and whenever one of these changes (several
+    /// changes at once are told as one). `queue` changes only when the queue is replaced or
+    /// cleared, not when it is added to, moved or skipped in; `ahead` is the tracks after the
+    /// current one, in the order they play; `repeat`, whether Repeat is on, so the queue does
+    /// not run out; `current`, the track playing from it, if any; `upcoming`, the music
+    /// server's IDs of the tracks ahead that have one, in the order they play, of the first
+    /// [`MAX_AHEAD`] ahead. Never told while a radio station plays. Only with the `queue`
+    /// permission.
+    QueueChanged { queue: u64, ahead: u32, repeat: bool, #[serde(default)] current: Option<TrackInfo>, #[serde(default)] upcoming: Vec<String> },
+    /// The answer to a [`Action::QueueAdd`]: for which `queue`, how many of its songs were
+    /// added, and the IDs the library does not have, which were left out.
+    QueueAdded { queue: u64, added: u32, #[serde(default)] missing: Vec<String> },
     /// An action of the plugin's last reply was not carried out: its `type`, and why. Not sent
     /// for a request `http_done` answers (only for an `http` action that cannot be read), nor
     /// for the reply to a `refused`.
@@ -81,11 +102,45 @@ impl Event {
     pub fn is_search(&self) -> bool {
         matches!(self, Event::Searched { .. })
     }
+
+    /// What only a plugin allowed `queue` is told.
+    pub fn is_queue(&self) -> bool {
+        matches!(self, Event::QueueChanged { .. } | Event::QueueAdded { .. })
+    }
+}
+
+/// A `queue_add` adds at most this many songs.
+pub const MAX_QUEUE_ADD: usize = 50;
+/// Nor any while this many tracks or more are ahead; `queue_changed` names the songs of this
+/// many ahead at most.
+pub const MAX_AHEAD: usize = 100;
+/// `songs_chosen` gives the first this many songs.
+pub const MAX_CHOSEN: usize = 100;
+/// The longest song ID, in characters.
+pub const MAX_REMOTE_ID: usize = 200;
+
+/// A `queue_add`'s IDs as the app looks them up: 1 to [`MAX_QUEUE_ADD`], each 1 to
+/// [`MAX_REMOTE_ID`] characters without a control character; one given twice is kept where it
+/// first is.
+pub fn prepare_remote_ids(ids: &mut Vec<String>) -> Result<(), String> {
+    if ids.is_empty() || ids.len() > MAX_QUEUE_ADD {
+        return Err(format!("1 to {MAX_QUEUE_ADD} songs at a time"));
+    }
+    if let Some(id) = ids.iter().find(|id| id.is_empty() || id.chars().count() > MAX_REMOTE_ID || id.chars().any(char::is_control)) {
+        return Err(format!("not a song ID: {:?}", crate::label(id, 64)));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
+    Ok(())
 }
 
 /// The `page` of a press, Enter or turn in a plugin's section of Search: not a key, so no
 /// page of a manifest is named so.
 pub const SEARCH: &str = "$search";
+/// The `page` of a press of its button in the queue panel (`[[controls]]`, `place = "queue"`).
+pub const QUEUE: &str = "$queue";
+/// The `page` of a press of its button on the player bar (`place = "player"`).
+pub const PLAYER: &str = "$player";
 
 /// The longest query told, in characters.
 pub const MAX_QUERY: usize = 100;
@@ -202,7 +257,7 @@ pub struct HttpRequest {
 #[serde(rename_all = "snake_case")]
 pub enum HttpResult {
     Ok { status: u16, headers: BTreeMap<String, String>, body: String },
-    /// Never sent: the host was not granted, or the request was malformed.
+    /// Never sent: not allowed (the host, the local network, too many waiting), or malformed.
     Refused { why: String },
     /// Sent, and no answer: timed out, no connection, or a body that is not text.
     Failed { why: String },
@@ -222,7 +277,8 @@ pub enum Action {
     /// What one of its pages (`[[pages]]`) shows, in place of what it showed.
     ShowPage { page: String, #[serde(default)] children: Vec<crate::ui::Node> },
     /// One of its pages opened on screen, as its sidebar entry would: only in answer to a
-    /// `pressed` or `submitted` of its own, so that it cannot take the screen by itself.
+    /// `pressed`, `submitted`, `menu_chosen` or `songs_chosen` of its own, so that it cannot
+    /// take the screen by itself.
     OpenPage { page: String },
     /// The sections of an artist's page, from the albums `artist_opened` gave; those it leaves
     /// out stay in the page's own. Only with the `library` permission.
@@ -230,6 +286,19 @@ pub enum Action {
     /// Its section of Search's results for `query`, as `searched` told it, under the library's:
     /// dropped when something else is searched by then. Only with the `search` permission.
     ShowSearch { query: String, #[serde(default)] children: Vec<crate::ui::Node> },
+    /// Songs added to the end of the queue, by the music server's IDs (as
+    /// [`TrackInfo::remote_id`] has them), while it is the `queue` that `queue_changed` told:
+    /// 1 to [`MAX_QUEUE_ADD`], those the library does not have left out. It never starts
+    /// playback. Answered with `queue_added`, or `refused`. Only with the `queue` permission.
+    QueueAdd { queue: u64, remote_ids: Vec<String> },
+    /// Songs played in place of the queue, from the first, by the music server's IDs, as the
+    /// user's playing a list of them would: only in answer to a `pressed`, `submitted`,
+    /// `menu_chosen` or `songs_chosen` of its own, so that it never starts playback by itself. 1 to [`MAX_QUEUE_ADD`], those the
+    /// library does not have left out; with none left the queue is not touched. Answered with
+    /// `queue_added` for the queue it then is, or `refused`. Only with the `queue` permission.
+    QueuePlay { remote_ids: Vec<String> },
+    /// One of its buttons (`[[controls]]`) shown on, as a switch is, or off.
+    SetControl { id: String, on: bool },
 }
 
 /// A plugin's answer to an event, read action by action ([`Reply::parse`]).
@@ -285,6 +354,9 @@ mod tests {
         let searched = Event::Searched { query: "aardvark".into() };
         assert_eq!(serde_json::to_string(&searched).unwrap(), r#"{"type":"searched","query":"aardvark"}"#);
         assert!(searched.is_search() && !searched.is_library() && !crate::valid_key(SEARCH));
+        let queue = Event::QueueChanged { queue: 3, ahead: 1, repeat: false, current: None, upcoming: vec!["c3".into()] };
+        assert_eq!(serde_json::to_string(&queue).unwrap(), r#"{"type":"queue_changed","queue":3,"ahead":1,"repeat":false,"current":null,"upcoming":["c3"]}"#);
+        assert!(queue.is_queue() && !queue.is_listening() && !searched.is_queue());
         let r = Reply::parse(br#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "x"}]}]}"#).unwrap();
         assert!(matches!(&r.actions[..], [Action::ShowSearch { query, children }] if query == "aardvark" && children.len() == 1));
     }
@@ -327,6 +399,29 @@ mod tests {
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![] }; MAX_GROUPS + 1]).is_err());
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2] }; 2]).is_ok());
         assert!(prepare_groups(&mut vec![AlbumGroup { title: "T".into(), albums: vec![1; MAX_ARRANGED / 2 + 1] }; 2]).is_err());
+    }
+
+    #[test]
+    fn songs_are_added_to_the_queue_or_played_by_their_ids_a_few_at_a_time() {
+        let r = Reply::parse(br#"{"actions": [{"type": "queue_add", "queue": 4, "remote_ids": ["a1", "b2", "a1"]}]}"#).unwrap();
+        let [Action::QueueAdd { queue: 4, remote_ids }] = &r.actions[..] else { panic!("{r:?}") };
+        let mut ids = remote_ids.clone();
+        assert_eq!((prepare_remote_ids(&mut ids), ids), (Ok(()), vec!["a1".to_string(), "b2".into()]));
+        assert!(prepare_remote_ids(&mut vec![]).is_err());
+        assert!(prepare_remote_ids(&mut vec!["x".into(); MAX_QUEUE_ADD + 1]).is_err());
+        assert!(prepare_remote_ids(&mut vec!["x".repeat(MAX_REMOTE_ID + 1)]).is_err());
+        assert!(prepare_remote_ids(&mut vec!["a\nb".into()]).is_err() && prepare_remote_ids(&mut vec![String::new()]).is_err());
+        let r = Reply::parse(br#"{"actions": [{"type": "queue_play", "remote_ids": ["a1"]}, {"type": "set_control", "id": "keep", "on": true}]}"#).unwrap();
+        assert_eq!(r.actions, [Action::QueuePlay { remote_ids: vec!["a1".into()] }, Action::SetControl { id: "keep".into(), on: true }]);
+        assert!(!crate::valid_key(QUEUE) && !crate::valid_key(PLAYER));
+        let track = TrackInfo { title: "T".into(), artist: "A".into(), album: "B".into(), album_artist: "A".into(), duration: 1.0, library_id: 3, remote_id: Some("a1".into()) };
+        let chosen = serde_json::to_string(&Event::MenuChosen { id: "radio".into(), track }).unwrap();
+        assert!(chosen.starts_with(r#"{"type":"menu_chosen","id":"radio","track":{"title":"T""#) && chosen.contains(r#""remote_id":"a1""#), "{chosen}");
+        let songs = Event::SongsChosen { id: "radio".into(), place: "album".into(), name: "B".into(), remote_id: Some("al1".into()), tracks: vec![] };
+        assert_eq!(serde_json::to_string(&songs).unwrap(), r#"{"type":"songs_chosen","id":"radio","place":"album","name":"B","remote_id":"al1","tracks":[]}"#);
+        let added = Event::QueueAdded { queue: 4, added: 1, missing: vec!["b2".into()] };
+        assert_eq!(serde_json::to_string(&added).unwrap(), r#"{"type":"queue_added","queue":4,"added":1,"missing":["b2"]}"#);
+        assert!(added.is_queue());
     }
 
     #[test]

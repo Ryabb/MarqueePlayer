@@ -3548,7 +3548,7 @@ msgstr "ユーザープロファイル（AppData）"
 msgid "Start with Windows"
 msgstr "Windows と同時に起動"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4143,8 +4143,40 @@ msgid "Is told what you search for."
 msgstr "検索した内容を知ります。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
+msgstr "キューから再生中の曲と次に流れる曲を知り、キューの最後に曲を追加し、そのボタンを押すと曲を再生します。"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "入力したホストに接続します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "」、「"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "曲のメニューに「{}」を追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr "アルバムのメニューに「{}」を追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr "アーティストのメニューに「{}」を追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr "プレイリストのメニューに「{}」を追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "キューに「{}」ボタンを追加します。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "プレーヤーバーに「{}」ボタンを追加します。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -5492,14 +5524,6 @@ msgstr "テーマフォルダを開く"
 msgid "Open plugins folder"
 msgstr "プラグインフォルダを開く"
 
-#: crates/app/src/sidebar.rs
-msgid "LIBRARY"
-msgstr "ライブラリ"
-
-#: crates/app/src/sidebar.rs
-msgid "LISTEN"
-msgstr "聴く"
-
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "未接続"
@@ -6480,12 +6504,12 @@ msgid "Always shown."
 msgstr "常に表示。"
 
 #: crates/app/ui/chrome.slint
-msgid "Left out, its key still opens it."
-msgstr "非表示。キーでは開けます。"
-
-#: crates/app/ui/chrome.slint
 msgid "Only this page lists them."
 msgstr "このページにだけ一覧表示されます。"
+
+#: crates/app/ui/chrome.slint
+msgid "Left out, its key still opens it."
+msgstr "非表示。キーでは開けます。"
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."
@@ -8196,8 +8220,8 @@ msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player
 msgstr "プラグインのフォルダをプラグインフォルダにコピーし、Marquee Player を起動し直してください。"
 
 #: crates/app/ui/pages/settings/connections.slint
-msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
-msgstr "1日に1回、アップデートの公開先を示しているプラグインに新しいバージョンがあるかを GitHub に問い合わせます。「アップデート」をクリックするまで何もインストールされません。"
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "1日に1回、オンにしたプラグインのうちアップデートの公開先を示しているものに新しいバージョンがあるかを GitHub に問い合わせます。「アップデート」をクリックするまで何もインストールされません。"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."

@@ -1635,9 +1635,14 @@ pub fn open_artist(st: &Rc<State>, key_or_name: &str) {
 
 /// The artist tile at `index` of the artists shown.
 pub fn open_artist_at(st: &Rc<State>, index: usize) {
-    if let Some(key) = ARTISTS_SHOWN.with(|a| a.borrow().get(index).map(|(key, _)| key.clone())) {
+    if let Some(key) = artist_at(index) {
         open_artist(st, &key);
     }
+}
+
+/// The key of the artist on tile `index` of Artists.
+pub fn artist_at(index: usize) -> Option<String> {
+    ARTISTS_SHOWN.with(|a| a.borrow().get(index).map(|(key, _)| key.clone()))
 }
 
 /// A credit as links: each credited artist where their name stands in it (`kind` "track"
@@ -1702,32 +1707,46 @@ fn fill_artist(st: &Rc<State>, key: &str) {
     st.lists.artist.set(top, favs, false);
     st.lists.artist.set_playing(playing_track_id(st));
     let artist_key = artist.as_ref().map_or_else(|| key.to_owned(), |a| a.key.clone());
-    let name = artist.map_or_else(|| tr!("Not in the library"), |a| a.name);
-    show_artist_sections(st, crate::plugins::artist::opened(&artist_key, &name, own, appears));
+    let known = artist.map(|a| a.name);
+    show_artist_sections(st, crate::plugins::artist::opened(&artist_key, known.as_deref(), own, appears));
+    let name = known.unwrap_or_else(|| tr!("Not in the library"));
     let p = app.global::<ArtistPage>();
     p.set_name(name.into());
     p.set_top(ModelRc::from(st.lists.artist.clone()));
 }
 
+thread_local! {
+    /// The artist page's sections as drawn: changed row by row, so a section that stays keeps
+    /// its grid when another artist is opened.
+    static ARTIST_SECTIONS: Rc<VecModel<crate::AlbumSection>> = Rc::new(VecModel::default());
+}
+
 /// The artist page's grids, in order; a section without albums is left out.
 pub fn show_artist_sections(st: &Rc<State>, sections: Vec<(String, Vec<Album>)>) {
     let Some(app) = st.app.upgrade() else { return };
-    let sections: Vec<_> = sections.into_iter().filter(|(_, albums)| !albums.is_empty()).collect();
     let mut models = st.models.artist.borrow_mut();
-    while models.len() < sections.len() {
-        models.push(AlbumModel::new(Vec::new()));
-    }
-    let mut shown = Vec::new();
-    for (i, m) in models.iter().enumerate() {
-        match sections.get(i) {
-            Some((title, albums)) => {
-                m.set(albums.clone());
-                shown.push(crate::AlbumSection { title: title.as_str().into(), albums: ModelRc::from(m.clone()) });
+    let mut n = 0;
+    ARTIST_SECTIONS.with(|drawn| {
+        for (title, albums) in sections.into_iter().filter(|(_, albums)| !albums.is_empty()) {
+            if models.len() == n {
+                models.push(AlbumModel::new(Vec::new()));
             }
-            None => m.set(Vec::new()),
+            models[n].set(albums);
+            let title = slint::SharedString::from(title);
+            if drawn.row_data(n).is_none_or(|d| d.title != title) {
+                let row = crate::AlbumSection { title, albums: ModelRc::from(models[n].clone()) };
+                if n < drawn.row_count() { drawn.set_row_data(n, row) } else { drawn.push(row) }
+            }
+            n += 1;
         }
-    }
-    app.global::<ArtistPage>().set_sections(ModelRc::new(VecModel::from(shown)));
+        for m in &models[n..] {
+            m.set(Vec::new());
+        }
+        while drawn.row_count() > n {
+            drawn.remove(drawn.row_count() - 1);
+        }
+        app.global::<ArtistPage>().set_sections(ModelRc::from(drawn.clone()));
+    });
 }
 
 // ---- search ---------------------------------------------------------------------

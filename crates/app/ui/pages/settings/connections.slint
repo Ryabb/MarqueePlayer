@@ -198,7 +198,7 @@ export component ConnectionsSection inherits VerticalLayout {
         }
         SwitchRow {
             label: @tr("Check for plugin updates");
-            hint: @tr("Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update.");
+            hint: @tr("Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update.");
             checked: Plugins.check-updates;
             toggled => { Actions.plugins-check-updates(!Plugins.check-updates); }
         }
@@ -256,7 +256,7 @@ export component ConnectionsSection inherits VerticalLayout {
                 hint: @tr("Installed only if its author's key signed it. It starts again once updated, unless it asks for more.");
                 TextButton {
                     text: p.updating ? @tr("Updating…") : @tr("Update");
-                    label: @tr("Update {}", p.name);
+                    label: p.updating ? @tr("Updating…") : @tr("Update {}", p.name);
                     clicked => { Actions.plugin-update(p.id); }
                 }
             }

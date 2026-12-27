@@ -57,12 +57,52 @@ fn pages_need_an_id_of_their_own_and_a_title() {
 }
 
 #[test]
+fn controls_go_where_they_say_a_few_at_most() {
+    let control = |s: &str| with("id = \"ok-id\"", s);
+    let m = control("[[controls]]\nid = \"radio\"\nlabel = \" Start radio \"\nplace = \"song\"").unwrap();
+    assert_eq!(m.controls, [ControlDecl { id: "radio".into(), label: "Start radio".into(), place: Place::Song, icon: String::new() }]);
+    let m = control("[[controls]]\nid = \"keep\"\nlabel = \"Keep going\"\nplace = \"queue\"\nicon = \"radio\"").unwrap();
+    assert_eq!(m.controls, [ControlDecl { id: "keep".into(), label: "Keep going".into(), place: Place::Queue, icon: "radio".into() }]);
+    let two = "[[controls]]\nid = \"a\"\nlabel = \"A\"\nplace = \"queue\"\n[[controls]]\nid = \"b\"\nlabel = \"B\"\nplace = \"queue\"";
+    assert!(control(two).unwrap_err().to_string().contains("more than 1 for the place \"queue\""));
+    let bar = control("[[controls]]\nid = \"r\"\nlabel = \"Radio\"\nplace = \"player\"\nicon = \"radio\"").unwrap();
+    assert_eq!(bar.controls[0].place, Place::Player);
+    let menus = control("[[controls]]\nid = \"a\"\nlabel = \"A\"\nplace = \"album\"\n[[controls]]\nid = \"p\"\nlabel = \"P\"\nplace = \"playlist\"\n[[controls]]\nid = \"r\"\nlabel = \"R\"\nplace = \"artist\"").unwrap();
+    assert_eq!(menus.controls.iter().map(|c| c.place).collect::<Vec<_>>(), [Place::Album, Place::Playlist, Place::Artist]);
+    assert_eq!(control("[[controls]]\nid = \"r\"\nplace = \"song\"").unwrap_err(), ManifestError::Missing("controls.label"));
+    assert_eq!(control("[[controls]]\nid = \"r\"\nlabel = \"R\"").unwrap_err(), ManifestError::Missing("controls.place"));
+    // A later app's place is left out here, and named as an unknown key is.
+    let later = control("[[controls]]\nid = \"r\"\nlabel = \"R\"\nplace = \"lyrics\"\nshortcut = \"r\"").unwrap();
+    assert!(later.controls.is_empty() && later.unknown == ["controls.shortcut", "controls.place \"lyrics\""], "{:?}", later.unknown);
+    let many: String = (0..30).map(|i| format!("[[controls]]\nid = \"c{i}\"\nlabel = \"C\"\nplace = \"later-{i}\"\n")).collect();
+    assert_eq!(control(&many).unwrap().unknown.len(), 20, "the first 20, as unknown keys are");
+    let three: String = (0..3).map(|i| format!("[[controls]]\nid = \"c{i}\"\nlabel = \"C\"\nplace = \"song\"\n")).collect();
+    assert!(control(&three).unwrap_err().to_string().contains("more than 2 for the place \"song\""));
+    assert!(control("[[controls]]\nid = \"c\"\nlabel = \"A\"\nplace = \"song\"\n[[controls]]\nid = \"c\"\nlabel = \"B\"\nplace = \"song\"").is_err(), "twice");
+}
+
+#[test]
 fn the_signed_in_server_is_reachable_only_while_signed_in() {
     let p = with("id = \"ok-id\"", "[permissions]\nnetwork = [\"$server\", \"api.example\"]").unwrap().permissions;
     assert!(p.may_reach("api.example", None) && p.may_reach("API.example", None));
     assert!(!p.may_reach("music.example", None));
     assert!(p.may_reach("music.example", Some("music.example")));
     assert!(!p.may_reach("other.example", Some("music.example")));
+}
+
+#[test]
+fn a_domain_reaches_every_host_under_it_and_nothing_else() {
+    let p = with("id = \"ok-id\"", "[permissions]\nnetwork = [\"*.Archive.org\"]").unwrap().permissions;
+    assert_eq!(p.network, [Network::Domain("archive.org".into())]);
+    assert_eq!(p.network[0].to_string(), "*.archive.org");
+    assert!(p.may_reach("ia800204.us.archive.org", None) && p.may_reach("DN7.ca.Archive.org", None));
+    for not in ["archive.org", "evilarchive.org", "archive.org.example", "x.archive.org:8080", ".archive.org"] {
+        assert!(!p.may_reach(not, None), "{not}");
+    }
+    for bad in ["*.org", "*", "*.", "a.*.example.com", "**.example.com", "*.example.com:443", "*.192.0.2.1", "*.ex ample.com", "*.home.arpa", "*.nas.lan", "*.box.local"] {
+        let e = with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{bad:?}]")).unwrap_err();
+        assert!(matches!(e, ManifestError::Invalid { key: "permissions.network", .. }), "{bad}: {e:?}");
+    }
 }
 
 #[test]
@@ -80,6 +120,14 @@ fn searches_are_seen_only_when_asked_for() {
     assert_eq!(search(""), Ok(false));
     assert_eq!(search("[permissions]\nsearch = true"), Ok(true));
     assert!(search("[permissions]\nsearch = \"yes\"").is_err());
+}
+
+#[test]
+fn the_queue_is_seen_only_when_asked_for() {
+    let queue = |s: &str| with("id = \"ok-id\"", s).map(|m| m.permissions.queue);
+    assert_eq!(queue(""), Ok(false));
+    assert_eq!(queue("[permissions]\nqueue = true"), Ok(true));
+    assert!(queue("[permissions]\nqueue = 1").is_err());
 }
 
 #[test]
@@ -131,6 +179,9 @@ fn what_is_missing_or_too_new_is_named() {
     assert!(matches!(Manifest::parse("[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 0"), Err(ManifestError::Invalid { .. })));
     assert!(matches!(Manifest::parse("[plugin"), Err(ManifestError::Syntax(_))));
     assert_eq!(Manifest::parse(&format!("# {}", "x".repeat(MAX_BYTES))), Err(ManifestError::TooLarge));
+    // A name drawn as nothing would leave its entries in the app's menus with no heading.
+    let blank = Manifest::parse("[plugin]\nid = \"tiny\"\nname = \"\u{200d}\u{2800}\"\nversion = \"1\"\napi = 1");
+    assert_eq!(blank, Err(ManifestError::Invalid { key: "plugin.name", why: "empty".into() }));
 }
 
 #[test]
@@ -139,7 +190,7 @@ fn ids_entries_and_hosts_that_could_reach_elsewhere_are_refused() {
         assert!(with(&format!("id = {id:?}"), "").is_err(), "{id}");
     }
     assert!(with("id = \"comet\"", "").is_ok() && with("id = \"com\"", "").is_ok());
-    for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm"] {
+    for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm", "nul.wasm", "COM1.wasm", "con.x.wasm"] {
         assert!(with(&format!("id = \"ok-id\"\nentry = {entry:?}"), "").is_err(), "{entry}");
     }
     let hosts = |host: &str| with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{host:?}]"));

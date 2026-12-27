@@ -3573,7 +3573,7 @@ msgstr "perfil do usuário (AppData)"
 msgid "Start with Windows"
 msgstr "Iniciar com o Windows"
 
-#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
+#: crates/app/src/playback.rs crates/app/src/playlists/smartedit.rs crates/app/src/plugins/controls.rs crates/app/src/plugins/mod.rs crates/app/ui/pages/plugin.slint
 msgid "{}: {}"
 msgstr "{}: {}"
 
@@ -4174,8 +4174,40 @@ msgid "Is told what you search for."
 msgstr "Fica sabendo o que você pesquisa."
 
 #: crates/app/src/plugins/mod.rs
+msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
+msgstr "Fica sabendo o que toca da sua fila e o que vem a seguir, adiciona músicas ao final dela e toca músicas quando você aperta os botões dele."
+
+#: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "Acessa os hosts que você digitar para ele."
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "”, “"
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of songs."
+msgstr "Adiciona “{}” aos menus das músicas."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of albums."
+msgstr "Adiciona “{}” aos menus dos álbuns."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of artists."
+msgstr "Adiciona “{}” aos menus dos artistas."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds “{}” to the menus of playlists."
+msgstr "Adiciona “{}” aos menus das playlists."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the queue."
+msgstr "Adiciona o botão “{}” à fila."
+
+#: crates/app/src/plugins/mod.rs
+msgid "Adds the button “{}” to the player bar."
+msgstr "Adiciona o botão “{}” à barra do player."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
@@ -4187,7 +4219,7 @@ msgstr "Pede mais do que você permitiu. Ative-o para permitir isso também."
 
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
-msgstr "Parou com um erro; o registro diz por quê. Desative e ative de novo para iniciá-lo outra vez."
+msgstr "Parou com um erro; o log diz por quê. Desative e ative de novo para iniciá-lo outra vez."
 
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
@@ -4199,7 +4231,7 @@ msgstr "{} atualizado para {}"
 
 #: crates/app/src/plugins/update.rs
 msgid "{} was not updated; the log says why"
-msgstr "{} não foi atualizado; o registro diz por quê"
+msgstr "{} não foi atualizado; o log diz por quê"
 
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"
@@ -5537,14 +5569,6 @@ msgstr "Abrir pasta de temas"
 msgid "Open plugins folder"
 msgstr "Abrir pasta de plugins"
 
-#: crates/app/src/sidebar.rs
-msgid "LIBRARY"
-msgstr "BIBLIOTECA"
-
-#: crates/app/src/sidebar.rs
-msgid "LISTEN"
-msgstr "OUVIR"
-
 #: crates/app/src/sound.rs
 msgid "not connected"
 msgstr "não conectado"
@@ -6537,12 +6561,12 @@ msgid "Always shown."
 msgstr "Sempre visível."
 
 #: crates/app/ui/chrome.slint
-msgid "Left out, its key still opens it."
-msgstr "Oculto; o atalho ainda o abre."
-
-#: crates/app/ui/chrome.slint
 msgid "Only this page lists them."
 msgstr "Só esta página as lista."
+
+#: crates/app/ui/chrome.slint
+msgid "Left out, its key still opens it."
+msgstr "Oculto; o atalho ainda o abre."
 
 #: crates/app/ui/chrome.slint
 msgid "Only the sidebar opens it."
@@ -8260,8 +8284,8 @@ msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player
 msgstr "Copie a pasta de um plugin para a pasta de plugins e abra o Marquee Player de novo."
 
 #: crates/app/ui/pages/settings/connections.slint
-msgid "Once a day, GitHub is asked whether a plugin that names where its updates are published has a newer version. Nothing is installed until you click Update."
-msgstr "Uma vez por dia, o GitHub é consultado para saber se um plugin que indica onde publica suas atualizações tem uma versão mais nova. Nada é instalado até você clicar em Atualizar."
+msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
+msgstr "Uma vez por dia, o GitHub é consultado para saber se um plugin que você ativou e que indica onde publica suas atualizações tem uma versão mais nova. Nada é instalado até você clicar em Atualizar."
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."

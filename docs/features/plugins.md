@@ -2,13 +2,13 @@
 
 A plugin adds something Marquee Player does not do itself: a page of suggestions, a list to
 work through, another way of arranging an artist's albums. Someone else writes it, and you
-choose whether it runs. One copy works on Windows, Linux and macOS.
+choose whether it runs. One copy works on Windows, Linux and macOS; the Android app does not
+run plugins.
 
 Open **Settings > Connections > Plugins**. **Installed plugins** lists each plugin in the
 plugins folder with what it asks for; **More** shows its version, its author and what it says
-it does. Nothing runs until you turn
-its switch on, and turning it off stops it at once. You can also search Settings for
-`plugins`.
+it does. Nothing runs until you turn its switch on, and turning it off stops it at once. You
+can also search Settings for `plugins`.
 
 ## Install or remove a plugin
 
@@ -19,11 +19,11 @@ its switch on, and turning it off stops it at once. You can also search Settings
 4. Read what it asks for, then turn its switch on.
 
 To update a plugin by hand, replace the files in its folder and start the app again; one that
-says where its updates are published can also be updated from Settings
-([below](#updates)). To uninstall it,
-turn it off and delete its folder; a plugin whose folder is gone is no longer allowed once the
-app starts again, so one put there later under its ID starts turned off. What it stored stays in `plugin-data/<id>.json` in the data
-folder ([where](../architecture.md#files)) until you delete that too.
+says where its updates are published can also be updated from Settings ([below](#updates)).
+To uninstall it, turn it off and delete its folder; a plugin whose folder is gone is no longer
+allowed once the app starts again, so one put there later under its ID starts turned off. What
+it stored stays in `plugin-data/<id>.json` in the data folder
+([where](../architecture.md#files)) until you delete that too.
 
 ### Folder locations
 
@@ -46,12 +46,14 @@ and show a short message at the bottom of the window, after its name. Anything m
 ask for, and its row says what:
 
 - **Reaches** a list of hosts: it may send requests to those, and show pictures from them,
-  and to no others. A host that leads into your own network (your router, another computer)
-  is reached only when the list shows it is local: an address, `localhost`, or a name
-  without a dot or ending `.local`. (Your network's public addresses, IPv6 ones included,
-  are not known as yours: see [Writing a plugin](../writing-plugins.md#network).)
-  **The server you are signed in to** means your music
-  server, whichever it is; the plugin is not given your sign-in.
+  and to no others. One written `*.archive.org` stands for every host under archive.org
+  (`ia800204.us.archive.org`, say), as many as its owner makes. A host that leads into your
+  own network (your router, another computer) is reached only when the list shows it is
+  local: an address, `localhost`, a name without a dot or ending `.local`, `.lan`, `.home.arpa`
+  or `.internal`, or the server you are signed in to when the list has it. (Your network's
+  public addresses, IPv6 ones included, are not known as yours: see
+  [Writing a plugin](../writing-plugins.md#network).) **The server you are signed in to** means
+  your music server, whichever it is; the plugin is not given your sign-in.
 - **Is told what you play**: each track as it starts, when it counts as a play, and when you
   pause or go on. Never a radio station.
 - **Reads your library**: it is told the albums of each artist page you open, and may arrange
@@ -59,6 +61,15 @@ ask for, and its row says what:
 - **Is told what you search for**: what you type in Search, once you stop typing (never a
   search with operators such as `year:`), so it can add a section of its own, under its
   name, below your library's results, such as artists you don't have yet.
+- **Is told what plays from your queue and what comes next, adds songs to its end, and plays
+  songs when you press its buttons**: the track playing from the queue, how many tracks come
+  after it and which of them are from your music server, and whether Repeat is on, whenever
+  that changes; and it may add songs your library has to the end of the queue, such as ones
+  like the song playing, so it learns which of those your library has. Adding never starts
+  playback, never touches a queue you have replaced since, and never happens while a radio
+  station plays. What it added is like anything you add: remove it as you would. When you
+  press a button on its page or its section of Search (**Play** on a mix, say), it may play
+  songs in place of your queue, as playing an album does; it can never do that by itself.
 - **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
   it: **Your server's address**, say). Type a host there, with its port if it needs one
   (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one
@@ -68,21 +79,32 @@ ask for, and its row says what:
 Turning a plugin on allows all it asks for. If an update asks for more, it stays off, and its
 row says so until you turn it on again.
 
+A plugin may also add to the app's own places, and its row says what (**Adds "Start radio" to
+the menus of songs**, say). While it runs, the menus of songs (in any list, and in the queue),
+albums, artists (right-click a picture on Artists) and playlists have its entries at the end,
+under its name, and the queue panel's header and the player bar (before Sound) may have its
+button; hold the pointer over one to see whose it is. Choosing an entry gives the plugin that
+song, or the name and songs of what it was chosen for; entries and buttons count as a press of
+one of its buttons.
+
 Whatever it was allowed, a plugin runs apart from the app, with limits on its time and
 memory. It cannot read your music files, your settings, your sign-ins and keys, or what another
 plugin stores, and one that goes wrong is stopped without taking the app with it.
 
 ## A plugin's pages
 
-A plugin's pages have entries in the sidebar, in a group headed by the plugin's name after the
-app's own, and Back and Forward return to them like any page. Settings > Interface > Sidebar lists them with the app's own, so you can
-leave any of them out. A plugin can keep a page out of the sidebar itself, one for signing in
-say: **Open** on its row in Settings > Connections > Plugins opens it, and so can a button on
-its other pages. The app draws them with its own lists, buttons, switches and tiles, so
-they follow your theme and work with the keyboard and a screen reader. Their words are the
+A plugin's pages have entries in the sidebar under the plugin's name, after the app's own: a
+click on the name (or Enter or Space on it) folds them away, and again brings them back. Back
+and Forward return to them like any page. Settings > Interface > Sidebar lists them with the
+app's own, so you can leave any of them out. With no plugin running, the sidebar is as it
+always was. A plugin can keep a page out of the sidebar itself, one for signing in say:
+**Open** on its row in Settings > Connections > Plugins opens it, and so can a button on its
+other pages. The app draws them with its own lists, buttons, switches and tiles, so they
+follow your theme and work with the keyboard and a screen reader. Their words are the
 plugin's own: it is told the language you chose, and writes in it if it can. A tile's picture
-comes only from a host the plugin may reach; until it has come, or when it cannot be had, the
-tile shows a coloured placeholder, as an album without a cover does.
+comes only from a host the plugin may reach, and is followed only to another of those when it
+is sent on; until it has come, or when it cannot be had, the tile shows a coloured
+placeholder, as an album without a cover does.
 
 ## Artist pages
 
@@ -113,8 +135,9 @@ release holds; what the plugin stored, in `plugin-data`, is kept.
 
 - A plugin's requests and its tiles' pictures go only to the hosts you allowed it. Requests
   carry what the plugin puts in them; the app adds only its name (`MarqueePlayer/<version>`).
-- A plugin that is told what you play, reads your library or is told what you search for may
-  send that to the hosts you allowed it. Allow those only to a plugin you trust with them.
+- A plugin that is told what you play, reads your library, is told what you search for or what
+  plays from your queue may send that to the hosts you allowed it. Allow those only to a
+  plugin you trust with them.
 - With **Check for plugin updates** on, GitHub (api.github.com) is asked once a day for the
   latest release of each plugin you turned on that names where its updates are published,
   with the app's name and version and nothing else. **Update** downloads that release from
@@ -130,7 +153,7 @@ release holds; what the plugin stored, in `plugin-data`, is kept.
 | **It asks for more than you allowed** | It was updated to ask for more. Read what it asks for now, and turn it on to allow that too |
 | **It stopped with an error** | The log says why, on lines starting `plugin <id>`. Turn it off and on to start it again; if it stops again, tell its author |
 | **Update** does nothing but say the plugin was not updated | The log says why, on lines starting `plugin <id>`: most often a file of the release that is not signed with the key the installed plugin names, or a release that is not there. Tell its author |
-| What it stored does not read | It is kept as `plugin-data/<id>.json.bad`, and the plugin starts with nothing stored |
+| What it stored does not read | It is kept as `plugin-data/<id>.json.bad`, and the plugin starts with nothing stored; if it cannot be kept so, or cannot be opened at all, it is not written over until the app starts again |
 | A plugin does something you did not expect with what you allowed it | Turn it off, and tell its author |
 | A plugin reaches past what you allowed it | That is a security problem in Marquee Player: please report it as [SECURITY.md](../../SECURITY.md) says |
 

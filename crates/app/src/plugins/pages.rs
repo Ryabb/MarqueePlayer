@@ -9,6 +9,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use plugin_api::Event;
 use plugin_api::ui::{Body, MAX_VALUE, Node, RowButton, Tile};
@@ -18,15 +19,23 @@ use crate::nav::Route;
 use crate::state::State;
 use crate::{AppWindow, Icons, Page, PluginBlock, PluginButton, PluginTile, Plugins, SidebarEntry};
 
+/// Tiles of a page (or of a Search section) shown with a picture, at most: what they take in
+/// memory is bounded (`images::KEEP_PX`), and all of them can be kept at once (`images::MAX_KEPT`).
+pub(super) const MAX_PICTURED: usize = 120;
+
 thread_local! {
     /// What each page last showed, by plugin and page.
     static SHOWN: RefCell<HashMap<(String, String), Vec<Node>>> = RefCell::new(HashMap::new());
     /// The plugin page on screen, if one is.
     static OPEN: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
     /// Where the user last pressed a button or Enter for a plugin: its ID and the page (or
-    /// `$search`), which an `open_page` in answer needs the user to be on still.
-    static PRESSED_IN: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    /// `$search`), which an `open_page` in answer needs the user to be on still; and when.
+    static PRESSED_IN: RefCell<Option<(String, String, Instant)>> = const { RefCell::new(None) };
 }
+
+/// The longest after a press that its answer may still open a page or play songs: one later
+/// is not taken for the user's.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 
 /// A page's sidebar entry's id (`Plugins.open`).
 fn entry_id(plugin: &str, page: &str) -> String {
@@ -34,7 +43,7 @@ fn entry_id(plugin: &str, page: &str) -> String {
 }
 
 /// The app's own icon of that name, or a plain one.
-fn glyph(app: &AppWindow, name: &str) -> SharedString {
+pub(super) fn glyph(app: &AppWindow, name: &str) -> SharedString {
     let i = app.global::<Icons>();
     match name {
         "albums" => i.get_albums(),
@@ -55,14 +64,14 @@ fn glyph(app: &AppWindow, name: &str) -> SharedString {
     }
 }
 
-/// The sidebar entries of the running plugins' pages, in order, each with its plugin's name
-/// (`sidebar::refresh`): a group of the sidebar for each plugin, `plugin:<id>`.
-pub fn sidebar_entries(app: &AppWindow) -> Vec<(String, SidebarEntry)> {
+/// The sidebar entries of the running plugins' pages, by plugin in order (`sidebar::refresh`):
+/// its group's id (`plugin:<id>`), its name, and its entries.
+pub fn sidebar_entries(app: &AppWindow) -> Vec<(String, String, Vec<SidebarEntry>)> {
     let mut out = Vec::new();
     super::each_running(|m| {
-        for p in m.pages.iter().filter(|p| p.sidebar) {
-            let entry = SidebarEntry { id: entry_id(&m.id, &p.id).into(), group: format!("plugin:{}", m.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, hint: tr!("A page of {}.", m.name).into(), ..Default::default() };
-            out.push((m.name.clone(), entry));
+        let entries: Vec<SidebarEntry> = m.pages.iter().filter(|p| p.sidebar).map(|p| SidebarEntry { id: entry_id(&m.id, &p.id).into(), glyph: glyph(app, &p.icon), text: p.title.as_str().into(), page: Page::Plugin, hint: tr!("A page of {}.", m.name).into(), ..Default::default() }).collect();
+        if !entries.is_empty() {
+            out.push((format!("plugin:{}", m.id), m.name.clone(), entries));
         }
     });
     out
@@ -76,22 +85,34 @@ pub(super) fn unlisted(m: &plugin_api::Manifest) -> Option<(String, String)> {
 
 /// A press or Enter for `plugin` on its page `page`, or in its section of Search (`$search`).
 pub(super) fn pressed_in(plugin: &str, page: &str) {
-    PRESSED_IN.with(|p| *p.borrow_mut() = Some((plugin.into(), page.into())));
+    PRESSED_IN.with(|p| *p.borrow_mut() = Some((plugin.into(), page.into(), Instant::now())));
+}
+
+/// Whether the user pressed for `plugin` within [`ANSWER_WITHIN`]: what its answer may do
+/// only then.
+pub(super) fn pressed_lately(plugin: &str) -> bool {
+    PRESSED_IN.with(|p| p.borrow().as_ref().is_some_and(|(p, _, at)| p == plugin && at.elapsed() <= ANSWER_WITHIN))
 }
 
 /// The plugin's `open_page`, in answer to a press or Enter of the user's: its page opened, if
-/// the user is still where they pressed, on that page or on Search.
+/// the user is still where they pressed, on that page or on Search (or at once, for an entry
+/// of its chosen in a menu or one of its buttons).
 pub fn open_page(st: &Rc<State>, plugin: &str, page: &str) {
     let Some(app) = st.app.upgrade() else { return };
     let here = PRESSED_IN.with(|p| match p.borrow().as_ref() {
-        Some((p, from)) if p == plugin && from == plugin_api::SEARCH => app.global::<crate::Nav>().get_page() == Page::Search,
-        Some((p, from)) if p == plugin => OPEN.with(|o| o.borrow().as_ref().is_some_and(|(op, page)| op == plugin && page == from)),
+        Some((p, from, _)) if p == plugin && from == plugin_api::SEARCH => app.global::<crate::Nav>().get_page() == Page::Search,
+        // An entry of its chosen in a menu, or its button in the queue panel or on the player
+        // bar: wherever that was.
+        Some((p, from, _)) if p == plugin && (from == super::controls::MENU || from == plugin_api::QUEUE || from == plugin_api::PLAYER) => true,
+        Some((p, from, _)) if p == plugin => OPEN.with(|o| o.borrow().as_ref().is_some_and(|(op, page)| op == plugin && page == from)),
         _ => false,
     });
-    if here {
+    if !pressed_lately(plugin) {
+        super::left_out(plugin, "open_page", "it came more than 10 s after the press");
+    } else if here {
         open(st, &entry_id(plugin, page));
     } else {
-        log::info!("plugin {plugin}: open_page left out: the user had gone from where they pressed");
+        super::left_out(plugin, "open_page", "the user had gone from where they pressed");
     }
 }
 
@@ -135,6 +156,7 @@ pub fn shown(st: &Rc<State>, plugin: &str, page: String, children: Vec<Node>) {
         if !redraw(&g.get_blocks(), plugin, &children) {
             g.set_blocks(blocks(plugin, &children));
         }
+        g.set_shown(g.get_shown().wrapping_add(1));
     }
     SHOWN.with(|s| s.borrow_mut().insert(key, children));
 }
@@ -283,7 +305,9 @@ fn flatten(plugin: &str, nodes: &[Node], depth: i32, out: &mut Vec<PluginBlock>)
             Body::Tiles { tiles } => {
                 // Called by the section it is in, for a screen reader.
                 let section = out.iter().rev().find(|h| h.kind == 0 && h.depth < depth).map(|h| h.text.clone()).unwrap_or_default();
-                out.push(PluginBlock { kind: 7, text: section, tiles: plugin_tiles(plugin, tiles), ..b });
+                let pictured: usize = out.iter().filter(|h| h.kind == 7).map(|h| h.tiles.iter().filter(|t| !t.url.is_empty()).count()).sum();
+                let tiles = plugin_tiles(plugin, tiles, MAX_PICTURED.saturating_sub(pictured));
+                out.push(PluginBlock { kind: 7, text: section, tiles, ..b });
             }
         }
     }
@@ -294,15 +318,17 @@ fn plugin_buttons<'a>(buttons: impl IntoIterator<Item = &'a RowButton>) -> Model
     ModelRc::new(VecModel::from(buttons))
 }
 
-/// Each with its picture if it has come, else asked for (`images::get`).
-fn plugin_tiles(plugin: &str, tiles: &[Tile]) -> ModelRc<PluginTile> {
-    let tiles: Vec<PluginTile> = tiles.iter().map(|t| {
-        let image = super::images::get(plugin, &t.image);
+/// Each with its picture if it has come, else asked for (`images::get`); those after the first
+/// `pictured` keep their placeholder.
+fn plugin_tiles(plugin: &str, tiles: &[Tile], pictured: usize) -> ModelRc<PluginTile> {
+    let tiles: Vec<PluginTile> = tiles.iter().enumerate().map(|(i, t)| {
+        let url = if i < pictured { t.image.as_str() } else { "" };
+        let image = super::images::get(plugin, url);
         PluginTile {
             id: t.id.as_deref().unwrap_or("").into(),
             title: t.title.as_str().into(),
             line: t.line.as_str().into(),
-            url: t.image.as_str().into(),
+            url: url.into(),
             has_image: image.is_some(),
             image: image.unwrap_or_default(),
             tint: crate::covers::tint_for(&t.title),
@@ -418,5 +444,15 @@ mod tests {
         let mut out = Vec::new();
         flatten("p", &tree, 0, &mut out);
         assert_eq!((out[2].kind, out[2].text.as_str()), (7, "Picks"), "called by the section it is in");
+    }
+
+    #[test]
+    fn only_the_first_tiles_of_a_page_are_given_their_pictures() {
+        let tiles = |n: usize| serde_json::json!({"kind": "tiles", "tiles": (0..n).map(|i| serde_json::json!({"title": "T", "image": format!("https://e.test/{i}.png")})).collect::<Vec<_>>()});
+        let tree: Vec<Node> = serde_json::from_value(serde_json::json!([tiles(100), tiles(30)])).unwrap();
+        let mut out = Vec::new();
+        flatten("p", &tree, 0, &mut out);
+        let with = |b: &PluginBlock| b.tiles.iter().filter(|t| !t.url.is_empty()).count();
+        assert_eq!((with(&out[0]), with(&out[1]), out[1].tiles.row_count()), (100, MAX_PICTURED - 100, 30));
     }
 }

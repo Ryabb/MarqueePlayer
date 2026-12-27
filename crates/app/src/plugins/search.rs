@@ -49,6 +49,11 @@ pub fn searched(st: &Rc<State>, query: &str, operators: bool) {
     if NEXT.with(|n| n.replace(next.clone())) == next {
         return;
     }
+    if !super::any_running(|p| p.search) {
+        // Nothing to take away or tell: a plugin started later is told it (`told`).
+        TOLD.with(|t| *t.borrow_mut() = Some(next));
+        return;
+    }
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|t| t.borrow_mut().take());
     redraw(st);

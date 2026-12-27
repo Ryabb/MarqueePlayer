@@ -1,6 +1,6 @@
 // One global per area. Pages bind to these directly; Rust fills them
 // (`app.global::<X>()`) and handles every callback in `Actions`.
-import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock, PluginSection } from "types.slint";
+import { AlbumCard, AlbumSection, TrackRow, ShelfView, QueueRow, PlaylistRow, NamedCount, ShelfEdit, Page, ShelfLayout, MenuItemData, KeyHelp, KeyRow, LyricLine, ThemeChoice, SettingHit, MetaRow, AboutFile, AboutCredit, ArtistLink, SmartRow, EqBandRow, EqSliderPoint, EqNote, VizPresetRow, StationRow, SoundChoice, PluginRow, PluginBlock, PluginControl, PluginSection } from "types.slint";
 import { ListenTile, ListenBar, ListenRank, ListenCell, ListenGenre } from "types.slint";
 
 // The open context menu (menu.slint). Rust fills the entries and runs the chosen one.
@@ -145,11 +145,6 @@ export global Focus {
     in-out property <string> zone;
     // A sidebar playlist a drag is over (it stays open while one is), or -1.
     in-out property <int> drop-playlist: -1;
-    // Tab came to a control in the sidebar's scrolling part: its y in the window and height,
-    // and a count that changes each time, so the sidebar scrolls it into view.
-    in-out property <length> sidebar-tab-y;
-    in-out property <length> sidebar-tab-height;
-    in-out property <int> sidebar-tabs;
     // A text field has the keyboard (its TextInput sets it). Read on macOS only: the menu bar
     // then leaves the keys that edit text to the field (platform/macos/menus.rs).
     in-out property <bool> typing;
@@ -1065,6 +1060,12 @@ export global Plugins {
     in-out property <string> open;
     in-out property <string> title;
     in-out property <[PluginBlock]> blocks;
+    // One more each time the plugin shows the page on screen: its fields take its values again.
+    in-out property <int> shown;
+    // The running plugins' buttons in the queue panel's header and on the player bar
+    // (plugins/controls.rs).
+    in-out property <[PluginControl]> queue-buttons;
+    in-out property <[PluginControl]> player-buttons;
 }
 
 // Settings > Connections > Last.fm (connections/scrobble.rs).
@@ -1229,8 +1230,8 @@ export global Actions {
     callback hero-select(int, int);
     // Settings > Interface > Sidebar: an entry (its id) shown or left out.
     callback sidebar-toggle(string);
-    // A heading of the sidebar pressed: its group (or "playlists_list", "stations_list") folded
-    // away, or back.
+    // A running plugin's heading in the sidebar pressed: its entries (`plugin:<id>`) folded away,
+    // or back.
     callback sidebar-fold(string);
     callback open-playlist(int);
     // A playlist in the sidebar, ordinary or smart: play it from its first track, or shuffled.
@@ -1400,6 +1401,7 @@ export global Actions {
     callback plugin-search-pressed(string /* plugin id */, string /* node id */);
     callback plugin-search-submitted(string /* plugin id */, string /* node id */, string /* value */);
     callback plugin-search-toggled(string /* plugin id */, string /* node id */, bool /* on */);
+    callback plugin-control-pressed(string /* plugin id */, string /* where: $queue, $player */, string /* control id */);
     callback plugins-open-folder();
     // A host typed for a plugin on its row and allowed (true when it is: the field is then
     // cleared), and one of them removed.

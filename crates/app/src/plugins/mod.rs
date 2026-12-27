@@ -4,9 +4,12 @@
 //!
 //! - `artist.rs`: artist pages a plugin arranges.
 //! - `catalog.rs`: what is in the plugins folder.
+//! - `controls.rs`: what a plugin adds to the app's own places: entries in the menus of songs,
+//!   albums, artists and playlists, a button in the queue panel and on the player bar.
 //! - `images.rs`: the pictures of a plugin's tiles.
 //! - `net.rs`: a plugin's requests, through `crates/http`.
 //! - `pages.rs`: a plugin's pages, in the sidebar and on screen.
+//! - `queue.rs`: what plays from the queue and how much of it is left, and songs added to it.
 //! - `search.rs`: a plugin's section of Search.
 //! - `storage.rs`: a plugin's keys and values, in a file of its own.
 //! - `update.rs`: a plugin's updates, from where its manifest says they are published.
@@ -16,9 +19,11 @@
 
 pub mod artist;
 mod catalog;
+pub mod controls;
 mod images;
 mod net;
 pub mod pages;
+pub mod queue;
 pub mod search;
 mod storage;
 pub mod update;
@@ -30,7 +35,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-use plugin_api::{Action, Event, Manifest, Network, Permissions, ServerInfo, TrackInfo};
+use plugin_api::{Action, Event, Manifest, Network, Permissions, Place, ServerInfo, TrackInfo};
 use plugin_host::{Output, Setup, Worker};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -50,6 +55,8 @@ pub struct Grant {
     pub library: bool,
     /// It may be told what is searched for.
     pub search: bool,
+    /// It may be told what plays from the queue and how much of it is left, and add to its end.
+    pub queue: bool,
     /// It may be given hosts the user types (`user_network`).
     pub user_network: bool,
     /// The hosts the user typed for it and allowed (Settings > Connections > Plugins), as
@@ -61,11 +68,11 @@ pub struct Grant {
 impl Grant {
     /// All that a manifest asks for.
     fn of(p: &Permissions) -> Grant {
-        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search, user_network: p.user_network.is_some(), hosts: Vec::new() }
+        Grant { network: p.network.iter().map(Network::to_string).collect(), listening: p.listening, library: p.library, search: p.search, queue: p.queue, user_network: p.user_network.is_some(), hosts: Vec::new() }
     }
 
     fn covers(&self, p: &Permissions) -> bool {
-        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search) && (self.user_network || p.user_network.is_none())
+        p.network.iter().all(|n| self.network.contains(&n.to_string())) && (self.listening || !p.listening) && (self.library || !p.library) && (self.search || !p.search) && (self.queue || !p.queue) && (self.user_network || p.user_network.is_none())
     }
 
     /// What a plugin asking `p` runs with: `p`, and the hosts the user typed for it when it asks
@@ -116,11 +123,26 @@ thread_local! {
     static PLAYING: Cell<bool> = const { Cell::new(false) };
     /// The last run started, of any plugin.
     static RUNS: Cell<u64> = const { Cell::new(0) };
+    /// The lines each plugin's actions left out have had this minute.
+    static LEFT_OUT: RefCell<BTreeMap<String, plugin_host::Lines>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// Logged, at info: what `plugin` asked for left out, and why; within the lines a minute its
+/// own log may have, so a plugin asking again and again does not fill the log.
+fn left_out(plugin: &str, what: &str, why: &str) {
+    LEFT_OUT.with(|l| {
+        let mut l = l.borrow_mut();
+        let lines = l.entry(plugin.into()).or_default();
+        if lines.take(|over| log::info!("plugin {plugin}: {over}")) {
+            log::info!("plugin {plugin}: {what} left out: {why}");
+        }
+    });
 }
 
 /// At start: the plugins folder read, and the plugins the user allowed started.
 pub fn install(st: &Rc<State>) {
     let dir = st.paths.plugins();
+    update::recover(&dir);
     let (found, skipped) = catalog::scan(&dir);
     // A folder gone takes what it was allowed with it: another plugin put there later under its
     // ID is not allowed for it. Not when the folder cannot be read at all.
@@ -245,11 +267,12 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
             }
         };
         let pages = m.pages.iter().map(|p| p.id.clone()).collect();
+        let controls = m.controls.iter().filter(|c| matches!(c.place, Place::Queue | Place::Player)).map(|c| c.id.clone()).collect();
         let grant = st.settings.borrow().plugins.get(id).cloned().unwrap_or_default();
         let typed = grant.typed(&m.permissions).to_vec();
-        net::set_typed(id, typed.clone());
         e.granted = grant.granted(&m.permissions);
-        let setup = Setup { id: id.into(), wasm, storage: Box::new(storage), granted: e.granted.clone(), net: Arc::new(net::HttpNet { plugin: id.into() }), pages };
+        net::set_chosen(id, e.granted.network.contains(&Network::SignedInServer), typed.clone());
+        let setup = Setup { id: id.into(), wasm, storage: Box::new(storage), granted: e.granted.clone(), net: Arc::new(net::HttpNet { plugin: id.into() }), pages, controls };
         let of = id.to_string();
         match Worker::start(setup, move |o| output(&of, run, o)) {
             Ok(w) => {
@@ -263,7 +286,7 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
                 }
                 // What it would have been told had it run already (its worker leaves out what
                 // it is not allowed).
-                search::told().into_iter().chain(artist::on_screen(st)).for_each(|e| w.send(e));
+                search::told().into_iter().chain(artist::on_screen(st)).chain(queue::now(st)).for_each(|e| w.send(e));
                 e.worker = Some(w);
                 e.problem = None;
             }
@@ -330,7 +353,8 @@ fn forget(st: &Rc<State>, id: &str) {
     artist::forget(st, id);
     images::forget(id);
     search::forget(st, id);
-    net::set_typed(id, Vec::new());
+    controls::forget(id);
+    net::set_chosen(id, false, Vec::new());
 }
 
 /// The plugin `id`, changed in its folder (updated): read again, what it showed forgotten, and
@@ -445,12 +469,14 @@ pub fn open_folder(st: &Rc<State>) {
     }
 }
 
-/// What a plugin asks to be allowed, for Settings.
-fn asks(p: &Permissions) -> String {
+/// What a plugin asks to be allowed, and what it adds to the app's own places, for Settings.
+fn asks(m: &Manifest) -> String {
+    let p = &m.permissions;
     let mut parts = Vec::new();
     if !p.network.is_empty() {
         let hosts: Vec<String> = p.network.iter().map(|n| match n {
             Network::Host(h) => h.clone(),
+            Network::Domain(_) => n.to_string(),
             Network::SignedInServer => tr!("the server you are signed in to"),
         }).collect();
         parts.push(tr!("Reaches {}.", hosts.join(", ")));
@@ -464,8 +490,39 @@ fn asks(p: &Permissions) -> String {
     if p.search {
         parts.push(tr!("Is told what you search for."));
     }
+    if p.queue {
+        parts.push(tr!("Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."));
+    }
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
+    }
+    // Quoted by the words around them, as each language quotes; between two, the closing and
+    // opening quotes of the language too.
+    let between = tr!("\u{201d}, \u{201c}");
+    let named = |place: Place| m.controls.iter().filter(|c| c.place == place).map(|c| c.label.as_str()).collect::<Vec<_>>().join(&between);
+    let songs = named(Place::Song);
+    if !songs.is_empty() {
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of songs.", songs));
+    }
+    let albums = named(Place::Album);
+    if !albums.is_empty() {
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of albums.", albums));
+    }
+    let artists = named(Place::Artist);
+    if !artists.is_empty() {
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of artists.", artists));
+    }
+    let playlists = named(Place::Playlist);
+    if !playlists.is_empty() {
+        parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of playlists.", playlists));
+    }
+    let queue = named(Place::Queue);
+    if !queue.is_empty() {
+        parts.push(tr!("Adds the button \u{201c}{}\u{201d} to the queue.", queue));
+    }
+    let player = named(Place::Player);
+    if !player.is_empty() {
+        parts.push(tr!("Adds the button \u{201c}{}\u{201d} to the player bar.", player));
     }
     if parts.is_empty() {
         parts.push(tr!("Asks for nothing more."));
@@ -477,7 +534,7 @@ fn asks(p: &Permissions) -> String {
 /// says of itself behind More, so that its own words cannot pass for what it asks.
 fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     let m = &e.found.manifest;
-    let asks = asks(&m.permissions);
+    let asks = asks(m);
     let hint = match e.problem {
         Some(Problem::AsksMore) => format!("{} {asks}", tr!("It asks for more than you allowed. Turn it on to allow that too.")),
         Some(Problem::Failed) => format!("{} {asks}", tr!("It stopped with an error; the log says why. Turn it off and on to start it again.")),
@@ -494,8 +551,9 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
-/// switch just turned keeps the keyboard focus.
+/// switch just turned keeps the keyboard focus. Also the running plugins' buttons.
 fn show(st: &Rc<State>) {
+    controls::show(st);
     let Some(app) = st.app.upgrade() else { return };
     let settings = st.settings.borrow();
     app.global::<Plugins>().set_check_updates(settings.plugin_update_check);
@@ -515,9 +573,25 @@ fn show(st: &Rc<State>) {
 /// Whether the running plugin `id` may reach `url`'s host, as its requests may
 /// (`plugin_host::policy`): a host it was allowed, or the signed-in server for `$server`.
 fn may_reach(id: &str, url: &str) -> bool {
-    let Ok(host) = plugin_host::policy::authority(url) else { return false };
+    reach(id).is_some_and(|r| r.allows(url))
+}
+
+/// What the running plugin `id` may reach, to check addresses with off the UI thread.
+fn reach(id: &str) -> Option<Reach> {
     let server = SERVER.with(|s| s.borrow().as_ref().and_then(|s| s.url.as_deref()).and_then(|u| plugin_host::policy::authority(u).ok()));
-    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && e.found.manifest.id == id && e.granted.may_reach(&host, server.as_deref())))
+    PLUGINS.with(|p| p.borrow().iter().find(|e| e.worker.is_some() && e.found.manifest.id == id).map(|e| Reach { granted: e.granted.clone(), server }))
+}
+
+/// A running plugin's network as it was allowed, and the signed-in server's host then.
+struct Reach {
+    granted: Permissions,
+    server: Option<String>,
+}
+
+impl Reach {
+    fn allows(&self, url: &str) -> bool {
+        plugin_host::policy::authority(url).is_ok_and(|host| self.granted.may_reach(&host, self.server.as_deref()))
+    }
 }
 
 fn current_server() -> Option<ServerInfo> {
@@ -528,13 +602,25 @@ fn workers(f: impl Fn(&Worker)) {
     PLUGINS.with(|p| p.borrow().iter().filter_map(|e| e.worker.as_ref()).for_each(f));
 }
 
+/// Whether a plugin runs that was allowed what `f` says.
+fn any_running(f: impl Fn(&Permissions) -> bool) -> bool {
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.worker.is_some() && f(&e.granted)))
+}
+
+/// Whether the plugin `id` runs, allowed what `f` says.
+fn allows(id: &str, f: impl Fn(&Permissions) -> bool) -> bool {
+    PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.worker.is_some() && f(&e.granted)))
+}
+
 fn language() -> Event {
     Event::LanguageChanged { language: marquee_i18n::current().code.into() }
 }
 
-/// The app's language changed (`language::choose`): each plugin told, to write its own text in it.
-pub fn language_changed() {
+/// The app's language changed (`language::choose`): each plugin told, to write its own text in
+/// it, and its rows in Settings and the tips of its buttons written again in the app's.
+pub fn language_changed(st: &Rc<State>) {
     workers(|w| w.send(language()));
+    show(st);
 }
 
 /// Signed in, to another server, or out: each plugin told, once per change.
@@ -542,6 +628,7 @@ pub fn server_changed() {
     let server = current_server();
     if SERVER.with(|s| s.replace(server.clone())) != server {
         net::set_server(server.as_ref().and_then(|s| s.url.as_deref()));
+        images::server_changed();
         workers(|w| w.server_changed(server.clone()));
     }
 }
@@ -561,14 +648,18 @@ fn info(t: &library::Track) -> TrackInfo {
 /// A track of the queue started (`playback::tick`; a station's never come here).
 pub fn track_started(t: &library::Track) {
     PLAYING.with(|p| p.set(true));
-    let e = Event::TrackStarted { track: info(t) };
-    workers(|w| w.send(e.clone()));
+    if any_running(|p| p.listening) {
+        let e = Event::TrackStarted { track: info(t) };
+        workers(|w| w.send(e.clone()));
+    }
 }
 
 /// A track's play counted (`playback::count_listening`).
 pub fn play_counted(t: &library::Track) {
-    let e = Event::PlayCounted { track: info(t) };
-    workers(|w| w.send(e.clone()));
+    if any_running(|p| p.listening) {
+        let e = Event::PlayCounted { track: info(t) };
+        workers(|w| w.send(e.clone()));
+    }
 }
 
 /// The player is playing or not, at each tick: `paused` and `resumed` when that changes.
@@ -588,14 +679,14 @@ fn current(id: &str, run: u64) -> bool {
     PLUGINS.with(|p| p.borrow().iter().any(|e| e.found.manifest.id == id && e.run == run && e.worker.is_some()))
 }
 
-/// What the worker of `id`'s `run` hands over, on its thread; on the UI thread, left out unless
-/// that run is still the plugin's (`current`).
 /// What each plugin's worker handed over that the window has not taken yet, by ID, with the run
 /// it is from. One post at a time takes it, however fast a plugin answers, so a plugin that
 /// answers faster than the window can draw does not queue up work (or memory) without end:
 /// what it showed meanwhile is only the last of each (`plugin_host::keep_last`).
 static WAITING: Mutex<BTreeMap<String, (u64, Vec<Action>)>> = Mutex::new(BTreeMap::new());
 
+/// What the worker of `id`'s `run` hands over, on its thread; on the UI thread, left out unless
+/// that run is still the plugin's (`current`).
 fn output(id: &str, run: u64, o: Output) {
     match o {
         Output::Actions(actions) => {
@@ -622,6 +713,10 @@ fn output(id: &str, run: u64, o: Output) {
                         Action::ArrangeArtist { artist, sections } => artist::arranged(st, &id, artist, sections),
                         Action::ShowSearch { query, children } => search::shown(st, &id, query, children),
                         Action::OpenPage { page } => pages::open_page(st, &id, &page),
+                        // Checked by the worker too: the actions that change what the user has.
+                        Action::QueueAdd { queue: told, remote_ids } if allows(&id, |p| p.queue) => queue::add(st, &id, told, remote_ids),
+                        Action::QueuePlay { remote_ids } if allows(&id, |p| p.queue) => queue::play(st, &id, remote_ids),
+                        Action::SetControl { id: control, on } => controls::set(st, &id, &control, on),
                         _ => {}
                     }
                 }
@@ -686,6 +781,7 @@ mod tests {
         assert!(!all.covers(&manifest("listening = true").permissions));
         assert!(!all.covers(&manifest("library = \"read\"").permissions) && some.covers(&manifest("library = \"read\"").permissions));
         assert!(!some.covers(&manifest("search = true").permissions) && Grant { search: true, ..Grant::default() }.covers(&manifest("search = true").permissions));
+        assert!(!some.covers(&manifest("queue = true").permissions) && Grant { queue: true, ..Grant::default() }.covers(&manifest("queue = true").permissions));
         assert!(Grant::of(&m.permissions).covers(&m.permissions));
         assert!(Grant::default().covers(&manifest("").permissions));
     }

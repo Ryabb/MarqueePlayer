@@ -25,8 +25,8 @@ const KEPT: usize = 256;
 struct Open {
     key: String,
     name: String,
-    own: Vec<Album>,
-    appears: Vec<Album>,
+    /// Its albums, kept only while a plugin runs (`on_screen` reads them again otherwise).
+    albums: Option<(Vec<Album>, Vec<Album>)>,
 }
 
 thread_local! {
@@ -39,10 +39,12 @@ thread_local! {
 }
 
 /// An artist's page opened (`views::fill_artist`): its sections as last arranged, and the
-/// plugins told.
-pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
-    let event = told(key, name, &own, &appears);
-    super::workers(|w| w.send(event.clone()));
+/// plugins told, of an artist in the library (`name`).
+pub fn opened(key: &str, name: Option<&str>, own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
+    let Some(name) = name else {
+        OPEN.with(|o| *o.borrow_mut() = None);
+        return unarranged(own, appears);
+    };
     TOLD.with(|t| {
         let mut t = t.borrow_mut();
         if t.len() >= KEPT && !t.contains(key) {
@@ -50,10 +52,26 @@ pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Ve
         }
         t.insert(key.into());
     });
+    // With no plugin running, the page as the app has it, nothing copied.
+    if !super::any_running(|_| true) {
+        OPEN.with(|o| *o.borrow_mut() = Some(Open { key: key.into(), name: name.into(), albums: None }));
+        return unarranged(own, appears);
+    }
+    if super::any_running(|p| p.library) {
+        let event = told(key, name, &own, &appears);
+        super::workers(|w| w.send(event.clone()));
+    }
     let groups = ARRANGED.with(|a| a.borrow().get(key).map(|(_, g)| g.clone())).unwrap_or_default();
     let sections = arrange(&groups, &own, &appears);
-    OPEN.with(|o| *o.borrow_mut() = Some(Open { key: key.into(), name: name.into(), own, appears }));
+    OPEN.with(|o| *o.borrow_mut() = Some(Open { key: key.into(), name: name.into(), albums: Some((own, appears)) }));
     sections
+}
+
+/// The page's own two sections, Albums and Appears on.
+fn unarranged(own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
+    let mut out = vec![(tr!("Albums"), own), (tr!("Appears on"), appears)];
+    out.retain(|(_, albums)| !albums.is_empty());
+    out
 }
 
 fn told(key: &str, name: &str, own: &[Album], appears: &[Album]) -> Event {
@@ -68,7 +86,16 @@ pub(super) fn on_screen(st: &Rc<State>) -> Option<Event> {
     if app.global::<crate::Nav>().get_page() != crate::Page::Artist {
         return None;
     }
-    OPEN.with(|o| o.borrow().as_ref().map(|o| told(&o.key, &o.name, &o.own, &o.appears)))
+    OPEN.with(|o| {
+        let mut o = o.borrow_mut();
+        let o = o.as_mut()?;
+        if o.albums.is_none() {
+            let artist = library::query::find_artist(&st.db, &o.key).ok().flatten()?;
+            o.albums = library::query::artist_albums(&st.db, artist.id).ok();
+        }
+        let (own, appears) = o.albums.as_ref()?;
+        Some(told(&o.key, &o.name, own, appears))
+    })
 }
 
 /// A plugin's `arrange_artist`: kept, and drawn if that artist's page is the one open.
@@ -82,12 +109,12 @@ pub fn arranged(st: &Rc<State>, plugin: &str, artist: String, groups: Vec<AlbumG
 /// earlier plugin arranges it.
 fn keep(plugin: &str, artist: &str, groups: &[AlbumGroup]) -> bool {
     if !TOLD.with(|t| t.borrow().contains(artist)) {
-        log::info!("plugin {plugin}: arrange_artist left out: an artist whose page was not opened");
+        super::left_out(plugin, "arrange_artist", "an artist whose page was not opened");
         return false;
     }
     let earlier = ARRANGED.with(|a| a.borrow().get(artist).is_some_and(|(by, _)| by != plugin && super::order(by) < super::order(plugin)));
     if earlier {
-        log::info!("plugin {plugin}: arrange_artist left out: an earlier plugin arranges that artist");
+        super::left_out(plugin, "arrange_artist", "an earlier plugin arranges that artist");
         return false;
     }
     ARRANGED.with(|a| {
@@ -116,7 +143,7 @@ pub fn forget(st: &Rc<State>, plugin: &str) {
 }
 
 fn redraw(st: &Rc<State>, this: impl Fn(&str) -> bool, groups: &[AlbumGroup]) {
-    let sections = OPEN.with(|o| o.borrow().as_ref().filter(|o| this(&o.key)).map(|o| arrange(groups, &o.own, &o.appears)));
+    let sections = OPEN.with(|o| o.borrow().as_ref().filter(|o| this(&o.key)).and_then(|o| o.albums.as_ref()).map(|(own, appears)| arrange(groups, own, appears)));
     if let Some(sections) = sections {
         crate::views::show_artist_sections(st, sections);
     }
@@ -160,7 +187,7 @@ mod tests {
     fn only_an_artist_the_plugins_were_told_of_is_arranged() {
         let groups = [AlbumGroup { title: "Singles".into(), albums: vec![1] }];
         assert!(!keep("p", "n:never opened", &groups));
-        opened("n:opened", "Opened", vec![album(1)], vec![]);
+        opened("n:opened", Some("Opened"), vec![album(1)], vec![]);
         assert!(keep("p", "n:opened", &groups));
         assert!(ARRANGED.with(|a| a.borrow().contains_key("n:opened") && !a.borrow().contains_key("n:never opened")));
     }

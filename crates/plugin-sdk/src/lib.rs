@@ -28,8 +28,8 @@ mod host;
 pub mod ui;
 
 pub use host::{Level, Refused, debug, error, info, log, now, random, storage, warn};
-pub use plugin_api::message::MAX_ACTIONS;
-pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, SEARCH, ServerInfo, TrackInfo, label, valid_key};
+pub use plugin_api::message::{MAX_ACTIONS, MAX_AHEAD, MAX_CHOSEN, MAX_QUEUE_ADD};
+pub use plugin_api::{API, Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, PLAYER, QUEUE, SEARCH, ServerInfo, TrackInfo, label, valid_key};
 
 /// A plugin: made with [`Default`] before the first event (`started`), then sent each event in
 /// turn, never two at once. The actions it answers with are carried out in order.
@@ -75,9 +75,32 @@ pub fn show_page(page: impl Into<String>, children: Vec<ui::Node>) -> Action {
 }
 
 /// The page `page` opened on screen, as its sidebar entry would; the app takes it only in answer
-/// to a `pressed` or `submitted` (a "Sign in" button opening a page kept out of the sidebar).
+/// to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` (a "Sign in" button opening a
+/// page kept out of the sidebar).
 pub fn open_page(page: impl Into<String>) -> Action {
     Action::OpenPage { page: page.into() }
+}
+
+/// Songs added to the end of the queue `queue` (as the last `queue_changed` told it), by the music
+/// server's IDs: 1 to [`MAX_QUEUE_ADD`], one at a time and at most one a second, none while
+/// [`MAX_AHEAD`] tracks are ahead. Answered with `queue_added`, which names the IDs the library
+/// does not have, or `refused`. Needs the `queue` permission.
+pub fn queue_add(queue: u64, remote_ids: impl IntoIterator<Item = impl Into<String>>) -> Action {
+    Action::QueueAdd { queue, remote_ids: remote_ids.into_iter().map(Into::into).collect() }
+}
+
+/// Songs played in place of the queue, from the first, by the music server's IDs (1 to
+/// [`MAX_QUEUE_ADD`]); the app takes it only in answer to a `pressed`, `submitted`,
+/// `menu_chosen` or `songs_chosen` (a Play button on a mix, "Start radio" in the menu of a
+/// song or an album). Answered with `queue_added` for the queue it then is, which names the IDs
+/// the library does not have, or `refused`. Needs the `queue` permission.
+pub fn queue_play(remote_ids: impl IntoIterator<Item = impl Into<String>>) -> Action {
+    Action::QueuePlay { remote_ids: remote_ids.into_iter().map(Into::into).collect() }
+}
+
+/// Its button `id` (`[[controls]]`) shown on, as a switch is, or off.
+pub fn set_control(id: impl Into<String>, on: bool) -> Action {
+    Action::SetControl { id: id.into(), on }
 }
 
 /// Makes `$plugin` (a [`Plugin`]) the module's: on `wasm32` it exports `mp_alloc`, `mp_free` and
@@ -229,6 +252,51 @@ mod tests {
         assert!(serde_json::to_string(&[arranged, searched]).unwrap().contains(r#""round":true"#));
         assert!(SEARCH.starts_with('$') && MAX_QUERY > 2 && ui::MAX_VALUE > MAX_QUERY);
         let _: fn(&AlbumInfo) -> &str = |a| &a.title;
+    }
+
+    #[test]
+    fn a_plugin_that_keeps_the_queue_going_is_made_with_this_crate_alone() {
+        #[derive(Default)]
+        struct TopUp;
+        impl Plugin for TopUp {
+            fn event(&mut self, event: Event) -> Vec<Action> {
+                match event {
+                    Event::QueueChanged { queue, ahead: 0..2, repeat: false, current: Some(_), .. } => vec![queue_add(queue, ["s-1", "s-2"])],
+                    _ => vec![],
+                }
+            }
+        }
+        let told = r#"{"type":"queue_changed","queue":7,"ahead":1,"repeat":false,"current":{"title":"T","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":3,"remote_id":"s-0"}}"#;
+        assert_eq!(reply(&mut TopUp, told), [Action::QueueAdd { queue: 7, remote_ids: vec!["s-1".into(), "s-2".into()] }]);
+        assert!(reply(&mut TopUp, r#"{"type":"queue_added","queue":7,"added":1,"missing":["s-2"]}"#).is_empty());
+        assert!(told.len() > MAX_AHEAD && MAX_AHEAD > MAX_QUEUE_ADD);
+    }
+
+    #[test]
+    fn a_plugin_that_plays_a_mix_at_a_press_is_made_with_this_crate_alone() {
+        #[derive(Default)]
+        struct Mix;
+        impl Plugin for Mix {
+            fn event(&mut self, event: Event) -> Vec<Action> {
+                match event {
+                    Event::Pressed { id, .. } if id == "play" => vec![queue_play(["s-1", "s-2"])],
+                    // Its button in the queue panel, a switch.
+                    Event::Pressed { page, id } if page == QUEUE && id == "keep" => vec![set_control("keep", true)],
+                    // Its entry in the menu of a song: radio from that song.
+                    Event::MenuChosen { id, track } if id == "radio" => track.remote_id.map(|s| queue_play([s])).into_iter().collect(),
+                    // Its entry in the menu of an album: its songs, the last first.
+                    Event::SongsChosen { tracks, .. } => vec![queue_play(tracks.into_iter().rev().filter_map(|t| t.remote_id))],
+                    _ => vec![],
+                }
+            }
+        }
+        let pressed = r#"{"type":"pressed","page":"mix","id":"play"}"#;
+        assert_eq!(reply(&mut Mix, pressed), [Action::QueuePlay { remote_ids: vec!["s-1".into(), "s-2".into()] }]);
+        let chosen = r#"{"type":"menu_chosen","id":"radio","track":{"title":"T","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":3,"remote_id":"s-0"}}"#;
+        assert_eq!(reply(&mut Mix, chosen), [Action::QueuePlay { remote_ids: vec!["s-0".into()] }]);
+        let album = r#"{"type":"songs_chosen","id":"mix","place":"album","name":"B","remote_id":"al-1","tracks":[{"title":"T","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":3,"remote_id":"s-0"},{"title":"U","artist":"A","album":"B","album_artist":"A","duration":1.0,"library_id":4,"remote_id":"s-1"}]}"#;
+        assert_eq!(reply(&mut Mix, album), [Action::QueuePlay { remote_ids: vec!["s-1".into(), "s-0".into()] }]);
+        assert_eq!(reply(&mut Mix, r#"{"type":"pressed","page":"$queue","id":"keep"}"#), [Action::SetControl { id: "keep".into(), on: true }]);
     }
 
     #[test]

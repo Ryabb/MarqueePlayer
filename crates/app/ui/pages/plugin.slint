@@ -147,13 +147,16 @@ export component PluginBlocks inherits VerticalLayout {
                 clicked => { root.pressed(btn.id); }
             }
         }
-        // What it holds is the plugin's `value` each time the page is drawn.
+        // What it holds is the plugin's `value` each time the page is drawn: typing ends the
+        // binding, so each show_page puts it back (`Plugins.shown`).
         if b.kind == 4: VerticalLayout {
             spacing: 6px;
             if b.text != "": Text { text: b.text; font-size: Theme.font-body; font-weight: 600; color: Theme.text; wrap: word-wrap; accessible-role: none; }
             HorizontalLayout {
                 alignment: start;
                 LineField {
+                    property <int> shown: Plugins.shown;
+                    changed shown => { self.text = b.value; }
                     preferred-width: 420px;
                     text: b.value;
                     placeholder: b.note;

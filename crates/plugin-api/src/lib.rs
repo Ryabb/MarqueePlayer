@@ -14,15 +14,15 @@ pub mod message;
 pub mod ui;
 
 #[cfg(feature = "manifest")]
-pub use manifest::{Manifest, ManifestError, Network, PageDecl, Permissions, Update};
-pub use message::{Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, Reply, SEARCH, ServerInfo, TrackInfo};
+pub use manifest::{ControlDecl, Manifest, ManifestError, Network, PageDecl, Permissions, Place, Update};
+pub use message::{Action, AlbumGroup, AlbumInfo, Event, HttpMethod, HttpRequest, HttpResult, MAX_QUERY, PLAYER, QUEUE, Reply, SEARCH, ServerInfo, TrackInfo};
 
 /// The API this app speaks. A manifest's `api` above it needs a newer app.
 pub const API: u32 = 1;
 
 /// A plugin's text as the app shows it: without [`unseen`] characters, each run of control
 /// characters and spaces one space (so words do not run together), trimmed, at most `limit`
-/// characters.
+/// characters; empty if none of them is seen.
 pub fn label(s: &str, limit: usize) -> String {
     let mut out = String::new();
     for c in s.chars().filter(|&c| !unseen(c)) {
@@ -31,7 +31,14 @@ pub fn label(s: &str, limit: usize) -> String {
             out.push(if space { ' ' } else { c });
         }
     }
-    out.chars().take(limit).collect::<String>().trim_end().to_string()
+    let out = out.chars().take(limit).collect::<String>().trim_end().to_string();
+    if out.chars().any(seen) { out } else { String::new() }
+}
+
+/// Drawn as something: not a space, nor what only changes the characters beside it (the
+/// joiners, variation selectors, tags), nor the braille blank.
+fn seen(c: char) -> bool {
+    !(c.is_whitespace() || matches!(c, '\u{180b}'..='\u{180f}' | '\u{200c}' | '\u{200d}' | '\u{2800}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}'))
 }
 
 /// Format characters that are not seen but change how the text around them reads: the
@@ -62,6 +69,9 @@ mod tests {
         assert_eq!(label("\u{200b} Name", 80), "Name");
         assert_eq!(label("\u{200b} \u{3164}", 80), "", "nothing but what is not seen");
         assert_eq!(label("👩\u{200d}💻", 80), "👩\u{200d}💻");
+        for blank in ["\u{200d}", "\u{200c}\u{200d}", "\u{2800}", "\u{e0041}\u{e0042}", "\u{fe0f} \u{7}\u{200b}"] {
+            assert_eq!(label(blank, 80), "", "{blank:?} is drawn as nothing");
+        }
     }
 
     #[test]
