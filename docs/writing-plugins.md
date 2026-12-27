@@ -282,7 +282,7 @@ seconds, 30 when left out; it is rounded up to 5, 10, 15, 30, 60, 120 or 300. A 
 sent, but logged and answered `refused`, when:
 
 - it goes to any other host, or its address holds a user name or password, a `#` before its
-  path, or is longer than 8192 characters;
+  path, or is longer than 8192 bytes;
 - it has more than 32 headers, a header name of anything but letters, digits and `-`, a
   header that says where it goes or how it is framed and carried (`Host`, `Content-Length`,
   `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Expect`, `Keep-Alive`, any
