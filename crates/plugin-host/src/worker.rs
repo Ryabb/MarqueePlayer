@@ -73,6 +73,7 @@ pub struct Worker {
     behind: Arc<(AtomicUsize, AtomicUsize)>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    granted: Permissions,
 }
 
 struct Timer {
@@ -118,7 +119,7 @@ impl Worker {
         let (out, own): (Out, _) = (Arc::new(out), tx.clone());
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, behind) = (stop.clone(), Arc::new((AtomicUsize::new(0), AtomicUsize::new(0))));
-        let waiting = behind.clone();
+        let (waiting, granted) = (behind.clone(), setup.granted.clone());
         let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || {
             // A fault of the app's own on this thread (the panic is logged as any is) still
             // ends the run as the app expects: failed, then stopped.
@@ -130,7 +131,7 @@ impl Worker {
                 }));
             }
         })?;
-        Ok(Worker { tx, behind, stop, thread: Some(thread) })
+        Ok(Worker { tx, behind, stop, thread: Some(thread), granted })
     }
 
     /// Tells the worker to stop without waiting for it: what is still queued is left, as are
@@ -143,6 +144,11 @@ impl Worker {
     }
 
     pub fn send(&self, event: Event) {
+        // What the plugin is not allowed is left out here, so it takes none of the room the
+        // user's presses need.
+        if !allowed(&event, &self.granted) {
+            return;
+        }
         if counted(&event) && self.behind.0.fetch_add(1, Ordering::Relaxed) >= MAX_BEHIND {
             self.behind.0.fetch_sub(1, Ordering::Relaxed);
             self.behind.1.fetch_add(1, Ordering::Relaxed);
@@ -170,6 +176,11 @@ impl Drop for Worker {
 
 /// Whether `e` counts towards `MAX_BEHIND`: not an answer to what the plugin did, which it may
 /// be waiting for.
+/// Whether a plugin allowed `granted` is told `e`.
+fn allowed(e: &Event, granted: &Permissions) -> bool {
+    !(e.is_listening() && !granted.listening || e.is_library() && !granted.library || e.is_search() && !granted.search || e.is_queue() && !granted.queue)
+}
+
 fn counted(e: &Event) -> bool {
     !matches!(e, Event::QueueAdded { .. } | Event::Refused { .. })
 }
@@ -206,10 +217,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             }
         }
         ok = match msg {
-            Ok(Msg::Event(e)) if e.is_listening() && !run.granted.listening => true,
-            Ok(Msg::Event(e)) if e.is_library() && !run.granted.library => true,
-            Ok(Msg::Event(e)) if e.is_search() && !run.granted.search => true,
-            Ok(Msg::Event(e)) if e.is_queue() && !run.granted.queue => true,
+            Ok(Msg::Event(e)) if !allowed(&e, &run.granted) => true,
             Ok(Msg::Event(e)) => {
                 // The app's answer to its `queue_add`: another may follow.
                 let answer = match &e {

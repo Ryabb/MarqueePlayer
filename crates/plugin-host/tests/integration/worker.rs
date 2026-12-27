@@ -604,6 +604,18 @@ fn a_fault_of_the_app_s_own_on_the_thread_still_ends_the_run() {
 }
 
 #[test]
+fn events_a_plugin_is_not_allowed_take_no_room() {
+    let (w, rx) = start(echo(r#"{"actions": []}"#));
+    until(&rx, logged("started"));
+    for _ in 0..4 * MAX_BEHIND {
+        w.send(Event::Paused);
+    }
+    w.send(Event::Pressed { page: "p".into(), id: "go".into() });
+    let seen = until(&rx, logged(r#""type":"pressed""#));
+    assert!(logs(&seen).iter().all(|l| !l.contains("left out")), "{:?}", logs(&seen));
+}
+
+#[test]
 fn timers_fire_while_events_keep_coming() {
     // Sets its timer at `started` (the message's tenth byte is its type's first letter); takes a
     // while over each other event, so they come faster than it answers them.
