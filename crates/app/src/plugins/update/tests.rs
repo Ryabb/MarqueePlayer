@@ -37,6 +37,7 @@ fn versions_compare_as_numbers() {
     assert!(later(&numbers("1.10").unwrap(), &numbers("1.9").unwrap()));
     assert!(later(&numbers("1.0.1").unwrap(), &numbers("1").unwrap()));
     assert!(!later(&numbers("1.0.0").unwrap(), &numbers("1").unwrap()));
+    assert!(is_later("v1.1", "1.0") && !is_later("v1.0", "1.0") && !is_later("v2", "1.0-beta"));
     for v in ["", "1.0-beta", "1..2", "1.2.3.4.5", "+1", "next"] {
         assert_eq!(numbers(v), None, "{v}");
     }

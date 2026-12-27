@@ -65,7 +65,7 @@ fn newer(status: u16, body: &str, installed: &str) -> Option<String> {
     let json: serde_json::Value = serde_json::from_str(body).ok()?;
     let flagged = |k: &str| json.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
     let tag = json.get("tag_name")?.as_str()?.trim();
-    (!flagged("draft") && !flagged("prerelease") && later(&numbers(tag)?, &numbers(installed)?)).then(|| tag.to_string())
+    (!flagged("draft") && !flagged("prerelease") && is_later(tag, installed)).then(|| tag.to_string())
 }
 
 /// What its row offers: the version out (empty: none), and whether it is being updated.
@@ -82,7 +82,10 @@ pub fn set_checking(st: &Rc<State>, on: bool) {
         OFFERS.with(|o| o.borrow_mut().clear());
     }
     super::show(st);
-    check_if_due(st);
+    // Asked at once, as Settings says, though the last check was within the day.
+    if on {
+        check(st);
+    }
 }
 
 /// The daily check (from `updates::check_if_due`, at start and each hour), when on and due.
@@ -142,16 +145,24 @@ fn checked(st: &Rc<State>, answered: bool, found: BTreeMap<String, String>) {
         st.save_settings_soon();
     }
     if st.settings.borrow().plugin_update_check {
+        // One updated while this check ran is already at what it found.
+        let installed: BTreeMap<String, String> = super::found().into_iter().map(|f| (f.manifest.id, f.manifest.version)).collect();
+        let found = found.into_iter().filter(|(id, tag)| installed.get(id).is_some_and(|v| is_later(tag, v))).collect();
         OFFERS.with(|o| *o.borrow_mut() = found);
         super::show(st);
     }
+}
+
+/// Whether the release `tag` is later than the version `installed`.
+fn is_later(tag: &str, installed: &str) -> bool {
+    numbers(tag).zip(numbers(installed)).is_some_and(|(t, i)| later(&t, &i))
 }
 
 /// Update, clicked on the plugin `id`'s row: its release downloaded and checked off the UI
 /// thread (`mp-plugin-update`), then put in its place.
 pub fn update(st: &Rc<State>, id: &str) {
     let Some(tag) = OFFERS.with(|o| o.borrow().get(id).cloned()) else { return };
-    let Some(found) = super::found().into_iter().find(|f| f.manifest.id == id) else { return };
+    let Some(found) = super::found().into_iter().find(|f| f.manifest.id == id && is_later(&tag, &f.manifest.version)) else { return };
     let Some(repo) = found.manifest.update.as_ref().map(|u| u.repository.clone()) else { return };
     let root = crate::updates::api_root();
     if crate::bench_run() && root == crate::updates::API {
