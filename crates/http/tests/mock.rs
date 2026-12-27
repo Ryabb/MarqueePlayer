@@ -313,11 +313,13 @@ fn a_checked_download_follows_redirects_only_to_the_addresses_allowed() {
     let to = there.clone();
     let (url, _) = serve("/p.png", move |_, c| write_head(c, "302 Found", &[format!("Location: {to}"), "Content-Length: 0".into()]));
     let mut sink = Keep::default();
-    let d = http_client::download_checked(&get(&url, &[], 5000), &mut sink, &|u: &str| u == there).unwrap();
+    let d = http_client::download_checked(&get(&url, &[], 5000), &mut sink, &|u: &str| u == url || u == there).unwrap();
     assert_eq!((d.head.status, sink.body.as_slice()), (200, &b"ok"[..]));
     let asked = there_seen.lock().unwrap().len();
     assert!(http_client::download_checked(&get(&url, &[], 5000), &mut Keep::default(), &|u: &str| u == url).is_err());
     assert_eq!(there_seen.lock().unwrap().len(), asked, "the address not allowed is never asked");
+    assert!(http_client::download_checked(&get(&there, &[], 5000), &mut Keep::default(), &|u: &str| u == url).is_err());
+    assert_eq!(there_seen.lock().unwrap().len(), asked, "nor when it is the first");
 }
 
 #[test]

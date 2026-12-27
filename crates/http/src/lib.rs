@@ -378,10 +378,13 @@ pub fn download_same_server(req: &Request, sink: &mut dyn Sink) -> Result<Downlo
     download_with_policy(req, sink, true, None)
 }
 
-/// Like [`download`], but follows each redirect here, only to an address `allowed` takes and
-/// never from https to http; one elsewhere is an error (a plugin's picture: each host it is
-/// sent to checked as the first was).
+/// Like [`download`], but only from an address `allowed` takes, following each redirect here,
+/// only to another it takes and never from https to http; one elsewhere is an error (a
+/// plugin's picture: each host it is sent to checked as the first was).
 pub fn download_checked(req: &Request, sink: &mut dyn Sink, allowed: &dyn Fn(&str) -> bool) -> Result<Download, HttpError> {
+    if !allowed(req.url) {
+        return Err(HttpError::Network("an address it may not reach".into()));
+    }
     download_with_policy(req, sink, false, Some(allowed))
 }
 
