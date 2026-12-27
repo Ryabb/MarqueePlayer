@@ -4219,6 +4219,10 @@ msgstr ""
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr ""
 
+#: crates/app/src/plugins/mod.rs
+msgid "comes with Marquee Player"
+msgstr ""
+
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
 msgstr ""
@@ -8286,6 +8290,18 @@ msgid "Once a day, GitHub is asked whether a plugin you turned on that names whe
 msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Back to the plugins"
+msgstr ""
+
+#: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
 msgstr ""
 
@@ -8307,14 +8323,6 @@ msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
-msgstr ""
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Open {}"
-msgstr ""
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Version {} is out"
 msgstr ""
 
 #: crates/app/ui/pages/settings/connections.slint

@@ -4190,6 +4190,10 @@ msgstr "它要求的超出你允許的範圍。開啟它即可一併允許。"
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "它因錯誤而停止；原因請見記錄檔。關閉再開啟即可重新啟動。"
 
+#: crates/app/src/plugins/mod.rs
+msgid "comes with Marquee Player"
+msgstr "隨 Marquee Player 提供"
+
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
 msgstr "{} 的頁面。"
@@ -8224,6 +8228,18 @@ msgid "Once a day, GitHub is asked whether a plugin you turned on that names whe
 msgstr "每天詢問 GitHub 一次，看你已開啟且註明了更新發布位置的外掛程式是否有新版本。在你按一下「更新」之前不會安裝任何內容。"
 
 #: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "版本 {} 已發布"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "開啟 {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Back to the plugins"
+msgstr "返回外掛程式"
+
+#: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
 msgstr "名稱或位址，需要時加上連接埠。它只連線你在這裡允許的主機。"
 
@@ -8246,14 +8262,6 @@ msgstr "不再讓 {} 連線 {}"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
 msgstr "{} 的頁面，不在側邊欄中。"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Open {}"
-msgstr "開啟 {}"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Version {} is out"
-msgstr "版本 {} 已發布"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."

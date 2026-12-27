@@ -4190,6 +4190,10 @@ msgstr "許可した以上のものを求めています。それも許可する
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "エラーで停止しました。理由はログにあります。もう一度起動するにはオフにしてからオンにしてください。"
 
+#: crates/app/src/plugins/mod.rs
+msgid "comes with Marquee Player"
+msgstr "Marquee Player に付属"
+
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
 msgstr "{} のページです。"
@@ -8224,6 +8228,18 @@ msgid "Once a day, GitHub is asked whether a plugin you turned on that names whe
 msgstr "1日に1回、オンにしたプラグインのうちアップデートの公開先を示しているものに新しいバージョンがあるかを GitHub に問い合わせます。「アップデート」をクリックするまで何もインストールされません。"
 
 #: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "バージョン {} が公開されています"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "{} を開く"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Back to the plugins"
+msgstr "プラグインに戻る"
+
+#: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
 msgstr "名前またはアドレス（必要ならポートも）。ここで許可したものだけに接続します。"
 
@@ -8246,14 +8262,6 @@ msgstr "{} が {} に接続しないようにする"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
 msgstr "サイドバーに出さない {} のページです。"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Open {}"
-msgstr "{} を開く"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Version {} is out"
-msgstr "バージョン {} が公開されています"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."

@@ -4252,6 +4252,10 @@ msgstr "Он просит больше, чем вы разрешили. Вклю
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Он остановился с ошибкой; причина в журнале. Выключите и снова включите его, чтобы запустить заново."
 
+#: crates/app/src/plugins/mod.rs
+msgid "comes with Marquee Player"
+msgstr "входит в Marquee Player"
+
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
 msgstr "Страница плагина {}."
@@ -8352,6 +8356,18 @@ msgid "Once a day, GitHub is asked whether a plugin you turned on that names whe
 msgstr "Раз в день у GitHub спрашивается, есть ли более новая версия у включённого вами плагина, который указывает, где публикуются его обновления. Ничего не устанавливается, пока вы не нажмёте «Обновить»."
 
 #: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "Вышла версия {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Открыть {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Back to the plugins"
+msgstr "Назад к плагинам"
+
+#: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
 msgstr "Имя или адрес, с портом, если он нужен. Плагин обращается только к тому, что вы здесь разрешите."
 
@@ -8374,14 +8390,6 @@ msgstr "Запретить {} обращаться к {}"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
 msgstr "Страница плагина {}, которой нет на боковой панели."
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Open {}"
-msgstr "Открыть {}"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Version {} is out"
-msgstr "Вышла версия {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."

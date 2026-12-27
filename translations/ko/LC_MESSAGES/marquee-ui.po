@@ -4190,6 +4190,10 @@ msgstr "허용한 것보다 더 많은 것을 요구합니다. 그것도 허용�
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "오류로 멈췄습니다. 이유는 로그에 있습니다. 다시 시작하려면 껐다가 켜세요."
 
+#: crates/app/src/plugins/mod.rs
+msgid "comes with Marquee Player"
+msgstr "Marquee Player에 포함"
+
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
 msgstr "{}의 페이지입니다."
@@ -8224,6 +8228,18 @@ msgid "Once a day, GitHub is asked whether a plugin you turned on that names whe
 msgstr "하루에 한 번, 켜 둔 플러그인 중 업데이트를 게시하는 곳을 밝힌 플러그인에 새 버전이 있는지 GitHub에 묻습니다. 업데이트를 클릭하기 전에는 아무것도 설치되지 않습니다."
 
 #: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "새 버전 {} 출시"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "{} 열기"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Back to the plugins"
+msgstr "플러그인으로 돌아가기"
+
+#: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
 msgstr "이름이나 주소(필요하면 포트 포함). 여기서 허용한 곳에만 연결합니다."
 
@@ -8246,14 +8262,6 @@ msgstr "{}이(가) {}에 연결하지 않게 하기"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
 msgstr "사이드바에 두지 않는 {}의 페이지입니다."
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Open {}"
-msgstr "{} 열기"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Version {} is out"
-msgstr "새 버전 {} 출시"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."

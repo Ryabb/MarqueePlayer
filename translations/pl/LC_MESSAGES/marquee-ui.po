@@ -4252,6 +4252,10 @@ msgstr "Prosi o więcej, niż pozwolono. Włącz ją, aby na to też pozwolić."
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
 msgstr "Zatrzymała się z błędem; dziennik mówi dlaczego. Wyłącz ją i włącz, aby uruchomić ją ponownie."
 
+#: crates/app/src/plugins/mod.rs
+msgid "comes with Marquee Player"
+msgstr "dołączona do Marquee Player"
+
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
 msgstr "Strona wtyczki {}."
@@ -8352,6 +8356,18 @@ msgid "Once a day, GitHub is asked whether a plugin you turned on that names whe
 msgstr "Raz dziennie GitHub jest pytany, czy włączona przez Ciebie wtyczka, która podaje, gdzie publikuje aktualizacje, ma nowszą wersję. Nic nie zostanie zainstalowane, dopóki nie klikniesz Aktualizuj."
 
 #: crates/app/ui/pages/settings/connections.slint
+msgid "Version {} is out"
+msgstr "Jest już wersja {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Open {}"
+msgstr "Otwórz {}"
+
+#: crates/app/ui/pages/settings/connections.slint
+msgid "Back to the plugins"
+msgstr "Wróć do wtyczek"
+
+#: crates/app/ui/pages/settings/connections.slint
 msgid "A name or address, with its port if it needs one. It reaches only what you allow here."
 msgstr "Nazwa lub adres, z portem, jeśli trzeba. Łączy się tylko z tym, na co tu pozwolisz."
 
@@ -8374,14 +8390,6 @@ msgstr "Nie pozwalaj wtyczce {} łączyć się z {}"
 #: crates/app/ui/pages/settings/connections.slint
 msgid "A page of {} kept out of the sidebar."
 msgstr "Strona wtyczki {} spoza paska bocznego."
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Open {}"
-msgstr "Otwórz {}"
-
-#: crates/app/ui/pages/settings/connections.slint
-msgid "Version {} is out"
-msgstr "Jest już wersja {}"
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Installed only if its author's key signed it. It starts again once updated, unless it asks for more."
