@@ -269,8 +269,8 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
         let controls = m.controls.iter().filter(|c| matches!(c.place, Place::Queue | Place::Player)).map(|c| c.id.clone()).collect();
         let grant = st.settings.borrow().plugins.get(id).cloned().unwrap_or_default();
         let typed = grant.typed(&m.permissions).to_vec();
-        net::set_typed(id, typed.clone());
         e.granted = grant.granted(&m.permissions);
+        net::set_chosen(id, e.granted.network.contains(&Network::SignedInServer), typed.clone());
         let setup = Setup { id: id.into(), wasm, storage: Box::new(storage), granted: e.granted.clone(), net: Arc::new(net::HttpNet { plugin: id.into() }), pages, controls };
         let of = id.to_string();
         match Worker::start(setup, move |o| output(&of, run, o)) {
@@ -353,7 +353,7 @@ fn forget(st: &Rc<State>, id: &str) {
     images::forget(id);
     search::forget(st, id);
     controls::forget(id);
-    net::set_typed(id, Vec::new());
+    net::set_chosen(id, false, Vec::new());
 }
 
 /// The plugin `id`, changed in its folder (updated): read again, what it showed forgotten, and
