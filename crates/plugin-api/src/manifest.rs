@@ -312,8 +312,11 @@ fn valid_key_text(s: &str) -> bool {
     s.len() == 56 && (s.starts_with("RW") || s.starts_with("U0")) && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
+/// A file name for the module: not one Windows keeps for a device (`nul.wasm`, `COM1.wasm`),
+/// which would read nothing there.
 fn valid_entry(entry: &str) -> bool {
-    entry.strip_suffix(".wasm").is_some_and(|stem| (1..=64).contains(&stem.len()) && !stem.starts_with('.') && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
+    let device = |stem: &str| windows_device(&stem.split('.').next().unwrap_or(stem).to_ascii_lowercase());
+    entry.strip_suffix(".wasm").is_some_and(|stem| (1..=64).contains(&stem.len()) && !stem.starts_with('.') && !device(stem) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
 }
 
 /// Whether a host is read as an IPv4 address, as a URL's is when its last label is a number,

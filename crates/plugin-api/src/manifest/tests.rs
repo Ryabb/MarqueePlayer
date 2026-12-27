@@ -190,7 +190,7 @@ fn ids_entries_and_hosts_that_could_reach_elsewhere_are_refused() {
         assert!(with(&format!("id = {id:?}"), "").is_err(), "{id}");
     }
     assert!(with("id = \"comet\"", "").is_ok() && with("id = \"com\"", "").is_ok());
-    for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm"] {
+    for entry in ["../plugin.wasm", "dir/plugin.wasm", "plugin.wat", ".wasm", "C:plugin.wasm", ".hidden.wasm", "nul.wasm", "COM1.wasm", "con.x.wasm"] {
         assert!(with(&format!("id = \"ok-id\"\nentry = {entry:?}"), "").is_err(), "{entry}");
     }
     let hosts = |host: &str| with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{host:?}]"));
