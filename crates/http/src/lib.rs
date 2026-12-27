@@ -168,7 +168,8 @@ pub struct Head {
     /// that order), with their values; [`Head::icy`] reads one.
     pub icy: Vec<(&'static str, String)>,
     /// Every header as sent, in order, its name in lower case and a repeated one (`Set-Cookie`)
-    /// as often as it came: for a caller that hands the answer on whole (a plugin's request).
+    /// as often as it came, for a sink that asks for them ([`Sink::every_header`]): a caller
+    /// that hands the answer on whole (a plugin's request).
     pub headers: Vec<(String, String)>,
 }
 
@@ -224,6 +225,11 @@ pub trait Sink {
     fn head(&mut self, head: &Head) -> ControlFlow<()>;
     /// The next bytes of the body, as they came in (at most 64 KiB at a time).
     fn chunk(&mut self, bytes: &[u8]) -> ControlFlow<()>;
+    /// Whether the head is to carry every header ([`Head::headers`]); otherwise it is left
+    /// empty, as most callers read only the few the head names.
+    fn every_header(&self) -> bool {
+        false
+    }
 }
 
 /// How a [`download`] ended, when it did not fail.
@@ -402,6 +408,9 @@ fn download_with_policy(req: &Request, sink: &mut dyn Sink, same_server_only: bo
             self.received += bytes.len() as u64;
             self.inner.chunk(bytes)
         }
+        fn every_header(&self) -> bool {
+            self.inner.every_header()
+        }
     }
     let mut counting = Counting { inner: sink, received: 0 };
     let signed_in = same_server_only
@@ -452,6 +461,9 @@ fn follow(req: &Request, sink: &mut dyn Sink, next: &dyn Fn(&str, &str) -> Resul
         }
         fn chunk(&mut self, bytes: &[u8]) -> ControlFlow<()> {
             self.inner.chunk(bytes)
+        }
+        fn every_header(&self) -> bool {
+            self.inner.every_header()
         }
     }
     let (mut url, mut method, mut body) = (req.url.to_owned(), req.method, req.body);

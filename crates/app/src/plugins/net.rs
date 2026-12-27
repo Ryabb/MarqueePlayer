@@ -37,6 +37,10 @@ impl http_client::Sink for Answer {
         if self.too_big { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
     }
 
+    fn every_header(&self) -> bool {
+        true
+    }
+
     fn chunk(&mut self, bytes: &[u8]) -> ControlFlow<()> {
         self.too_big = self.body.len() + bytes.len() > MAX_ANSWER;
         self.late = Instant::now() >= self.deadline;
