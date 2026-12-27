@@ -18,8 +18,8 @@
   plays and comes back when the pointer reaches the bottom of the window.
 
 Settings > Interface > Sidebar has a switch for each of Albums, Artists, Genres, Search,
-Playlists, Radio, Listening and Now playing, and for the playlists and stations lists. A page
-left out still opens from its key or links.
+Playlists, Radio, Listening and Now playing, for the playlists and stations lists, and for each
+page of a running [plugin](plugins.md)'s. A page left out still opens from its key or links.
 
 ## Browsing
 

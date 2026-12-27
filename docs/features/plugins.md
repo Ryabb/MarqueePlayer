@@ -50,7 +50,8 @@ ask for, and its row says what:
   (`ia800204.us.archive.org`, say), as many as its owner makes. A host that leads into your
   own network (your router, another computer) is reached only when the list shows it is
   local: an address, `localhost`, a name without a dot or ending `.local`, `.lan`, `.home.arpa`
-  or `.internal`, or the server you are signed in to. (Your network's public addresses, IPv6 ones included, are not known as yours: see
+  or `.internal`, or the server you are signed in to when the list has it. (Your network's
+  public addresses, IPv6 ones included, are not known as yours: see
   [Writing a plugin](../writing-plugins.md#network).) **The server you are signed in to** means
   your music server, whichever it is; the plugin is not given your sign-in.
 - **Is told what you play**: each track as it starts, when it counts as a play, and when you
@@ -95,11 +96,11 @@ plugin stores, and one that goes wrong is stopped without taking the app with it
 A plugin's pages have entries in the sidebar under the plugin's name, after the app's own: a
 click on the name (or Enter or Space on it) folds them away, and again brings them back. Back
 and Forward return to them like any page. Settings > Interface > Sidebar lists them with the
-app's own, so you can leave any of them out. With no plugin running, the sidebar is as it is
-without plugins. A plugin can keep a page out of the sidebar itself, one for signing in
-say: **Open** on its row in Settings > Connections > Plugins opens it, and so can a button on
-its other pages. The app draws them with its own lists, buttons, switches and tiles, so
-they follow your theme and work with the keyboard and a screen reader. Their words are the
+app's own, so you can leave any of them out. With no plugin running, the sidebar is as it
+always was. A plugin can keep a page out of the sidebar itself, one for signing in say:
+**Open** on its row in Settings > Connections > Plugins opens it, and so can a button on its
+other pages. The app draws them with its own lists, buttons, switches and tiles, so they
+follow your theme and work with the keyboard and a screen reader. Their words are the
 plugin's own: it is told the language you chose, and writes in it if it can. A tile's picture
 comes only from a host the plugin may reach, and is followed only to another of those when it
 is sent on; until it has come, or when it cannot be had, the tile shows a coloured

@@ -170,7 +170,9 @@ It may import these from module `marquee`, and nothing else:
 A call past one of these limits is refused, and the log says why, within the same 120 lines a
 minute: a key or value that is not kept is answered 1 (or -1), and a long line is cut. Each
 call may use a fixed amount of work, about a second and a half on a fast machine; an ordinary
-one uses a ten-thousandth of it. The app's functions count towards it by the bytes they read
+one uses a ten-thousandth of it. There is no limit over many calls: a plugin that uses all of
+each, at every timer, keeps one of the computer's cores busy while it runs, and only turning
+it off stops that. The app's functions count towards it by the bytes they read
 or write (`now` by a little each time), and a `storage_set` or `storage_remove` uses a
 hundredth of it, so one call keeps at most about a hundred values. What it keeps is written to
 its file once, when the call is over; past 64 MiB written in a minute, the rest is written when
@@ -210,7 +212,7 @@ timer set uses no time at all until it is sent something.
 | `track_started` | A track started (never a radio station): its `track`, with a `title`, `artist`, `album`, `album_artist`, `duration` in seconds, `library_id` (0 for a file from outside the library) and, for a server's track, `remote_id`. Only with `listening` |
 | `play_counted` | The track was heard long enough to count as a play, by the rule plays are counted and scrobbled by: its `track`, as in `track_started`. Only with `listening` |
 | `paused`, `resumed` | Only with `listening`. A station is never told: while one plays, the queue's track is `paused` |
-| `page_opened` | One of its pages was opened; what it shows is up to date once the plugin shows it again |
+| `page_opened` | One of its pages was opened: its `page`; what it shows is up to date once the plugin shows it again |
 | `pressed` | A button or tile on one of its pages was pressed: the `page` and its `id`; `page` is `$search` for one in its section of [Search](#search), and so for `submitted` and `toggled`; `$queue` or `$player` for its button in the queue panel or on the player bar ([Controls](#controls)) |
 | `submitted` | Enter was pressed in a field on one of its pages: the `page`, the field's `id` and the `value` it held (at most 8192 characters) |
 | `toggled` | A switch on one of its pages was turned: the `page`, the switch's `id`, and `on` |
@@ -250,7 +252,8 @@ A request's `result` holds one of the three, by name:
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's
 other actions still run. Of a reply's `show_page`s for one page, `arrange_artist`s for one
-artist, `show_search`s, `open_page`s and `notify`s, only the last is carried out. The other way
+artist, `show_search`s, `open_page`s, `notify`s, `queue_add`s, `queue_play`s and `set_control`s
+for one button, only the last is carried out. The other way
 round, a plugin should leave alone an event `type` and fields it does not know: a later app may
 send more of both. IDs (of timers, requests, pages and nodes) are 1 to 64 of `a-z 0-9 - _ . :`.
 Text the app shows loses the unseen characters that change how text reads (direction
@@ -275,7 +278,8 @@ followed only to the same scheme, host and port.
 
 A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
 action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
-seconds, 30 when left out; it is rounded up to 5, 10, 15, 30, 60, 120 or 300. A request is not sent, but logged and answered `refused`, when:
+seconds, 30 when left out; it is rounded up to 5, 10, 15, 30, 60, 120 or 300. A request is not
+sent, but logged and answered `refused`, when:
 
 - it goes to any other host, or its address holds a user name or password, a `#` before its
   path, or is longer than 8192 characters;
@@ -309,8 +313,8 @@ network only by them: an IPv6 address the network was given from outside (as mos
 networks are), or its public IPv4 address, is not recognised as local, so a name that leads
 there is reached. A host the user typed for it is reached wherever it leads: the user chose
 it, and their own server is often on their own network. A name that cannot be looked up within
-10 seconds when it is checked is refused too. The name is looked up again when the request is sent, so one
-pointed elsewhere in between (DNS rebinding) is not caught.
+10 seconds when it is checked is refused too. The name is looked up again when the request is
+sent, so one pointed elsewhere in between (DNS rebinding) is not caught.
 
 A tile's picture is fetched by the app, not the plugin, under the same rule: only from a host
 the plugin may reach, and not one on the local network by a name that does not show it. A
