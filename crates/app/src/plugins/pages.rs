@@ -143,6 +143,7 @@ pub fn shown(st: &Rc<State>, plugin: &str, page: String, children: Vec<Node>) {
         if !redraw(&g.get_blocks(), plugin, &children) {
             g.set_blocks(blocks(plugin, &children));
         }
+        g.set_shown(g.get_shown().wrapping_add(1));
     }
     SHOWN.with(|s| s.borrow_mut().insert(key, children));
 }

@@ -1060,6 +1060,8 @@ export global Plugins {
     in-out property <string> open;
     in-out property <string> title;
     in-out property <[PluginBlock]> blocks;
+    // One more each time the plugin shows the page on screen: its fields take its values again.
+    in-out property <int> shown;
     // The running plugins' buttons in the queue panel's header and on the player bar
     // (plugins/controls.rs).
     in-out property <[PluginControl]> queue-buttons;
