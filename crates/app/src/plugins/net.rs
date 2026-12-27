@@ -71,7 +71,7 @@ fn send(plugin: &str, req: &HttpRequest) -> HttpResult {
         headers: &headers,
         body: req.body.as_deref().unwrap_or("").as_bytes(),
         user_agent: &crate::about::agent(),
-        timeout_ms: req.timeout.unwrap_or(plugin_host::policy::DEFAULT_TIMEOUT_S) * 1000,
+        timeout_ms: timeout(req.timeout) * 1000,
     }, &mut answer);
     match r {
         Ok(_) if answer.too_big => HttpResult::Failed { why: format!("an answer larger than {} MiB", MAX_ANSWER >> 20) },
@@ -82,6 +82,13 @@ fn send(plugin: &str, req: &HttpRequest) -> HttpResult {
         },
         Err(e) => HttpResult::Failed { why: e.to_string() },
     }
+}
+
+/// A request's timeout in seconds: the plugin's, rounded up to one of a few, so its requests
+/// share the connections `crates/http` keeps for each timeout.
+fn timeout(asked: Option<u32>) -> u32 {
+    let asked = asked.unwrap_or(plugin_host::policy::DEFAULT_TIMEOUT_S);
+    [5, 10, 15, 30, 60, 120, 300].into_iter().find(|&t| t >= asked).unwrap_or(300)
 }
 
 /// The signed-in server's authority (`policy::authority`): `$server` reaches it wherever it is.
@@ -252,6 +259,11 @@ mod tests {
         for ip in [v4(192, 0, 2, 1), v4(198, 51, 100, 7), v4(100, 128, 0, 1), v4(172, 32, 0, 1), v6("2001:db8::1"), v6("64:ff9b::c000:201"), v6("2002:c000:201::1")] {
             assert!(!local(ip), "{ip}");
         }
+    }
+
+    #[test]
+    fn timeouts_are_rounded_up_to_a_few() {
+        assert_eq!([None, Some(1), Some(5), Some(6), Some(31), Some(299), Some(300)].map(timeout), [30, 5, 5, 10, 60, 300, 300]);
     }
 
     #[test]

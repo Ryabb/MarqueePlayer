@@ -273,7 +273,7 @@ followed only to the same scheme, host and port.
 
 A request's `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, in upper case (an `http`
 action with another cannot be read, and is told with `refused`), and its timeout is 1 to 300
-seconds, 30 when left out. A request is not sent, but logged and answered `refused`, when:
+seconds, 30 when left out; it is rounded up to 5, 10, 15, 30, 60, 120 or 300. A request is not sent, but logged and answered `refused`, when:
 
 - it goes to any other host, or its address holds a user name or password, a `#` before its
   path, or is longer than 8192 characters;
