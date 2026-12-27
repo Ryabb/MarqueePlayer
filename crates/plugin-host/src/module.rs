@@ -381,7 +381,11 @@ impl Instance {
 
     fn answer(&mut self, message: &[u8]) -> Result<Vec<u8>, Fault> {
         self.store.set_fuel(FUEL).map_err(|e| Fault::Crashed(short(e)))?;
-        let (ptr, len) = unpack(give(&mut self.store, &self.memory, &self.alloc, message).map_err(fault)?);
+        // `mp_alloc` placing the event may not ask for a value either.
+        self.store.data_mut().giving = true;
+        let given = give(&mut self.store, &self.memory, &self.alloc, message);
+        self.store.data_mut().giving = false;
+        let (ptr, len) = unpack(given.map_err(fault)?);
         let (ptr, len) = unpack(self.event.call(&mut self.store, (ptr as i32, len as i32)).map_err(fault)?);
         let bytes = read(&self.memory, &self.store, ptr as i32, len as i32, MAX_REPLY).map_err(|e| Fault::Crashed(short(e)))?;
         if let Some(free) = &self.free
