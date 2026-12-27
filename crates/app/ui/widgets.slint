@@ -221,6 +221,8 @@ export component IconButton inherits Rectangle {
     in property <string> zone;
     // The icon turned about its centre (the update check's refresh icon spinning).
     in property <angle> spin;
+    // A switch whose state only `active` shows (a plugin's button): a screen reader is told it.
+    in property <bool> checkable;
     callback clicked();
     width: size;
     height: size;
@@ -228,6 +230,8 @@ export component IconButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label != "" ? root.label : root.tooltip;
     accessible-enabled: root.enabled;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.checkable && root.active;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     fs := FocusTarget {
         enabled: root.enabled && root.tabbable;

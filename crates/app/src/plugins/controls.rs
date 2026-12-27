@@ -96,10 +96,10 @@ pub fn show(st: &Rc<State>) {
     let (mut queue, mut player) = (Vec::new(), Vec::new());
     super::each_running(|m| {
         for c in m.controls.iter().filter(|c| matches!(c.place, Place::Queue | Place::Player)) {
-            let on = ON.with(|o| o.borrow().get(&(m.id.clone(), c.id.clone())).copied().unwrap_or(false));
+            let set = ON.with(|o| o.borrow().get(&(m.id.clone(), c.id.clone())).copied());
             // Named by its plugin, so it is not taken for the app's own.
             let tip = tr!("{}: {}", m.name, c.label);
-            let b = PluginControl { plugin: m.id.as_str().into(), id: c.id.as_str().into(), tip: tip.into(), glyph: super::pages::glyph(&app, &c.icon), on };
+            let b = PluginControl { plugin: m.id.as_str().into(), id: c.id.as_str().into(), tip: tip.into(), glyph: super::pages::glyph(&app, &c.icon), on: set == Some(true), switch: set.is_some() };
             if c.place == Place::Queue { queue.push(b) } else { player.push(b) }
         }
     });

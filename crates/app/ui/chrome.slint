@@ -1766,6 +1766,7 @@ export component PlayerBar inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 glyph: b.glyph;
                 active: b.on;
+                checkable: b.switch;
                 size: 32px;
                 icon-size: 18px;
                 zone: "bar";
@@ -1931,6 +1932,7 @@ export component QueueSidebar inherits Rectangle {
                         size: 32px;
                         icon-size: 18px;
                         active: b.on;
+                        checkable: b.switch;
                         tabbable: root.open;
                         zone: "queue";
                         tooltip: b.tip;

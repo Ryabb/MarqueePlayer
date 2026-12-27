@@ -274,6 +274,8 @@ export struct PluginControl {
     tip: string,
     glyph: string,
     on: bool,
+    // Shown on or off by its plugin (`set_control`) at least once: a switch, to a screen reader.
+    switch: bool,
 }
 
 // One of a plugin page's tiles: shown as an album's tile, its line where the artist goes.

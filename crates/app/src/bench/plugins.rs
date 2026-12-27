@@ -896,8 +896,8 @@ pub fn run() {
     });
     step!(1000, move |st, app, r| {
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-switch.json")).unwrap_or_default();
-        let on = app.global::<Plugins>().get_queue_buttons().row_data(0).is_some_and(|b| b.on);
-        check(r, "its button pressed: told so, as the queue's, and shown on as it answered", told.contains(r#"\"page\":\"$queue\",\"id\":\"keep\""#) && on, told);
+        let on = app.global::<Plugins>().get_queue_buttons().row_data(0).is_some_and(|b| b.on && b.switch);
+        check(r, "its button pressed: told so, as the queue's, and shown on as it answered, a switch to a screen reader", told.contains(r#"\"page\":\"$queue\",\"id\":\"keep\""#) && on, told);
         // Changed in place, so a button pressed with the keyboard keeps it.
         let same = model.borrow().as_ref() == Some(&app.global::<Plugins>().get_queue_buttons());
         check(r, "shown on in place: the same buttons, not new ones", same, String::new());
