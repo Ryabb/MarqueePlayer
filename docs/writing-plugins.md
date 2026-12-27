@@ -338,7 +338,8 @@ plugin's row in Settings > Connections > Plugins has an **Open** button for the 
 and the plugin can open any of its pages with `open_page` in answer to a `pressed` or
 `submitted` of its own (a Sign in button on its other pages, or in its section of Search), so
 that it never takes the screen by itself: at another time, it is refused. It is also left out
-when the user is no longer where they pressed (that page, or Search) by the time it comes.
+when the user is no longer where they pressed (that page, or Search) by the time it comes, or
+when it comes more than 10 seconds after the press.
 
 ```json
 {"actions": [{"type": "open_page", "page": "account"}]}
@@ -494,7 +495,8 @@ picks: play that song, then keep the queue going with `queue_add`):
 ```
 
 - Only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` of its own, as
-  `open_page`, so it never starts playback by itself; in any other reply it is refused.
+  `open_page`, so it never starts playback by itself; in any other reply it is refused, and so
+  it is when it comes more than 10 seconds after the press.
 - The songs the library has replace the queue and the first plays (under Shuffle, the rest
   are shuffled); a radio station playing ends. With none in the library, the queue is not
   touched. The app answers with `queue_added`, its `queue` the one that then plays, and then

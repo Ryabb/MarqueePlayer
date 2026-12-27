@@ -84,6 +84,10 @@ pub fn add(st: &Rc<State>, plugin: &str, queue: u64, ids: Vec<String>) {
 /// plays any list (a station on air ends); with none, nothing changes. Answered with
 /// `queue_added` for the queue it then is.
 pub fn play(st: &Rc<State>, plugin: &str, ids: Vec<String>) {
+    if !super::pages::pressed_lately(plugin) {
+        super::left_out(plugin, "queue_play", "it came more than 10 s after the press");
+        return super::send(plugin, Event::Refused { action: "queue_play".into(), why: "more than 10 s after the press".into() });
+    }
     let (tracks, missing) = look_up(st, ids);
     let added = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
     if !tracks.is_empty() {

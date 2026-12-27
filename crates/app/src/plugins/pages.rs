@@ -9,6 +9,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use plugin_api::Event;
 use plugin_api::ui::{Body, MAX_VALUE, Node, RowButton, Tile};
@@ -28,9 +29,13 @@ thread_local! {
     /// The plugin page on screen, if one is.
     static OPEN: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
     /// Where the user last pressed a button or Enter for a plugin: its ID and the page (or
-    /// `$search`), which an `open_page` in answer needs the user to be on still.
-    static PRESSED_IN: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    /// `$search`), which an `open_page` in answer needs the user to be on still; and when.
+    static PRESSED_IN: RefCell<Option<(String, String, Instant)>> = const { RefCell::new(None) };
 }
+
+/// The longest after a press that its answer may still open a page or play songs: one later
+/// is not taken for the user's.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 
 /// A page's sidebar entry's id (`Plugins.open`).
 fn entry_id(plugin: &str, page: &str) -> String {
@@ -80,7 +85,13 @@ pub(super) fn unlisted(m: &plugin_api::Manifest) -> Option<(String, String)> {
 
 /// A press or Enter for `plugin` on its page `page`, or in its section of Search (`$search`).
 pub(super) fn pressed_in(plugin: &str, page: &str) {
-    PRESSED_IN.with(|p| *p.borrow_mut() = Some((plugin.into(), page.into())));
+    PRESSED_IN.with(|p| *p.borrow_mut() = Some((plugin.into(), page.into(), Instant::now())));
+}
+
+/// Whether the user pressed for `plugin` within [`ANSWER_WITHIN`]: what its answer may do
+/// only then.
+pub(super) fn pressed_lately(plugin: &str) -> bool {
+    PRESSED_IN.with(|p| p.borrow().as_ref().is_some_and(|(p, _, at)| p == plugin && at.elapsed() <= ANSWER_WITHIN))
 }
 
 /// The plugin's `open_page`, in answer to a press or Enter of the user's: its page opened, if
@@ -89,14 +100,16 @@ pub(super) fn pressed_in(plugin: &str, page: &str) {
 pub fn open_page(st: &Rc<State>, plugin: &str, page: &str) {
     let Some(app) = st.app.upgrade() else { return };
     let here = PRESSED_IN.with(|p| match p.borrow().as_ref() {
-        Some((p, from)) if p == plugin && from == plugin_api::SEARCH => app.global::<crate::Nav>().get_page() == Page::Search,
+        Some((p, from, _)) if p == plugin && from == plugin_api::SEARCH => app.global::<crate::Nav>().get_page() == Page::Search,
         // An entry of its chosen in a menu, or its button in the queue panel or on the player
         // bar: wherever that was.
-        Some((p, from)) if p == plugin && (from == super::controls::MENU || from == plugin_api::QUEUE || from == plugin_api::PLAYER) => true,
-        Some((p, from)) if p == plugin => OPEN.with(|o| o.borrow().as_ref().is_some_and(|(op, page)| op == plugin && page == from)),
+        Some((p, from, _)) if p == plugin && (from == super::controls::MENU || from == plugin_api::QUEUE || from == plugin_api::PLAYER) => true,
+        Some((p, from, _)) if p == plugin => OPEN.with(|o| o.borrow().as_ref().is_some_and(|(op, page)| op == plugin && page == from)),
         _ => false,
     });
-    if here {
+    if !pressed_lately(plugin) {
+        super::left_out(plugin, "open_page", "it came more than 10 s after the press");
+    } else if here {
         open(st, &entry_id(plugin, page));
     } else {
         super::left_out(plugin, "open_page", "the user had gone from where they pressed");
