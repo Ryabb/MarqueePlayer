@@ -613,9 +613,11 @@ fn language() -> Event {
     Event::LanguageChanged { language: marquee_i18n::current().code.into() }
 }
 
-/// The app's language changed (`language::choose`): each plugin told, to write its own text in it.
-pub fn language_changed() {
+/// The app's language changed (`language::choose`): each plugin told, to write its own text in
+/// it, and its rows in Settings and the tips of its buttons written again in the app's.
+pub fn language_changed(st: &Rc<State>) {
     workers(|w| w.send(language()));
+    show(st);
 }
 
 /// Signed in, to another server, or out: each plugin told, once per change.

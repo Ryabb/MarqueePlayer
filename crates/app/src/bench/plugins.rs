@@ -643,17 +643,22 @@ pub fn run() {
         app.global::<Nav>().set_sidebar_forced(true);
     });
     // Another language while a plugin's entries are in the sidebar: the app's own follow it.
-    step!(300, |st, app, _r| {
+    let said: Rc<RefCell<String>> = Rc::default();
+    let s = said.clone();
+    step!(300, move |st, app, _r| {
         let home = home_entry(app);
         let was = st.settings.borrow().language.clone();
         let other = if marquee_i18n::current().code == "de" { "fr" } else { "de" };
         LANG.with(|l| *l.borrow_mut() = (was, home));
+        *s.borrow_mut() = row(app, "bench-account").map(|r| r.1 + &r.2).unwrap_or_default();
         crate::language::choose(st, other.into());
     });
-    step!(500, |st, app, r| {
+    step!(500, move |st, app, r| {
         let (was, before) = LANG.with(|l| l.borrow().clone());
         let now = home_entry(app);
         check(r, "with its entries in the sidebar, the app's own follow a change of language", !now.is_empty() && now != before && sidebar_has(app, "plugin:bench-account/main"), format!("{before:?} then {now:?}"));
+        let row_now = row(app, "bench-account").map(|r| r.1 + &r.2).unwrap_or_default();
+        check(r, "and so does its row in Settings", !row_now.is_empty() && row_now != *said.borrow(), format!("{:?} then {row_now:?}", said.borrow()));
         crate::language::choose(st, was);
     });
     step!(800, |st, app, _r| {
