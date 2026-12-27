@@ -103,5 +103,12 @@ fn an_update_takes_the_folders_place_or_leaves_it_as_it_was() {
     assert!(!root.join("p-1/notes.txt").exists(), "the folder is the release's");
     assert!(put(&root, "p-2", b"new", "plugin.wasm", b"").is_err(), "no folder to replace");
     assert!(!root.join(".p-2.update").exists() && !root.join("p-2").exists());
+    // Stopped between the two moves: its folder put back at the next start, the new one let go.
+    fs::rename(root.join("p-1"), root.join(".p-1.old")).unwrap();
+    fs::create_dir_all(root.join(".p-1.update")).unwrap();
+    recover(&root);
+    let mut names: Vec<String> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["p-1"], "put back, nothing left beside it");
     let _ = fs::remove_dir_all(&root);
 }

@@ -142,6 +142,7 @@ fn left_out(plugin: &str, what: &str, why: &str) {
 /// At start: the plugins folder read, and the plugins the user allowed started.
 pub fn install(st: &Rc<State>) {
     let dir = st.paths.plugins();
+    update::recover(&dir);
     let (found, skipped) = catalog::scan(&dir);
     // A folder gone takes what it was allowed with it: another plugin put there later under its
     // ID is not allowed for it. Not when the folder cannot be read at all.

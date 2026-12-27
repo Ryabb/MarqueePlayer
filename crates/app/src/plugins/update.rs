@@ -16,6 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -226,12 +227,14 @@ fn signed_update(m: &Manifest, tag: &str, get: impl Fn(&str, usize) -> Result<Ve
 }
 
 /// An update's files written beside the plugin `id` in `plugins`, then put in its place: its
-/// folder moved aside, the new one moved in, the old one removed. As it was, if a step fails.
+/// folder moved aside, the new one moved in, the old one removed. As it was, if a step fails;
+/// and at the next start (`recover`) if the app stops between the two moves.
 fn put(plugins: &Path, id: &str, toml: &[u8], entry: &str, wasm: &[u8]) -> Result<(), String> {
     let (here, next, old) = (plugins.join(id), plugins.join(format!(".{id}.update")), plugins.join(format!(".{id}.old")));
     let _ = fs::remove_dir_all(&next);
     let _ = fs::remove_dir_all(&old);
-    let written = fs::create_dir(&next).and_then(|_| fs::write(next.join("plugin.toml"), toml)).and_then(|_| fs::write(next.join(entry), wasm));
+    let write = |name: &str, bytes: &[u8]| fs::File::create(next.join(name)).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()));
+    let written = fs::create_dir(&next).and_then(|_| write("plugin.toml", toml)).and_then(|_| write(entry, wasm));
     let moved = written.map_err(|e| format!("not written beside it ({e})")).and_then(|_| fs::rename(&here, &old).map_err(|e| format!("its folder not moved aside ({e})")));
     if let Err(why) = moved {
         let _ = fs::remove_dir_all(&next);
@@ -244,6 +247,29 @@ fn put(plugins: &Path, id: &str, toml: &[u8], entry: &str, wasm: &[u8]) -> Resul
     }
     let _ = fs::remove_dir_all(&old);
     Ok(())
+}
+
+/// At start, before the plugins folder is read: a plugin's folder moved aside by an update the
+/// app stopped in the middle of put back, and what such an update left beside it removed.
+pub(super) fn recover(plugins: &Path) {
+    let Ok(dir) = fs::read_dir(plugins) else { return };
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(n) = name.strip_prefix('.') else { continue };
+        let Some((id, old)) = n.strip_suffix(".old").map(|id| (id, true)).or_else(|| n.strip_suffix(".update").map(|id| (id, false))) else { continue };
+        // Only a name `put` gives: a plugin's ID.
+        if id.len() < 3 || !id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) {
+            continue;
+        }
+        if old && !plugins.join(id).exists() {
+            match fs::rename(e.path(), plugins.join(id)) {
+                Ok(()) => log::info!("plugin {id}: put back as it was before an update that did not finish"),
+                Err(err) => log::warn!("plugin {id}: not put back from before an update that did not finish ({err})"),
+            }
+        } else {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 fn updated(st: &Rc<State>, id: &str, name: &str, tag: &str, done: Result<(), String>) {
