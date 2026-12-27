@@ -84,12 +84,12 @@ pub fn arranged(st: &Rc<State>, plugin: &str, artist: String, groups: Vec<AlbumG
 /// earlier plugin arranges it.
 fn keep(plugin: &str, artist: &str, groups: &[AlbumGroup]) -> bool {
     if !TOLD.with(|t| t.borrow().contains(artist)) {
-        log::info!("plugin {plugin}: arrange_artist left out: an artist whose page was not opened");
+        super::left_out(plugin, "arrange_artist", "an artist whose page was not opened");
         return false;
     }
     let earlier = ARRANGED.with(|a| a.borrow().get(artist).is_some_and(|(by, _)| by != plugin && super::order(by) < super::order(plugin)));
     if earlier {
-        log::info!("plugin {plugin}: arrange_artist left out: an earlier plugin arranges that artist");
+        super::left_out(plugin, "arrange_artist", "an earlier plugin arranges that artist");
         return false;
     }
     ARRANGED.with(|a| {

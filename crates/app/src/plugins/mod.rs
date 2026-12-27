@@ -123,6 +123,20 @@ thread_local! {
     static PLAYING: Cell<bool> = const { Cell::new(false) };
     /// The last run started, of any plugin.
     static RUNS: Cell<u64> = const { Cell::new(0) };
+    /// The lines each plugin's actions left out have had this minute.
+    static LEFT_OUT: RefCell<BTreeMap<String, plugin_host::Lines>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// Logged, at info: what `plugin` asked for left out, and why; within the lines a minute its
+/// own log may have, so a plugin asking again and again does not fill the log.
+fn left_out(plugin: &str, what: &str, why: &str) {
+    LEFT_OUT.with(|l| {
+        let mut l = l.borrow_mut();
+        let lines = l.entry(plugin.into()).or_default();
+        if lines.take(|over| log::info!("plugin {plugin}: {over}")) {
+            log::info!("plugin {plugin}: {what} left out: {why}");
+        }
+    });
 }
 
 /// At start: the plugins folder read, and the plugins the user allowed started.

@@ -64,7 +64,7 @@ struct HostState {
 
 /// Counts the lines of each minute against [`LOG_LINES`].
 #[derive(Default)]
-pub(crate) struct Lines {
+pub struct Lines {
     minute: u64,
     count: u32,
 }
@@ -72,7 +72,7 @@ pub(crate) struct Lines {
 impl Lines {
     /// True while this minute's lines are within [`LOG_LINES`]; `say_over` is called once, for the
     /// first past it, to say the rest are left out.
-    pub(crate) fn take(&mut self, say_over: impl FnOnce(String)) -> bool {
+    pub fn take(&mut self, say_over: impl FnOnce(String)) -> bool {
         let minute = now_ms() as u64 / 60_000;
         if minute != self.minute {
             (self.minute, self.count) = (minute, 0);

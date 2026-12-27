@@ -99,7 +99,7 @@ pub fn open_page(st: &Rc<State>, plugin: &str, page: &str) {
     if here {
         open(st, &entry_id(plugin, page));
     } else {
-        log::info!("plugin {plugin}: open_page left out: the user had gone from where they pressed");
+        super::left_out(plugin, "open_page", "the user had gone from where they pressed");
     }
 }
 
