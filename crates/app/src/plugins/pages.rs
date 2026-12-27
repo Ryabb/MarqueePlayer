@@ -4,7 +4,8 @@
 //! opened, `pressed` for a button pressed on it, `submitted` for Enter in a field, and `toggled`
 //! for a switch turned. A tile's picture comes from `images.rs`. A page declared with
 //! `sidebar = false` has no entry; it opens from the plugin's row in Settings, or by its
-//! `open_page`.
+//! `open_page`. A page declared with `settings = true` is drawn on the plugin's own page in
+//! Settings instead (`settings_opened`), and hears and is told the same.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -80,7 +81,7 @@ pub fn sidebar_entries(app: &AppWindow) -> Vec<(String, String, Vec<SidebarEntry
 /// The entry id and title of the plugin's first page without a sidebar entry, for its row in
 /// Settings, to open it from.
 pub(super) fn unlisted(m: &plugin_api::Manifest) -> Option<(String, String)> {
-    m.pages.iter().find(|p| !p.sidebar).map(|p| (entry_id(&m.id, &p.id), p.title.clone()))
+    m.pages.iter().find(|p| !p.sidebar && !p.settings).map(|p| (entry_id(&m.id, &p.id), p.title.clone()))
 }
 
 /// A press or Enter for `plugin` on its page `page`, or in its section of Search (`$search`).
@@ -138,7 +139,25 @@ pub fn fill(st: &Rc<State>, plugin: &str, page: &str) -> bool {
     true
 }
 
-/// Another page is shown (`views::show`, once it has filled it).
+/// The plugin's own page in Settings opened, or it started while that is open: its page of
+/// settings, if it has one, drawn there from what it last showed, and the plugin told it is
+/// open, as for a page of the sidebar.
+pub(super) fn settings_opened(st: &Rc<State>, plugin: &str) {
+    let mut page = None;
+    super::each_running(|m| {
+        if m.id == plugin {
+            page = m.pages.iter().find(|p| p.settings).map(|p| p.id.clone());
+        }
+    });
+    let (Some(page), Some(app)) = (page, st.app.upgrade()) else { return };
+    let key = (plugin.to_string(), page.clone());
+    app.global::<Plugins>().set_blocks(SHOWN.with(|s| blocks(plugin, s.borrow().get(&key).map_or(&[][..], Vec::as_slice))));
+    OPEN.with(|o| *o.borrow_mut() = Some(key));
+    super::send(plugin, Event::PageOpened { page });
+}
+
+/// Another page is shown (`views::show`, once it has filled it), or a plugin's own page in
+/// Settings closed.
 pub fn leave() {
     OPEN.with(|o| o.borrow_mut().take());
 }
@@ -237,10 +256,17 @@ pub(super) fn fill_pictures(plugin: &str, blocks: &ModelRc<PluginBlock>) {
 }
 
 /// A plugin stopped: what its pages showed is forgotten, and one on screen gives way to Home.
+/// Its page of settings, on its own page in Settings, is only no longer drawn.
 pub fn forget(st: &Rc<State>, plugin: &str) {
     SHOWN.with(|s| s.borrow_mut().retain(|(p, _), _| p != plugin));
     if OPEN.with(|o| o.borrow().as_ref().is_some_and(|(p, _)| p == plugin)) {
-        crate::views::go(st, Page::Home);
+        let Some(app) = st.app.upgrade() else { return };
+        if app.global::<crate::Nav>().get_page() == Page::Plugin {
+            crate::views::go(st, Page::Home);
+        } else {
+            leave();
+            app.global::<Plugins>().set_blocks(ModelRc::default());
+        }
     }
 }
 

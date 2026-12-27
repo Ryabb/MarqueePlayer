@@ -60,6 +60,11 @@ id = "account"
 title = "Account"
 sidebar = false              # no entry in the sidebar (below)
 
+[[pages]]
+id = "options"
+title = "Options"
+settings = true              # drawn on its own page in Settings (below); one at most
+
 [[controls]]                 # what it adds to the app's own places (below)
 id = "radio"
 label = "Start radio"
@@ -344,6 +349,14 @@ and the plugin can open any of its pages with `open_page` in answer to a `presse
 that it never takes the screen by itself: at another time, it is refused. It is also left out
 when the user is no longer where they pressed (that page, or Search) by the time it comes, or
 when it comes more than 10 seconds after the press.
+
+A page with `settings = true` is the plugin's settings: it has no entry in the sidebar, and is
+drawn at the end of the plugin's own page in Settings > Connections > Plugins while the plugin
+runs, under what the app shows there (its switch, what it asks for, the hosts the user typed for
+it). It is opened and drawn as any page is: the plugin hears `page_opened` with its `id` each
+time that page in Settings is opened, or when it starts while it is open, and `pressed`,
+`submitted` and `toggled` for what is on it. Keep what the user sets there in storage, and show
+the page again when it changes. A plugin has one such page at most.
 
 ```json
 {"actions": [{"type": "open_page", "page": "account"}]}

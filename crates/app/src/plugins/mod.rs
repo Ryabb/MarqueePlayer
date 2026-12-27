@@ -301,6 +301,10 @@ fn started(st: &Rc<State>, id: &str, run: u64, wasm: std::io::Result<Vec<u8>>, s
     if this {
         show(st);
         crate::sidebar::refresh(st);
+        // Started from its own page in Settings: its page of settings drawn there.
+        if st.app.upgrade().is_some_and(|app| app.global::<Plugins>().get_detail().id == id) {
+            pages::settings_opened(st, id);
+        }
     }
 }
 
@@ -547,7 +551,8 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
     let allowed = grant.is_some_and(|g| g.covers(&m.permissions));
     let host_label = m.permissions.user_network.as_deref().filter(|_| allowed).unwrap_or_default();
     let hosts: Vec<slint::SharedString> = grant.map(|g| g.typed(&m.permissions).iter().map(|h| h.as_str().into()).collect()).unwrap_or_default();
-    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed, update: update.into(), updating, page: page.into(), page_title: page_title.into(), host_label: host_label.into(), hosts: ModelRc::new(VecModel::from(hosts)) }
+    let settings = e.worker.is_some() && m.pages.iter().any(|p| p.settings);
+    PluginRow { id: m.id.as_str().into(), name: m.name.as_str().into(), hint: hint.into(), more: more.into(), allowed, update: update.into(), updating, page: page.into(), page_title: page_title.into(), host_label: host_label.into(), hosts: ModelRc::new(VecModel::from(hosts)), settings }
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
@@ -577,8 +582,8 @@ fn show(st: &Rc<State>) {
 }
 
 /// Its row in Settings > Connections > Plugins clicked: its own page there, in place of the
-/// section, from the top. With no ID, back to the list, its row in view and outlined for a
-/// moment, as a setting found is.
+/// section, from the top, with its page of settings while it runs. With no ID, back to the
+/// list, its row in view and outlined for a moment, as a setting found is.
 pub fn details(st: &Rc<State>, id: &str) {
     let Some(app) = st.app.upgrade() else { return };
     if id.is_empty() {
@@ -589,6 +594,7 @@ pub fn details(st: &Rc<State>, id: &str) {
     if let Some(row) = row {
         app.global::<Plugins>().set_detail(row);
         app.global::<crate::Nav>().set_page_scroll(0.0);
+        pages::settings_opened(st, id);
     }
 }
 

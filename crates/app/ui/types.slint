@@ -354,6 +354,8 @@ export struct PluginRow {
     // (empty: no field); and the hosts typed and allowed.
     host-label: string,
     hosts: [string],
+    // It runs and has a page of settings (`settings = true`), drawn on its own page in Settings.
+    settings: bool,
 }
 
 // A palette shown in Settings > Interface, including its preview colours.

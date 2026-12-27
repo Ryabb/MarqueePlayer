@@ -73,9 +73,12 @@ pub struct PageDecl {
     pub title: String,
     /// A name from the app's own icons (`sparkle`, `radio`); a plain one for a name it lacks.
     pub icon: String,
-    /// `sidebar = false`: no entry in the sidebar. It opens from the plugin's row in Settings,
+    /// `sidebar = false`: no entry in the sidebar. It opens from the plugin's page in Settings,
     /// or by `open_page`.
     pub sidebar: bool,
+    /// `settings = true`: drawn on the plugin's own page in Settings, where the user sets what
+    /// it offers to set, and never in the sidebar. A plugin has one such page at most.
+    pub settings: bool,
 }
 
 /// What a plugin adds to one of the app's own places (`[[controls]]`): choosing it tells the
@@ -221,6 +224,8 @@ struct RawPage {
     #[serde(default)]
     icon: String,
     sidebar: Option<bool>,
+    #[serde(default)]
+    settings: bool,
 }
 
 #[derive(Deserialize)]
@@ -257,7 +262,7 @@ const KNOWN: &[(&str, &[&str])] = &[
     ("permissions", &["network", "listening", "library", "search", "queue", "user_network"]),
     ("update", &["repository", "key"]),
 ];
-const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar"];
+const PAGE_KEYS: &[&str] = &["id", "title", "icon", "sidebar", "settings"];
 const CONTROL_KEYS: &[&str] = &["id", "label", "place", "icon"];
 
 /// The most keys [`Manifest::unknown`] names.
@@ -415,7 +420,10 @@ impl Manifest {
             if !valid_key(&id) || pages.iter().any(|o| o.id == id) {
                 return Err(ManifestError::Invalid { key: "pages.id", why: format!("{:?} is not 1 to 64 of a-z 0-9 - _ . :, or is there twice", label(&id, 64)) });
             }
-            pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32), sidebar: p.sidebar.unwrap_or(true) });
+            if p.settings && pages.iter().any(|o| o.settings) {
+                return Err(ManifestError::Invalid { key: "pages.settings", why: "more than one page of settings".into() });
+            }
+            pages.push(PageDecl { id, title: required(p.title, "pages.title", 40)?, icon: label(&p.icon, 32), sidebar: p.sidebar.unwrap_or(true) && !p.settings, settings: p.settings });
         }
         let mut controls: Vec<ControlDecl> = Vec::new();
         let mut unknown = unknown;

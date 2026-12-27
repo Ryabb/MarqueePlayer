@@ -38,8 +38,8 @@ fn a_manifest_reads_as_written() {
     ]);
     assert!(m.permissions.listening);
     assert_eq!(m.pages, [
-        PageDecl { id: "picks".into(), title: "Picks".into(), icon: "sparkle".into(), sidebar: true },
-        PageDecl { id: "queue.status".into(), title: "Status".into(), icon: String::new(), sidebar: false },
+        PageDecl { id: "picks".into(), title: "Picks".into(), icon: "sparkle".into(), sidebar: true, settings: false },
+        PageDecl { id: "queue.status".into(), title: "Status".into(), icon: String::new(), sidebar: false, settings: false },
     ]);
     assert!(m.unknown.is_empty());
 }
@@ -54,6 +54,15 @@ fn pages_need_an_id_of_their_own_and_a_title() {
     let nine: String = (0..9).map(|i| format!("[[pages]]\nid = \"p{i}\"\ntitle = \"T\"\n")).collect();
     assert!(with("id = \"ok-id\"", &nine).unwrap_err().to_string().contains("more than 8"));
     assert_eq!(page("id = \"p\"\ntitle = \"T\"\nbadge = 1").unwrap().unknown, ["pages.badge"]);
+}
+
+#[test]
+fn a_page_of_settings_is_never_in_the_sidebar_and_there_is_one_at_most() {
+    let m = with("id = \"ok-id\"", "[[pages]]\nid = \"options\"\ntitle = \"Options\"\nsettings = true\nsidebar = true").unwrap();
+    assert_eq!((m.pages[0].settings, m.pages[0].sidebar), (true, false));
+    assert!(m.unknown.is_empty());
+    let two = "[[pages]]\nid = \"a\"\ntitle = \"A\"\nsettings = true\n[[pages]]\nid = \"b\"\ntitle = \"B\"\nsettings = true";
+    assert!(with("id = \"ok-id\"", two).unwrap_err().to_string().contains("more than one page of settings"));
 }
 
 #[test]

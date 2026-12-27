@@ -5,6 +5,7 @@ import { Player, Actions, LastFm, ListenBrainz, Server, Discord, Plugins } from 
 import { Icons, TextButton, LineField, SettingCard, SettingRow, SwitchRow, StatusNote, Switch } from "../../widgets.slint";
 import { SectionHead, ServiceHead } from "parts.slint";
 import { PluginRow } from "../../types.slint";
+import { PluginBlocks } from "../plugin.slint";
 
 // ---- Connections (Last.fm, ListenBrainz, Discord) -----------------------------
 
@@ -233,7 +234,7 @@ export component ConnectionsSection inherits VerticalLayout {
 
 // In place of the Connections section: what it says of itself, its switch and what it asks
 // for, then what the user sets for it: the hosts typed for it, its page kept out of the
-// sidebar, its update.
+// sidebar, its update; and, while it runs, its page of settings as it last showed it.
 export component PluginSettings inherits VerticalLayout {
     spacing: 16px;
     private property <PluginRow> p: Plugins.detail;
@@ -299,6 +300,20 @@ export component PluginSettings inherits VerticalLayout {
                 text: p.updating ? @tr("Updating…") : @tr("Update");
                 label: p.updating ? @tr("Updating…") : @tr("Update {}", p.name);
                 clicked => { Actions.plugin-update(p.id); }
+            }
+        }
+    }
+    if p.settings: SettingCard {
+        VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 6px;
+            padding-bottom: 16px;
+            PluginBlocks {
+                blocks: Plugins.blocks;
+                pressed(id) => { Actions.plugin-pressed(id); }
+                submitted(id, text) => { Actions.plugin-submitted(id, text); }
+                toggled(id, on) => { Actions.plugin-toggled(id, on); }
             }
         }
     }

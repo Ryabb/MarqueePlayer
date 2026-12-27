@@ -33,6 +33,9 @@
 //!   its plugin.toml is replaced, as an update does; its own page in Settings opened from its
 //!   row, with the field and the host; removed, no longer reached, gone from its page; back to
 //!   the list with its row outlined, and closed by another section;
+//! - one with a page of settings (`settings = true`): none on its own page while it is off;
+//!   turned on there, its page of settings drawn on it, told it is open, no sidebar entry; its
+//!   switch turned there, told; turned off there, the page stays, without it;
 //! - one that names where its updates are published, against a stand-in for GitHub on
 //!   127.0.0.1: not asked about with Check for plugin updates off; asked once turned on, the
 //!   newer release offered on its row; one whose module is not signed with its key refused, the
@@ -769,6 +772,43 @@ pub fn run() {
         views::settings_section(st, settings::nav::LIBRARY);
         check(r, "another section shown: its page closed", app.global::<Plugins>().get_detail().id.is_empty(), String::new());
         app.global::<Actions>().invoke_plugin_allow("bench-hosts".into(), false);
+    });
+
+    // ---- a page of settings ------------------------------------------------------------------
+    // bench-options draws its page of settings when told it is open, and keeps what it is told.
+    step!(500, |st, app, _r| {
+        let reply = r#"{"actions": [{"type": "show_page", "page": "options", "children": [{"kind": "switch", "id": "tidy", "label": "Tidy", "on": true}]}]}"#;
+        install(&st.paths.plugins(), "bench-options", "\n[[pages]]\nid = \"options\"\ntitle = \"Options\"\nsettings = true", &answering(b'p', b'a', reply));
+        crate::plugins::install(st);
+        views::settings_section(st, settings::nav::CONNECTIONS);
+        app.global::<Actions>().invoke_plugin_details("bench-options".into());
+    });
+    step!(600, |st, app, r| {
+        let d = app.global::<Plugins>().get_detail();
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-options.json")).unwrap_or_default();
+        check(r, "off, its own page has no page of settings, and nothing is told", d.id == "bench-options" && !d.allowed && !d.settings && told.is_empty(), told);
+        app.global::<Actions>().invoke_plugin_allow("bench-options".into(), true);
+    });
+    step!(1500, |st, app, r| {
+        let (d, blocks) = (app.global::<Plugins>().get_detail(), app.global::<Plugins>().get_blocks());
+        let drawn: Vec<_> = blocks.iter().map(|b| (b.kind, b.text.to_string(), b.on)).collect();
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-options.json")).unwrap_or_default();
+        check(r, "turned on from its own page: its page of settings drawn there as it showed it, told it is open", d.allowed && d.settings && drawn == [(5, "Tidy".to_string(), true)] && told.contains(r#""pag":"#) && told.contains(r#"\"page\":\"options\""#), format!("{drawn:?} {told}"));
+        let entries = crate::plugins::pages::sidebar_entries(app);
+        check(r, "and no entry in the sidebar for it", entries.iter().all(|(g, ..)| g != "plugin:bench-options"), String::new());
+        snapshot(app, "plugins-07-settings");
+        app.global::<Actions>().invoke_plugin_toggled("tidy".into(), false);
+    });
+    step!(600, |st, app, r| {
+        let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-options.json")).unwrap_or_default();
+        let on = app.global::<Plugins>().get_blocks().iter().find(|b| b.id == "tidy").map(|b| b.on);
+        check(r, "its switch turned there: off at once, and told so with its page", on == Some(false) && told.contains(r#"\"page\":\"options\",\"id\":\"tidy\",\"on\":false"#), told);
+        app.global::<Actions>().invoke_plugin_allow("bench-options".into(), false);
+    });
+    step!(800, |_st, app, r| {
+        let d = app.global::<Plugins>().get_detail();
+        check(r, "turned off there: its page stays open, in Settings, without its page of settings", app.global::<Nav>().get_page() == Page::Settings && d.id == "bench-options" && !d.settings && app.global::<Plugins>().get_blocks().row_count() == 0, String::new());
+        app.global::<Actions>().invoke_plugin_details("".into());
     });
 
     // ---- the queue -----------------------------------------------------------------------------

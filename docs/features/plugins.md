@@ -9,8 +9,9 @@ Open **Settings > Connections > Plugins**. **Installed plugins** lists each plug
 plugins folder with what it asks for and its switch. Nothing runs until you turn its switch
 on, and turning it off stops it at once. Click a plugin (or its **Open**) for its own page:
 its version, its author and what it says it does, its switch again, and what you set for it,
-such as the hosts you type for it and its update. **Plugins** at the top of that page goes
-back to the list. You can also search Settings for `plugins`.
+such as the hosts you type for it and its update. While it runs, a plugin can add settings of
+its own at the end of that page. **Plugins** at the top of that page goes back to the list. You
+can also search Settings for `plugins`.
 
 ## Install or remove a plugin
 
