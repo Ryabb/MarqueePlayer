@@ -58,8 +58,8 @@ pub struct Queue {
     /// Bumped by every change to the items, their order or the shuffle state (not by
     /// the current item moving), so the saved queue is rewritten only when it changed.
     revision: u64,
-    /// Bumped only when the queue is replaced or cleared: what a plugin adds is for the
-    /// queue it was told of (plugins/queue.rs).
+    /// Bumped only when the queue is replaced or cleared, or each of its items removed: what a
+    /// plugin adds is for the queue it was told of (plugins/queue.rs).
     replaced: u64,
 }
 
@@ -383,6 +383,10 @@ impl Queue {
             i += 1;
             keep
         });
+        // Emptied, as clearing it would: what a plugin adds is for the queue it was told of.
+        if self.items.is_empty() {
+            self.replaced += 1;
+        }
     }
 
     pub fn clear(&mut self) {
@@ -534,6 +538,9 @@ mod tests {
         assert_eq!(q.replaced(), first + 1);
         q.clear();
         assert_eq!((q.replaced(), q.ahead()), (first + 2, 0));
+        q.replace((1..=2).map(t).collect(), 0);
+        q.remove_many(&[0, 1]);
+        assert_eq!(q.replaced(), first + 4, "emptied by removing each item");
     }
 
     #[test]
