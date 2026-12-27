@@ -95,8 +95,11 @@ pub enum Act {
     /// queue row: the plugin's ID, and the entry's.
     PluginIn(String, i32, String, String),
     PluginQueue(i32, String, String),
-    /// A plugin's entry in the menu of an album, an artist tile or a playlist (its kind and ID).
+    /// A plugin's entry in the menu of an album or a playlist (its kind and ID).
     PluginOn(String, i32, String, String),
+    /// A plugin's entry in the menu of an artist's tile: the artist's key, as the tile's place
+    /// in the list may change while the menu is open.
+    PluginArtist(String, String, String),
 }
 
 /// What an entry of the "Add to playlist" submenu is.
@@ -431,6 +434,10 @@ fn plugin_entries(kind: &str, ctx: &str, index: i32, id: i32) -> Vec<Entry> {
         "playlist" => Place::Playlist,
         _ => return Vec::new(),
     };
+    let artist = if kind == "artist" { crate::views::artist_at(id.max(0) as usize) } else { None };
+    if kind == "artist" && artist.is_none() {
+        return Vec::new();
+    }
     let mut v = Vec::new();
     for crate::plugins::controls::MenuEntries { plugin, name, entries } in crate::plugins::controls::menu_entries(place) {
         v.extend([Entry::Separator, Entry::Heading { label: name }]);
@@ -438,6 +445,7 @@ fn plugin_entries(kind: &str, ctx: &str, index: i32, id: i32) -> Vec<Entry> {
             let act = match kind {
                 "queue" => Act::PluginQueue(index, plugin.clone(), entry),
                 "track" => Act::PluginIn(ctx.into(), index, plugin.clone(), entry),
+                "artist" => Act::PluginArtist(artist.clone().unwrap_or_default(), plugin.clone(), entry),
                 _ => Act::PluginOn(kind.into(), id, plugin.clone(), entry),
             };
             item(&label, act)
@@ -876,6 +884,7 @@ pub fn activate(st: &Rc<State>, i: i32, sub: i32) {
             }
         }
         Act::PluginOn(kind, of, plugin, id) => crate::plugins::controls::chosen_in(st, &kind, i64::from(of), &plugin, &id),
+        Act::PluginArtist(key, plugin, id) => crate::plugins::controls::chosen_artist(st, &key, &plugin, &id),
     }
 }
 

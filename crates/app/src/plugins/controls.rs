@@ -53,25 +53,33 @@ pub fn chosen(plugin: &str, id: &str, track: &library::Track) {
     super::send(plugin, Event::MenuChosen { id: id.into(), track: super::info(track) });
 }
 
-/// The entry `id` of `plugin` chosen in the menu of album, artist tile or playlist `of`
-/// (`place`: "album", "artist", "playlist"); a smart playlist's songs are worked out first.
+/// The entry `id` of `plugin` chosen in the menu of album or playlist `of` (`place`: "album",
+/// "playlist"); a smart playlist's songs are worked out first. Nothing is sent for one gone
+/// since its menu opened.
 pub fn chosen_in(st: &Rc<State>, place: &str, of: i64, plugin: &str, id: &str) {
     let (name, remote_id, tracks) = match place {
         "album" => {
             let Ok(Some(a)) = query::album(&st.db, of) else { return };
             (a.title, a.remote_id, query::album_tracks(&st.db, of))
         }
-        "artist" => {
-            let Some(Ok(Some(a))) = crate::views::artist_at(of.max(0) as usize).map(|key| query::find_artist(&st.db, &key)) else { return };
-            (a.name, None, query::artist_top_tracks(&st.db, a.id, MAX_CHOSEN))
-        }
         _ if crate::playlists::smart::is_smart(st, of) => {
             let act = crate::playlists::smart::Act::Plugin { plugin: plugin.into(), id: id.into() };
             return crate::playlists::smart::act(st, of, act);
         }
-        _ => (query::playlist_name(&st.db, of).ok().flatten().unwrap_or_default(), None, query::playlist_tracks(&st.db, of)),
+        _ => {
+            let Ok(Some(name)) = query::playlist_name(&st.db, of) else { return };
+            (name, None, query::playlist_tracks(&st.db, of))
+        }
     };
     songs(plugin, id, place, name, remote_id, &tracks.unwrap_or_default());
+}
+
+/// The entry `id` of `plugin` chosen in the menu of the artist `key`'s tile: their most
+/// played songs.
+pub fn chosen_artist(st: &Rc<State>, key: &str, plugin: &str, id: &str) {
+    let Ok(Some(a)) = query::find_artist(&st.db, key) else { return };
+    let tracks = query::artist_top_tracks(&st.db, a.id, MAX_CHOSEN).unwrap_or_default();
+    songs(plugin, id, "artist", a.name, None, &tracks);
 }
 
 /// Tells `plugin` its entry `id` was chosen for `name`'s songs, the first [`MAX_CHOSEN`].
