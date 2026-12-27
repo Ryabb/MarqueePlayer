@@ -74,6 +74,8 @@ fn controls_go_where_they_say_a_few_at_most() {
     // A later app's place is left out here, and named as an unknown key is.
     let later = control("[[controls]]\nid = \"r\"\nlabel = \"R\"\nplace = \"lyrics\"\nshortcut = \"r\"").unwrap();
     assert!(later.controls.is_empty() && later.unknown == ["controls.shortcut", "controls.place \"lyrics\""], "{:?}", later.unknown);
+    let many: String = (0..30).map(|i| format!("[[controls]]\nid = \"c{i}\"\nlabel = \"C\"\nplace = \"later-{i}\"\n")).collect();
+    assert_eq!(control(&many).unwrap().unknown.len(), 20, "the first 20, as unknown keys are");
     let three: String = (0..3).map(|i| format!("[[controls]]\nid = \"c{i}\"\nlabel = \"C\"\nplace = \"song\"\n")).collect();
     assert!(control(&three).unwrap_err().to_string().contains("more than 2 for the place \"song\""));
     assert!(control("[[controls]]\nid = \"c\"\nlabel = \"A\"\nplace = \"song\"\n[[controls]]\nid = \"c\"\nlabel = \"B\"\nplace = \"song\"").is_err(), "twice");

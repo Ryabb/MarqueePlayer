@@ -431,7 +431,10 @@ impl Manifest {
                 Some("player") => Place::Player,
                 // One of a later app's places: left out here, as an unknown key is.
                 Some(other) => {
-                    unknown.push(format!("controls.place {:?}", crate::label(other, 32)));
+                    // Within the first `MAX_UNKNOWN` the log lists, as the keys are.
+                    if unknown.len() < MAX_UNKNOWN {
+                        unknown.push(format!("controls.place {:?}", crate::label(other, 32)));
+                    }
                     continue;
                 }
                 None => return Err(ManifestError::Missing("controls.place")),
