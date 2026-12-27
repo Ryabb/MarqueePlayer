@@ -189,12 +189,39 @@ pub fn update(st: &Rc<State>, id: &str) {
     }
 }
 
+/// A release file's body, let go once it would be over its most, or takes longer than
+/// `http_client::MAX_TIME`.
+struct Capped {
+    body: Vec<u8>,
+    max: usize,
+    too_big: bool,
+    deadline: std::time::Instant,
+}
+
+impl http_client::Sink for Capped {
+    fn head(&mut self, head: &http_client::Head) -> std::ops::ControlFlow<()> {
+        self.too_big = head.status == 200 && head.content_length.is_some_and(|n| n > self.max as u64);
+        if self.too_big { std::ops::ControlFlow::Break(()) } else { std::ops::ControlFlow::Continue(()) }
+    }
+
+    fn chunk(&mut self, bytes: &[u8]) -> std::ops::ControlFlow<()> {
+        self.too_big = self.body.len() + bytes.len() > self.max;
+        if self.too_big || std::time::Instant::now() >= self.deadline {
+            return std::ops::ControlFlow::Break(());
+        }
+        self.body.extend_from_slice(bytes);
+        std::ops::ControlFlow::Continue(())
+    }
+}
+
 fn fetch(url: &str, name: &str, agent: &str, max: usize) -> Result<Vec<u8>, String> {
     let req = http_client::Request { method: "GET", url, headers: &[], body: &[], user_agent: agent, timeout_ms: TIMEOUT_MS };
-    let r = http_client::request_bytes(&req).map_err(|e| format!("{name} not downloaded ({e})"))?;
-    match r.status {
-        200 if r.body.len() <= max => Ok(r.body),
-        200 => Err(format!("{name} is larger than {} KiB", max / 1024)),
+    let mut sink = Capped { body: Vec::new(), max, too_big: false, deadline: std::time::Instant::now() + http_client::MAX_TIME };
+    let d = http_client::download(&req, &mut sink).map_err(|e| format!("{name} not downloaded ({e})"))?;
+    match d.head.status {
+        200 if sink.too_big => Err(format!("{name} is larger than {} KiB", max / 1024)),
+        200 if d.stopped => Err(format!("{name} took longer than {} s", http_client::MAX_TIME.as_secs())),
+        200 => Ok(sink.body),
         s => Err(format!("{name}: the answer was {s}")),
     }
 }
