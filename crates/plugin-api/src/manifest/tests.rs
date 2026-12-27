@@ -177,6 +177,9 @@ fn what_is_missing_or_too_new_is_named() {
     assert!(matches!(Manifest::parse("[plugin]\nid = \"tiny\"\nname = \"N\"\nversion = \"1\"\napi = 0"), Err(ManifestError::Invalid { .. })));
     assert!(matches!(Manifest::parse("[plugin"), Err(ManifestError::Syntax(_))));
     assert_eq!(Manifest::parse(&format!("# {}", "x".repeat(MAX_BYTES))), Err(ManifestError::TooLarge));
+    // A name drawn as nothing would leave its entries in the app's menus with no heading.
+    let blank = Manifest::parse("[plugin]\nid = \"tiny\"\nname = \"\u{200d}\u{2800}\"\nversion = \"1\"\napi = 1");
+    assert_eq!(blank, Err(ManifestError::Invalid { key: "plugin.name", why: "empty".into() }));
 }
 
 #[test]

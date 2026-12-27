@@ -327,8 +327,10 @@ impl Run {
                 Action::CancelTimer { id } => {
                     self.timers.remove(&id);
                 }
-                Action::Notify { text } if text.trim().is_empty() => self.refuse("notify", "an empty message".into()),
-                Action::Notify { text } => for_app.push(Action::Notify { text: label(&text, 200) }),
+                Action::Notify { text } => match label(&text, 200) {
+                    text if text.trim().is_empty() => self.refuse("notify", "an empty message".into()),
+                    text => for_app.push(Action::Notify { text }),
+                },
                 Action::ShowPage { page, .. } if !self.pages.contains(&page) => self.refuse("show_page", format!("its manifest has no page {:?}", label(&page, 64))),
                 Action::ShowPage { page, mut children } => match plugin_api::ui::prepare(&mut children) {
                     Ok(()) => for_app.push(Action::ShowPage { page, children }),

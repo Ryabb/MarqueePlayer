@@ -112,10 +112,10 @@ fn a_plugin_too_far_behind_misses_the_events_after() {
 
 #[test]
 fn checked_actions_go_to_the_app_and_the_rest_are_refused() {
-    let (_w, rx) = start(echo(r#"{"actions": [{"type": "fly"}, {"type": "notify", "text": " "}, {"type": "notify", "text": "Done"}]}"#));
+    let (_w, rx) = start(echo(r#"{"actions": [{"type": "fly"}, {"type": "notify", "text": " "}, {"type": "notify", "text": "\u0007\u200d"}, {"type": "notify", "text": "Done"}]}"#));
     let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
     let refused: Vec<_> = seen.iter().filter_map(|o| if let Output::Refused { action, .. } = o { Some(action.as_str()) } else { None }).collect();
-    assert_eq!(refused, ["fly", "notify"]);
+    assert_eq!(refused, ["fly", "notify", "notify"]);
     assert_eq!(seen.last(), Some(&Output::Actions(vec![Action::Notify { text: "Done".into() }])));
 }
 
