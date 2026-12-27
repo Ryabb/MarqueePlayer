@@ -496,8 +496,10 @@ fn asks(m: &Manifest) -> String {
     if p.user_network.is_some() {
         parts.push(tr!("Reaches the hosts you type for it."));
     }
-    // Quoted by the words around them, as each language quotes.
-    let named = |place: Place| m.controls.iter().filter(|c| c.place == place).map(|c| c.label.as_str()).collect::<Vec<_>>().join("\u{201d}, \u{201c}");
+    // Quoted by the words around them, as each language quotes; between two, the closing and
+    // opening quotes of the language too.
+    let between = tr!("\u{201d}, \u{201c}");
+    let named = |place: Place| m.controls.iter().filter(|c| c.place == place).map(|c| c.label.as_str()).collect::<Vec<_>>().join(&between);
     let songs = named(Place::Song);
     if !songs.is_empty() {
         parts.push(tr!("Adds \u{201c}{}\u{201d} to the menus of songs.", songs));
