@@ -265,7 +265,9 @@ A plugin reaches only the hosts its manifest's `network` lists and the user allo
 the user typed for it (`user_network`), over `http://` or `https://`. An entry of `*.` and a
 domain of two labels or more (`*.cdn.example.com`) reaches every host under that domain, at
 any depth (`a.cdn.example.com`, `b.eu.cdn.example.com`), on the scheme's own port, but not the
-domain itself: list that on its own if it is needed. Settings shows it as written. `$server`
+domain itself: list that on its own if it is needed. Settings shows it as written. A domain
+that is local (`localhost`, or ending `.local`, `.lan`, `.home.arpa` or `.internal`) cannot be
+an entry's: each device would be reached without the app asking where it leads. `$server`
 follows the server they are signed in to and reaches nothing while they are signed out
 (requests still waiting their turn when it changes are checked again). The plugin is not given
 the sign-in: a request to the server carries only what the plugin puts in it. A redirect is

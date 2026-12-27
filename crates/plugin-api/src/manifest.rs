@@ -347,9 +347,11 @@ pub fn host(s: &str) -> Option<String> {
 }
 
 /// The domain of a `network` entry `*.<domain>`: a host name of two labels or more, not an
-/// address, with no port.
+/// address, with no port, and not under a suffix kept for local names (whose hosts the app
+/// reaches without asking where they lead).
 fn domain(s: &str) -> Option<String> {
-    host(s).filter(|d| !s.contains(':') && d.split('.').count() >= 2 && !numeric(d))
+    let local = |d: &str| ["local", "lan", "home.arpa", "internal", "localhost"].iter().any(|l| d == *l || d.ends_with(&format!(".{l}")));
+    host(s).filter(|d| !s.contains(':') && d.split('.').count() >= 2 && !numeric(d) && !local(d))
 }
 
 fn required(v: Option<String>, key: &'static str, limit: usize) -> Result<String, ManifestError> {

@@ -97,7 +97,7 @@ fn a_domain_reaches_every_host_under_it_and_nothing_else() {
     for not in ["archive.org", "evilarchive.org", "archive.org.example", "x.archive.org:8080", ".archive.org"] {
         assert!(!p.may_reach(not, None), "{not}");
     }
-    for bad in ["*.org", "*", "*.", "a.*.example.com", "**.example.com", "*.example.com:443", "*.192.0.2.1", "*.ex ample.com"] {
+    for bad in ["*.org", "*", "*.", "a.*.example.com", "**.example.com", "*.example.com:443", "*.192.0.2.1", "*.ex ample.com", "*.home.arpa", "*.nas.lan", "*.box.local"] {
         let e = with("id = \"ok-id\"", &format!("[permissions]\nnetwork = [{bad:?}]")).unwrap_err();
         assert!(matches!(e, ManifestError::Invalid { key: "permissions.network", .. }), "{bad}: {e:?}");
     }
