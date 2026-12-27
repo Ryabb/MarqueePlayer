@@ -592,6 +592,27 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
 }
 
 #[test]
+fn timers_fire_while_events_keep_coming() {
+    // Sets its timer at `started` (the message's tenth byte is its type's first letter); takes a
+    // while over each other event, so they come faster than it answers them.
+    let slow = r#"(local $i i32)
+        (call $log (i32.const 3) (local.get $ptr) (local.get $len))
+        (if (i32.ne (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 115)) (then
+            (local.set $i (i32.const 300000))
+            (loop $l (local.set $i (i32.sub (local.get $i) (i32.const 1))) (br_if $l (local.get $i)))
+            (return (i64.const 0))))"#;
+    let (w, rx) = start(guest(LOG, slow, r#"{"actions": [{"type": "set_timer", "id": "tick", "after": 250, "every": 250}]}"#));
+    until(&rx, logged("started"));
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(1500) {
+        w.send(Event::PageOpened { page: "p".into() });
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let fired = logs(&rx.try_iter().collect::<Vec<_>>()).iter().filter(|l| l.contains(r#""id":"tick""#)).count();
+    assert!(fired >= 3, "{fired} timer events in 1.5 s");
+}
+
+#[test]
 fn a_plugin_shows_on_only_the_buttons_its_manifest_lists() {
     let reply = r#"{"actions": [{"type": "set_control", "id": "keep", "on": true}, {"type": "set_control", "id": "made-up", "on": true}]}"#;
     let (tx, rx) = crossbeam_channel::unbounded();

@@ -178,6 +178,8 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
         let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).chain(run.instance.storage_due()).min();
         let msg = match next {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            // Events coming without a pause would keep the deadline from ever passing.
+            Some(at) if at <= Instant::now() => Err(RecvTimeoutError::Timeout),
             Some(at) => rx.recv_deadline(at),
         };
         if run.stopped() {
