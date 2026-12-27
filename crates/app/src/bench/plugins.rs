@@ -312,6 +312,8 @@ fn queue_tracks(st: &State, n: usize) -> Vec<library::Track> {
 }
 
 pub fn run() {
+    // It empties the plugins folder and plugin-data, and changes the library's server links.
+    assert!(crate::paths::Paths::overridden(), "plugins bench requires a disposable MP_DATA_DIR");
     let r: Report = Rc::default();
     let mut steps: Vec<Step> = Vec::new();
     macro_rules! step {
@@ -490,7 +492,8 @@ pub fn run() {
         let own = o.borrow().clone();
         let got = sections(app);
         line(r, format!("  sections {got:?}"));
-        let want = vec![("Picked".to_owned(), vec![own[1]]), ("Albums".to_owned(), own.iter().copied().filter(|&id| id != own[1]).collect())];
+        let picked = own.get(1).copied().unwrap_or_default();
+        let want = vec![("Picked".to_owned(), vec![picked]), ("Albums".to_owned(), own.iter().copied().filter(|&id| id != picked).collect())];
         check(r, "the page in its sections, the rest in the page's own, nothing brought in", own.len() >= 2 && got.iter().take(2).cloned().eq(want), String::new());
         check(r, "settings keep that it may read the library", st.settings.borrow().plugins.get("bench-arranger").is_some_and(|g| g.library), String::new());
         snapshot(app, "plugins-04-artist");
