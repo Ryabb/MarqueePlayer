@@ -16,6 +16,10 @@
 //! - one allowed the library: told the artist page opened, and the page in its sections, with
 //!   the albums it left out in the page's own; turned off, the page as the app arranges it,
 //!   and an answer that comes after it was turned off left out;
+//! - Release sections, which comes with the app: listed off, asking only for the library;
+//!   allowed, the arranged artist's page (one album made live, one a single) in Albums, Singles
+//!   and Live albums; its page of settings on its page in Settings, a switch a kind; Live albums
+//!   switched off there, the live album back in Albums, and kept;
 //! - one with a page of tiles: drawn as the app's album tiles, a round one for an artist; their
 //!   pictures asked only of the hosts it was allowed (stand-ins on this machine), a
 //!   placeholder for the one that is not there, one sent on to another host it may reach
@@ -343,7 +347,7 @@ pub fn run() {
         let list = rows(app);
         line(r, format!("[start] {list:?}"));
         check(r, "one allowed whose folder is gone is no longer allowed", !st.settings.borrow().plugins.contains_key("bench-gone"), String::new());
-        check(r, "both listed, by ID, none allowed", list.iter().map(|r| (r.0.as_str(), r.1)).eq([("bench-broken", false), ("bench-hello", false)]), String::new());
+        check(r, "both listed, by ID, after those that come with the app, none allowed", list.iter().map(|r| (r.0.as_str(), r.1)).eq([("release-sections", false), ("bench-broken", false), ("bench-hello", false)]), format!("{list:?}"));
         let (_, hint, more) = row(app, "bench-hello").unwrap_or_default();
         check(r, "what it asks for is in view: the host and listening; what it says of itself under More", hint.contains("api.example.test") && hint.contains("what you play") && more.contains("Written by MP_BENCH=plugins.") && !more.contains("api.example.test"), format!("{hint} | {more}"));
         check(r, "nothing running, nothing kept", kept(st).is_empty(), String::new());
@@ -511,13 +515,76 @@ pub fn run() {
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), true);
     });
     // Turned off as soon as the page opens: its answer, which comes after, is left out.
+    let n = artist.clone();
     step!(800, move |st, app, _r| {
-        views::open_artist(st, &artist.borrow());
+        views::open_artist(st, &n.borrow());
         app.global::<Actions>().invoke_plugin_allow("bench-arranger".into(), false);
     });
+    let o = own.clone();
     step!(1000, move |_st, app, r| {
         let got = sections(app);
-        check(r, "turned off before it answered: its answer left out", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *own.borrow()), format!("{got:?}"));
+        check(r, "turned off before it answered: its answer left out", got.first().is_some_and(|s| s.0 == "Albums" && s.1 == *o.borrow()), format!("{got:?}"));
+    });
+
+    // ---- one that comes with the app: Release sections ------------------------------------
+    // The arranged artist's second album made live and its third a single, for this part only.
+    let tides: Rc<RefCell<(Vec<i64>, i64, i64)>> = Rc::default();
+    let (t, o) = (tides.clone(), own.clone());
+    step!(500, move |st, app, r| {
+        let ids = o.borrow().clone();
+        let (live, single) = (ids.get(1).copied().unwrap_or(-1), ids.get(2).copied().unwrap_or(-1));
+        let _ = st.db.execute("UPDATE albums SET release_type = 'album; live' WHERE id = ?1", [live]);
+        let _ = st.db.execute("UPDATE albums SET release_type = 'single' WHERE id = ?1", [single]);
+        *t.borrow_mut() = (ids.iter().copied().filter(|&id| id != live && id != single).collect(), live, single);
+        let row = row(app, "release-sections").unwrap_or_default();
+        check(r, "Release sections listed, off, asking only to read the library, as coming with the app", !row.0 && row.1 == "Reads your library." && row.2.contains("comes with Marquee Player"), format!("{row:?}"));
+        app.global::<Actions>().invoke_plugin_allow("release-sections".into(), true);
+    });
+    let n = artist.clone();
+    step!(500, move |st, _app, _r| views::open_artist(st, &n.borrow()));
+    let t = tides.clone();
+    step!(1500, move |st, app, r| {
+        let (rest, live, single) = t.borrow().clone();
+        let got = sections(app);
+        let want = [("Albums".to_owned(), rest.clone()), ("Singles".to_owned(), vec![single]), ("Live albums".to_owned(), vec![live])];
+        check(r, "allowed: the artist's albums in Albums, Singles and Live albums", rest.len() >= 2 && got.iter().take(3).cloned().eq(want), format!("{got:?}"));
+        // Below its top tracks, for the snapshot.
+        app.global::<Nav>().set_page_scroll(-560.0);
+        snapshot(app, "plugins-04-release-sections");
+        views::go(st, Page::Settings);
+        views::settings_section(st, settings::nav::CONNECTIONS);
+        app.global::<Actions>().invoke_plugin_details("release-sections".into());
+    });
+    step!(800, |_st, app, r| {
+        let switches: Vec<_> = app.global::<Plugins>().get_blocks().iter().filter(|b| b.kind == 5).map(|b| (b.id.to_string(), b.on)).collect();
+        check(r, "its page in Settings has its page of settings: a switch a kind, all on, then singles and EPs together, off", app.global::<Plugins>().get_detail().settings && switches.len() == 8 && switches.iter().take(7).all(|s| s.1) && switches.last() == Some(&("together".to_string(), false)), format!("{switches:?}"));
+        snapshot(app, "plugins-04-release-sections-settings");
+        app.global::<Actions>().invoke_plugin_toggled("live".into(), false);
+    });
+    let n = artist.clone();
+    step!(600, move |st, _app, _r| views::open_artist(st, &n.borrow()));
+    let t = tides.clone();
+    step!(1500, move |st, app, r| {
+        let (rest, live, single) = t.borrow().clone();
+        let got = sections(app);
+        let mut albums = rest.clone();
+        albums.push(live);
+        let sorted = |mut v: Vec<i64>| { v.sort(); v };
+        let first = got.first().map(|s| (s.0.clone(), sorted(s.1.clone())));
+        check(r, "Live albums switched off there: the live album back under Albums", first == Some(("Albums".to_owned(), sorted(albums))) && got.get(1) == Some(&("Singles".to_owned(), vec![single])) && !got.iter().any(|s| s.0 == "Live albums"), format!("{got:?}"));
+        let kept = std::fs::read_to_string(st.paths.plugin_data().join("release-sections.json")).unwrap_or_default();
+        check(r, "and kept in its storage", kept.contains("live"), kept);
+        views::go(st, Page::Settings);
+        views::settings_section(st, settings::nav::CONNECTIONS);
+        app.global::<Actions>().invoke_plugin_details("release-sections".into());
+    });
+    let t = tides.clone();
+    step!(800, move |st, app, _r| {
+        app.global::<Actions>().invoke_plugin_toggled("live".into(), true);
+        app.global::<Actions>().invoke_plugin_allow("release-sections".into(), false);
+        app.global::<Actions>().invoke_plugin_details("".into());
+        let (_, live, single) = *t.borrow();
+        let _ = st.db.execute("UPDATE albums SET release_type = NULL WHERE id IN (?1, ?2)", [live, single]);
     });
 
     // ---- a page of tiles -------------------------------------------------------------------

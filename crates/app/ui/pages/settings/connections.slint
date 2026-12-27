@@ -191,7 +191,7 @@ export component ConnectionsSection inherits VerticalLayout {
     SettingCard {
         SettingRow {
             label: @tr("Installed plugins");
-            hint: Plugins.list.length == 0 ? @tr("Copy a plugin's folder into the plugins folder, then start Marquee Player again.") : "";
+            hint: @tr("Copy a plugin's folder into the plugins folder, then start Marquee Player again.");
             TextButton {
                 text: @tr("Open plugins folder");
                 glyph: Icons.folder;

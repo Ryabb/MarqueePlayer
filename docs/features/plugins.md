@@ -13,6 +13,22 @@ such as the hosts you type for it and its update. While it runs, a plugin can ad
 its own at the end of that page. **Plugins** at the top of that page goes back to the list. You
 can also search Settings for `plugins`.
 
+## Plugins that come with Marquee Player
+
+Some plugins come with the app, so they are there whether or not the plugins folder holds any.
+They are listed first, off until you turn them on, as any plugin is; their row says they come
+with Marquee Player. Each is updated with the app, never on its own, and cannot be removed,
+only turned off. A plugin in the plugins folder with the ID of one of them is left out.
+
+- **Release sections** puts an artist's own albums in sections by their release type, as
+  MusicBrainz names it (the `RELEASETYPE` tag MusicBrainz Picard writes, or what your music
+  server says): **Albums**, then **EPs**, **Singles**, **Live albums**, **Compilations**,
+  **Soundtracks**, **Remixes** and **Demos**, each shown only when it has albums. A live EP is
+  a live album, and a compilation is one whatever else it is; an album of no known type stays
+  under Albums, and those the artist appears on in **Appears on**. On its page in Settings,
+  each kind can be switched off, so that its albums stay under Albums, and singles and EPs can
+  share one section. The titles are in the app's language. It asks only to read your library.
+
 ## Install or remove a plugin
 
 1. Choose **Open plugins folder**.

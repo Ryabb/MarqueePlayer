@@ -22,6 +22,10 @@ install it. In short:
 4. Start Marquee Player, turn the plugin on in Settings > Connections > Plugins, and open
    **Hello** in the sidebar.
 
+[`plugins/release-sections`](../plugins/release-sections), which comes with the app, is a
+fuller one: it arranges artist pages ([below](#artist-pages)) and has a page of settings
+([Pages](#pages)) whose switches it keeps in storage.
+
 The log (`marquee-player.log`, [where](architecture.md#files)) has a line for each plugin
 found, started, refused or stopped, and each line a plugin logs, all starting `plugin <id>`. A
 folder left out (one without a `plugin.toml` that reads, say) is logged by its name, on a line

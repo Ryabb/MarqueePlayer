@@ -16,6 +16,7 @@
 | `crates/plugin-api` | What a plugin and the app say to each other: the `plugin.toml` manifest, the events and actions ([Writing a plugin](writing-plugins.md)) |
 | `crates/plugin-host` | Runs a plugin's WebAssembly (wasmi): loads and checks the module, calls it within a time and memory budget, one worker thread per plugin with its timers, its requests only to the hosts it was allowed |
 | `crates/plugin-sdk` | `marquee-plugin`, for writing a plugin in Rust: a trait, the macro that exports it, the app's functions as safe calls ([Writing it in Rust](writing-plugins.md#writing-it-in-rust)). Not part of the app |
+| `plugins/` | The [plugins that come with the app](features/plugins.md#plugins-that-come-with-marquee-player), each a crate outside the workspace with its `plugin.toml` and the `plugin.wasm` `cargo xtask plugins` builds, which the app takes in |
 | `crates/ui` | Compiles `crates/app/ui/*.slint` to Rust, in a crate of its own so it can be optimized for size ([Exe size](releases.md#exe-size)) |
 | `crates/app` | The app: `src/` the wiring, `ui/` the Slint markup |
 | `crates/bench-runner` | Runs every bench mode on fresh fixtures ([Testing](testing.md#the-bench-runner)) |
@@ -42,7 +43,7 @@ Each folder is one area; its `mod.rs` says what each file does.
 | `server/` | Plex and Subsonic servers: sign-in, sync, write-back, streaming, album downloads |
 | `playlists/`, `metadata/`, `lyrics/`, `radio/`, `visualizer/` | Those features |
 | `connections/` | Last.fm, ListenBrainz, Discord |
-| `plugins/` | [Plugins](features/plugins.md): the plugins folder, starting the allowed ones, their requests, storage and pages |
+| `plugins/` | [Plugins](features/plugins.md): the plugins folder and those that come with the app, starting the allowed ones, their requests, storage and pages |
 | `keys/`, `settings/`, `theme/`, `tray/` | Key bindings, settings.json, the [theme catalogue](features/theming.md), the tray icon (and the app icon's art) |
 | `platform/` | The platform seam (below) |
 | `bench/` | The measurement harness, `bench` feature only; one file per subject ([Testing](testing.md#the-bench-runner)) |

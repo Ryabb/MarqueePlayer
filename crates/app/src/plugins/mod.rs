@@ -1,8 +1,10 @@
-//! Plugins (docs/features/plugins.md): WebAssembly modules from the plugins folder, each run
+//! Plugins (docs/features/plugins.md): WebAssembly modules from the plugins folder, and those
+//! that come with the app, each run
 //! by `plugin-host` on a thread of its own, and Settings > Connections > Plugins, where each is
 //! allowed or not.
 //!
 //! - `artist.rs`: artist pages a plugin arranges.
+//! - `bundled.rs`: the plugins that come with the app.
 //! - `catalog.rs`: what is in the plugins folder.
 //! - `controls.rs`: what a plugin adds to the app's own places: entries in the menus of songs,
 //!   albums, artists and playlists, a button in the queue panel and on the player bar.
@@ -18,6 +20,7 @@
 //! `plugins`); one that asks for more than was allowed waits until that is allowed too.
 
 pub mod artist;
+mod bundled;
 mod catalog;
 pub mod controls;
 mod images;
@@ -143,7 +146,18 @@ fn left_out(plugin: &str, what: &str, why: &str) {
 pub fn install(st: &Rc<State>) {
     let dir = st.paths.plugins();
     update::recover(&dir);
-    let (found, skipped) = catalog::scan(&dir);
+    let (mut found, mut skipped) = catalog::scan(&dir);
+    // Those that come with the app first. A folder under one's ID is not taken for it, so what
+    // the user allowed it is never given another plugin.
+    let bundled = bundled::found();
+    found.retain(|f| {
+        let theirs = bundled.iter().any(|b| b.manifest.id == f.manifest.id);
+        if theirs {
+            skipped.push((f.manifest.id.clone(), "the ID of a plugin that comes with Marquee Player".into()));
+        }
+        !theirs
+    });
+    let found: Vec<catalog::Found> = bundled.into_iter().chain(found).collect();
     // A folder gone takes what it was allowed with it: another plugin put there later under its
     // ID is not allowed for it. Not when the folder cannot be read at all.
     if std::fs::read_dir(&dir).map_or_else(|e| e.kind() == std::io::ErrorKind::NotFound, |_| true) {
@@ -227,14 +241,19 @@ fn start(st: &Rc<State>, e: &mut Entry) {
         r.get()
     });
     let m = &e.found.manifest;
-    let (id, module, data) = (m.id.clone(), e.found.dir.join(&m.entry), st.paths.plugin_data().join(format!("{}.json", m.id)));
+    let (id, source, entry, data) = (m.id.clone(), e.found.source.clone(), m.entry.clone(), st.paths.plugin_data().join(format!("{}.json", m.id)));
     let last = e.pending.take();
     let thread = std::thread::Builder::new().name("mp-plugin-start".into()).spawn(move || {
         if let Some(t) = last {
             let _ = t.join();
         }
-        let mut wasm = Vec::new();
-        let read = std::fs::File::open(module).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm)).map(|_| wasm);
+        let read = match source {
+            catalog::Source::Bundled(wasm) => Ok(wasm.to_vec()),
+            catalog::Source::Folder(dir) => {
+                let mut wasm = Vec::new();
+                std::fs::File::open(dir.join(entry)).and_then(|file| file.take(plugin_host::MAX_MODULE as u64 + 1).read_to_end(&mut wasm)).map(|_| wasm)
+            }
+        };
         let storage = storage::FileStorage::open(data);
         state::post(move |st| started(st, &id, run, read, storage));
     });
@@ -544,7 +563,10 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
         Some(Problem::Failed) => format!("{} {asks}", tr!("It stopped with an error; the log says why. Turn it off and on to start it again.")),
         None => asks,
     };
-    let by = if m.author.is_empty() { m.version.clone() } else { format!("{} \u{b7} {}", m.version, m.author) };
+    let mut by = if m.author.is_empty() { m.version.clone() } else { format!("{} \u{b7} {}", m.version, m.author) };
+    if matches!(e.found.source, catalog::Source::Bundled(_)) {
+        by = format!("{by} \u{b7} {}", tr!("comes with Marquee Player"));
+    }
     let more = if m.description.is_empty() { by } else { format!("{by} \u{b7} {}", m.description) };
     let (update, updating) = update::offered(&m.id);
     let (page, page_title) = if e.worker.is_some() { pages::unlisted(m).unwrap_or_default() } else { Default::default() };

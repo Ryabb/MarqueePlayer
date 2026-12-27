@@ -10,9 +10,18 @@ use std::path::{Path, PathBuf};
 use plugin_api::Manifest;
 use plugin_api::manifest::MAX_BYTES;
 
+/// Where a plugin's module is.
+#[derive(Clone)]
+pub enum Source {
+    /// In its folder, in the plugins folder.
+    Folder(PathBuf),
+    /// In the app: one that comes with it (`bundled.rs`).
+    Bundled(&'static [u8]),
+}
+
 #[derive(Clone)]
 pub struct Found {
-    pub dir: PathBuf,
+    pub source: Source,
     pub manifest: Manifest,
 }
 
@@ -36,7 +45,7 @@ pub fn scan(dir: &Path) -> (Vec<Found>, Vec<(String, String)>) {
             _ => continue,
         }
         match read(&entry.path(), &name) {
-            Ok(manifest) => found.push(Found { dir: entry.path(), manifest }),
+            Ok(manifest) => found.push(Found { source: Source::Folder(entry.path()), manifest }),
             Err(why) => skipped.push((name, why)),
         }
     }
@@ -96,7 +105,7 @@ mod tests {
 
         let (found, skipped) = scan(&root);
         assert_eq!(found.iter().map(|f| f.manifest.id.as_str()).collect::<Vec<_>>(), ["a-plugin", "b-plugin"]);
-        assert_eq!(found[0].dir, root.join("a-plugin"));
+        assert!(matches!(&found[0].source, Source::Folder(d) if *d == root.join("a-plugin")));
         let names: Vec<_> = skipped.iter().map(|(n, _)| n.as_str()).filter(|n| *n != "linked").collect();
         assert_eq!(names, ["broken", "empty", "no-module", "renamed"]);
         assert!(skipped.iter().any(|(n, why)| n == "renamed" && why.contains("other-id")));

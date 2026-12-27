@@ -187,7 +187,7 @@ const MODES: &[Mode] = &[
     // the card's own server address.
     Mode { name: "listenbrainz", bench: "listenbrainz", sets: &["core"], limit: 180, env: &[], linux: true, alone: false, cold: false, mutates: false, kind: Kind::Plain },
     // Plugins it writes into the plugins folder itself (bench/plugins.rs); nothing leaves the machine.
-    Mode { name: "plugins", bench: "plugins", sets: &["core"], limit: 120, env: &[], linux: true, alone: false, cold: false, mutates: false, kind: Kind::Plain },
+    Mode { name: "plugins", bench: "plugins", sets: &["core"], limit: 150, env: &[], linux: true, alone: false, cold: false, mutates: false, kind: Kind::Plain },
     // Internet radio against a stand-in it starts itself; ends with a CPU comparison (a station
     // against the same MP3 from the disk) and the page's CPU on a realistic directory, so it runs
     // alone.
