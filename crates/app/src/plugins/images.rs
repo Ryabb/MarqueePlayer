@@ -7,8 +7,9 @@
 //! session, in memory only, the last `MAX_KEPT` of them. One that cannot be had is not asked
 //! for again this session: its tile keeps its placeholder. A plugin's pictures wait their turn
 //! (`MAX_ASKED` of its own at a time, `QUEUE` of all plugins'): one not asked for yet is asked
-//! for when another of its plugin's comes in. A plugin turned off is forgotten: what it asked
-//! for that is still waiting is not fetched (`GONE`), and what comes for it after is let go.
+//! for when another of its plugin's comes in. A plugin turned off is forgotten, and so are all
+//! plugins' asks when the server changes: what was asked for before that and is still waiting
+//! is not fetched (`TURNS`), and what comes for it after is let go.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -45,11 +46,19 @@ thread_local! {
     static ORDER: RefCell<VecDeque<Key>> = const { RefCell::new(VecDeque::new()) };
     /// Handed to the workers, not settled yet.
     static ASKED: RefCell<HashSet<Key>> = RefCell::new(HashSet::new());
-    static WORKER: RefCell<Option<Sender<(Key, super::Reach)>>> = const { RefCell::new(None) };
+    static WORKER: RefCell<Option<Sender<Job>>> = const { RefCell::new(None) };
 }
 
-/// Plugins forgotten since they last asked for a picture: the workers fetch none of theirs.
-static GONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// A picture to fetch, with what its plugin might reach then, and the turn it was asked in.
+type Job = (Key, super::Reach, u64);
+
+/// Each plugin's turn: one more each time it is forgotten. A job of an earlier turn is not
+/// fetched, as what its plugin may reach may have changed.
+static TURNS: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+
+fn turn(plugin: &str) -> u64 {
+    TURNS.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|t| t.get(plugin).copied()).unwrap_or(0)
+}
 
 /// The picture at `url` for a tile of `plugin`'s, if it has come; otherwise `None` (the
 /// placeholder), and it is asked for, once a session, when the plugin may reach its host:
@@ -68,9 +77,8 @@ pub fn get(plugin: &str, url: &str) -> Option<slint::Image> {
         !a.contains(&key) && a.iter().filter(|(p, _)| p == plugin).count() < MAX_ASKED && a.insert(key.clone())
     });
     if ask {
-        GONE.lock().unwrap_or_else(PoisonError::into_inner).retain(|p| p != plugin);
         let tx = WORKER.with(|w| w.borrow_mut().get_or_insert_with(spawn_workers).clone());
-        if tx.try_send((key.clone(), reach)).is_err() {
+        if tx.try_send((key.clone(), reach, turn(plugin))).is_err() {
             ASKED.with(|a| a.borrow_mut().remove(&key));
         }
     }
@@ -82,21 +90,33 @@ pub fn forget(plugin: &str) {
     LOADED.with(|l| l.borrow_mut().retain(|(p, _), _| p != plugin));
     ORDER.with(|o| o.borrow_mut().retain(|(p, _)| p != plugin));
     ASKED.with(|a| a.borrow_mut().retain(|(p, _)| p != plugin));
-    GONE.lock().unwrap_or_else(PoisonError::into_inner).push(plugin.into());
+    *TURNS.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(HashMap::new).entry(plugin.into()).or_default() += 1;
 }
 
-fn spawn_workers() -> Sender<(Key, super::Reach)> {
-    let (tx, rx) = bounded::<(Key, super::Reach)>(QUEUE);
+/// The server changed: what each plugin asked for and is still waiting is not fetched, since
+/// `$server` led elsewhere then; it is asked for again when its tile is drawn.
+pub fn server_changed() {
+    let asked: Vec<String> = ASKED.with(|a| a.borrow_mut().drain().map(|(p, _)| p).collect());
+    let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+    for p in asked {
+        *turns.get_or_insert_with(HashMap::new).entry(p).or_default() += 1;
+    }
+}
+
+fn spawn_workers() -> Sender<Job> {
+    let (tx, rx) = bounded::<Job>(QUEUE);
     for _ in 0..WORKERS {
         let rx = rx.clone();
         let _ = std::thread::Builder::new().name("mp-plugin-images".into()).spawn(move || {
             // Ends when the app's side is gone.
-            while let Ok((key, reach)) = rx.recv() {
-                let gone = GONE.lock().unwrap_or_else(PoisonError::into_inner).contains(&key.0);
+            while let Ok((key, reach, asked_in)) = rx.recv() {
+                if turn(&key.0) != asked_in {
+                    continue;
+                }
                 // The first address and each it is sent on to, alike.
                 let allowed = |url: &str| reach.allows(url) && super::net::inside(&key.0, url).is_none();
-                let pixels = if gone || !allowed(&key.1) { None } else { crate::radio::logos::fetch(&key.1, Some(&allowed)).and_then(|b| picture(&b)) };
-                crate::state::post(move |st| settled(st, key, pixels));
+                let pixels = if !allowed(&key.1) { None } else { crate::radio::logos::fetch(&key.1, Some(&allowed)).and_then(|b| picture(&b)) };
+                crate::state::post(move |st| settled(st, key, asked_in, pixels));
             }
         });
     }
@@ -111,8 +131,12 @@ fn picture(bytes: &[u8]) -> Option<Pixels> {
 }
 
 /// On the UI thread: a picture has come (or not), and its tiles on screen show it; let go when
-/// its plugin may no longer reach it (turned off).
-fn settled(st: &Rc<State>, key: Key, pixels: Option<Pixels>) {
+/// its plugin may no longer reach it (turned off), or it was asked for before its plugin was
+/// forgotten.
+fn settled(st: &Rc<State>, key: Key, asked_in: u64, pixels: Option<Pixels>) {
+    if turn(&key.0) != asked_in {
+        return;
+    }
     ASKED.with(|a| a.borrow_mut().remove(&key));
     if !super::may_reach(&key.0, &key.1) {
         return;

@@ -623,6 +623,7 @@ pub fn server_changed() {
     let server = current_server();
     if SERVER.with(|s| s.replace(server.clone())) != server {
         net::set_server(server.as_ref().and_then(|s| s.url.as_deref()));
+        images::server_changed();
         workers(|w| w.server_changed(server.clone()));
     }
 }
