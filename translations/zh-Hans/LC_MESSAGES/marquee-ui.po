@@ -4128,7 +4128,7 @@ msgstr "你已登录的服务器"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches {}."
-msgstr "访问 {}。"
+msgstr "连接 {}。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
@@ -4149,6 +4149,10 @@ msgstr "会得知播放队列中正在播放什么、接下来播放什么，可
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "连接你为它输入的主机。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "”、“"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
@@ -4176,7 +4180,7 @@ msgstr "在播放栏中添加“{}”按钮。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
-msgstr "不再要求其他权限。"
+msgstr "不要求其他权限。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "It asks for more than you allowed. Turn it on to allow that too."

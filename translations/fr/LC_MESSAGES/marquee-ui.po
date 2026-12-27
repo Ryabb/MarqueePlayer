@@ -4159,7 +4159,7 @@ msgstr "le serveur auquel vous êtes connecté"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches {}."
-msgstr "Accède à {}."
+msgstr "Joint {}."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
@@ -4175,15 +4175,19 @@ msgstr "Sait ce que vous recherchez."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what plays from your queue and what comes next, adds songs to its end, and plays songs when you press its buttons."
-msgstr "Sait ce qui est lu depuis votre file d'attente et ce qui vient ensuite, ajoute des morceaux à la fin et lit des morceaux quand vous appuyez sur ses boutons."
+msgstr "Sait ce qui est lu depuis votre file d'attente et ce qui vient ensuite, ajoute des titres à la fin et lit des titres quand vous appuyez sur ses boutons."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "Joint les hôtes que vous saisissez pour elle."
 
 #: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr " », « "
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
-msgstr "Ajoute « {} » aux menus des morceaux."
+msgstr "Ajoute « {} » aux menus des titres."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of albums."

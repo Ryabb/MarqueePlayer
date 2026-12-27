@@ -4151,6 +4151,10 @@ msgid "Reaches the hosts you type for it."
 msgstr "入力したホストに接続します。"
 
 #: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "」、「"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
 msgstr "曲のメニューに「{}」を追加します。"
 

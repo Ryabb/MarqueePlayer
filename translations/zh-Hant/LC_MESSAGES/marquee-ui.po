@@ -4128,7 +4128,7 @@ msgstr "你已登入的伺服器"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches {}."
-msgstr "存取 {}。"
+msgstr "連線 {}。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
@@ -4149,6 +4149,10 @@ msgstr "會得知待播清單中正在播放什麼、接下來播放什麼，可
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "連線你為它輸入的主機。"
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "」、「"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
@@ -4176,7 +4180,7 @@ msgstr "在播放列中加入「{}」按鈕。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Asks for nothing more."
-msgstr "不再要求其他權限。"
+msgstr "不要求其他權限。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "It asks for more than you allowed. Turn it on to allow that too."
@@ -4184,7 +4188,7 @@ msgstr "它要求的超出你允許的範圍。開啟它即可一併允許。"
 
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
-msgstr "它因錯誤而停止；原因請見記錄。關閉再開啟即可重新啟動。"
+msgstr "它因錯誤而停止；原因請見記錄檔。關閉再開啟即可重新啟動。"
 
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
@@ -4196,7 +4200,7 @@ msgstr "{} 已更新到 {}"
 
 #: crates/app/src/plugins/update.rs
 msgid "{} was not updated; the log says why"
-msgstr "{} 未更新；原因請見記錄"
+msgstr "{} 未更新；原因請見記錄檔"
 
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"

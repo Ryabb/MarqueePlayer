@@ -4213,6 +4213,10 @@ msgid "Reaches the hosts you type for it."
 msgstr "Обращается к хостам, которые вы для него введёте."
 
 #: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "», «"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
 msgstr "Добавляет «{}» в меню треков."
 

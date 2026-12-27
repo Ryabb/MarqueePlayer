@@ -4182,6 +4182,10 @@ msgid "Reaches the hosts you type for it."
 msgstr "Bereikt de hosts die je ervoor typt."
 
 #: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "’, ‘"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
 msgstr "Voegt ‘{}’ toe aan de menu's van nummers."
 

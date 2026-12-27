@@ -4182,6 +4182,10 @@ msgid "Reaches the hosts you type for it."
 msgstr "Raggiunge gli host che scrivi per lui."
 
 #: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "», «"
+
+#: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
 msgstr "Aggiunge «{}» ai menu dei brani."
 
@@ -4215,7 +4219,7 @@ msgstr "Chiede più di quanto hai permesso. Attivalo per permettere anche questo
 
 #: crates/app/src/plugins/mod.rs
 msgid "It stopped with an error; the log says why. Turn it off and on to start it again."
-msgstr "Si è fermato con un errore; il registro dice perché. Disattivalo e riattivalo per avviarlo di nuovo."
+msgstr "Si è fermato con un errore; il log dice perché. Disattivalo e riattivalo per avviarlo di nuovo."
 
 #: crates/app/src/plugins/pages.rs
 msgid "A page of {}."
@@ -4227,7 +4231,7 @@ msgstr "{} aggiornato alla versione {}"
 
 #: crates/app/src/plugins/update.rs
 msgid "{} was not updated; the log says why"
-msgstr "{} non è stato aggiornato; il registro dice perché"
+msgstr "{} non è stato aggiornato; il log dice perché"
 
 #: crates/app/src/radio/connect.rs
 msgid "the station refused the connection"

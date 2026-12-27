@@ -4128,7 +4128,7 @@ msgstr "로그인한 서버"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches {}."
-msgstr "{}에 접속합니다."
+msgstr "{}에 연결합니다."
 
 #: crates/app/src/plugins/mod.rs
 msgid "Is told what you play."
@@ -4149,6 +4149,10 @@ msgstr "대기열에서 재생 중인 음악과 다음에 나올 곡을 전달�
 #: crates/app/src/plugins/mod.rs
 msgid "Reaches the hosts you type for it."
 msgstr "직접 입력한 호스트에 연결합니다."
+
+#: crates/app/src/plugins/mod.rs
+msgid "”, “"
+msgstr "”, “"
 
 #: crates/app/src/plugins/mod.rs
 msgid "Adds “{}” to the menus of songs."
@@ -8213,7 +8217,7 @@ msgstr "다른 사람이 만든 기능입니다. 각각 허용해야만 실행�
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Copy a plugin's folder into the plugins folder, then start Marquee Player again."
-msgstr "플러그인 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
+msgstr "플러그인의 폴더를 플러그인 폴더에 복사한 다음 Marquee Player를 다시 시작하세요."
 
 #: crates/app/ui/pages/settings/connections.slint
 msgid "Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update."
