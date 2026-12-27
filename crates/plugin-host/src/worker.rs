@@ -15,6 +15,7 @@
 //! misses those after them until it catches up.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
@@ -24,7 +25,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use plugin_api::{API, Action, Event, HttpRequest, HttpResult, Network, Permissions, Reply, ServerInfo, label, valid_key};
 
 use crate::module::Lines;
-use crate::{Instance, Net, Output, Storage, policy};
+use crate::{Fault, Instance, Net, Output, Storage, policy};
 
 pub const MIN_TIMER_MS: u64 = 250;
 pub const MAX_TIMERS: usize = 32;
@@ -118,7 +119,17 @@ impl Worker {
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, behind) = (stop.clone(), Arc::new((AtomicUsize::new(0), AtomicUsize::new(0))));
         let waiting = behind.clone();
-        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || run(setup, rx, own, out, stopped, waiting))?;
+        let thread = std::thread::Builder::new().name(format!("mp-plugin-{}", setup.id)).spawn(move || {
+            // A fault of the app's own on this thread (the panic is logged as any is) still
+            // ends the run as the app expects: failed, then stopped.
+            let told = out.clone();
+            if catch_unwind(AssertUnwindSafe(|| run(setup, rx, own, out, stopped, waiting))).is_err() {
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    told(Output::Failed(Fault::Crashed("the app's plugin host failed".into())));
+                    told(Output::Stopped);
+                }));
+            }
+        })?;
         Ok(Worker { tx, behind, stop, thread: Some(thread) })
     }
 

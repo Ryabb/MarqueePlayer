@@ -592,6 +592,18 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
 }
 
 #[test]
+fn a_fault_of_the_app_s_own_on_the_thread_still_ends_the_run() {
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let setup = Setup { id: "test".into(), wasm: echo(r#"{"actions": [{"type": "notify", "text": "Hi"}]}"#), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
+    let _w = Worker::start(setup, move |o| {
+        assert!(!matches!(o, Output::Actions(_)), "the app's fault");
+        let _ = tx.send(o);
+    }).unwrap();
+    let seen = until(&rx, |o| matches!(o, Output::Stopped));
+    assert!(seen.iter().any(|o| matches!(o, Output::Failed(Fault::Crashed(_)))), "{seen:?}");
+}
+
+#[test]
 fn timers_fire_while_events_keep_coming() {
     // Sets its timer at `started` (the message's tenth byte is its type's first letter); takes a
     // while over each other event, so they come faster than it answers them.
