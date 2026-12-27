@@ -26,11 +26,13 @@
 //!   out; gone for a search with operators, and once turned off; one not allowed it, never
 //!   told;
 //! - one with a page kept out of the sidebar (`sidebar = false`): no entry for it, an Open
-//!   button on its row that opens it, `open_page` in answer to a press on its other page; its
+//!   button on its page in Settings that opens it, `open_page` in answer to a press on its other page; its
 //!   other page's entry listed in Settings > Interface > Sidebar, and left out by its switch;
 //! - one asking for hosts the user types: a field on its row; an address with a scheme refused;
 //!   a host typed and allowed kept, told, and reached (a stand-in on this machine); kept when
-//!   its plugin.toml is replaced, as an update does; removed, no longer reached;
+//!   its plugin.toml is replaced, as an update does; its own page in Settings opened from its
+//!   row, with the field and the host; removed, no longer reached, gone from its page; back to
+//!   the list with its row outlined, and closed by another section;
 //! - one that names where its updates are published, against a stand-in for GitHub on
 //!   127.0.0.1: not asked about with Check for plugin updates off; asked once turned on, the
 //!   newer release offered on its row; one whose module is not signed with its key refused, the
@@ -738,11 +740,14 @@ pub fn run() {
         let p = app.global::<Plugins>().get_list().iter().find(|p| p.id == "bench-hosts");
         check(r, "updated: the host it was allowed kept, and reached again", p.as_ref().is_some_and(|p| p.more.starts_with("1.1") && p.hosts.iter().any(|x| x == h.borrow().as_str())) && paths == ["/cover.png"], format!("{paths:?}"));
         views::go(st, Page::Settings);
-        views::settings_jump(st, settings::nav::CONNECTIONS, "Check for plugin updates");
+        views::settings_section(st, settings::nav::CONNECTIONS);
+        app.global::<Actions>().invoke_plugin_details("bench-hosts".into());
     });
-    step!(2600, |_st, app, _r| app.global::<Nav>().set_page_scroll(-1400.0));
     let (a, h) = (hosts_asked.clone(), stand_in.clone());
-    step!(600, move |_st, app, _r| {
+    step!(600, move |_st, app, r| {
+        let d = app.global::<Plugins>().get_detail();
+        let typed: Vec<String> = d.hosts.iter().map(|x| x.to_string()).collect();
+        check(r, "its row clicked: its own page, with what it asks, the field and the host typed for it", d.id == "bench-hosts" && d.allowed && d.hint.contains("hosts you type") && d.host_label == "Your server's address" && typed == [h.borrow().clone()], format!("{typed:?}"));
         snapshot(app, "plugins-07-hosts");
         if let Some(p) = a.borrow().as_ref() {
             p.lock().unwrap().clear();
@@ -755,6 +760,14 @@ pub fn run() {
         let none = st.settings.borrow().plugins.get("bench-hosts").is_some_and(|g| g.hosts.is_empty());
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-hosts.json")).unwrap_or_default();
         check(r, "removed: out of settings.json, started again without it, not reached", none && paths.is_empty() && told.contains(r#"\"hosts\":[]"#), format!("{paths:?}"));
+        let d = app.global::<Plugins>().get_detail();
+        check(r, "and gone from its page, which stays open", d.id == "bench-hosts" && d.hosts.row_count() == 0, String::new());
+        app.global::<Actions>().invoke_plugin_details("".into());
+        let (d, lit) = (app.global::<Plugins>().get_detail(), app.global::<crate::SettingsView>().get_highlight());
+        check(r, "back to the list: its page closed, its row outlined", d.id.is_empty() && lit == "bench-hosts" && app.global::<crate::SettingsView>().get_section() == settings::nav::CONNECTIONS as i32, lit.to_string());
+        app.global::<Actions>().invoke_plugin_details("bench-hosts".into());
+        views::settings_section(st, settings::nav::LIBRARY);
+        check(r, "another section shown: its page closed", app.global::<Plugins>().get_detail().id.is_empty(), String::new());
         app.global::<Actions>().invoke_plugin_allow("bench-hosts".into(), false);
     });
 

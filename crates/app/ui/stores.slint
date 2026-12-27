@@ -1054,6 +1054,9 @@ export global Discord {
 // Settings > Connections > Plugins (plugins/mod.rs).
 export global Plugins {
     in-out property <[PluginRow]> list;
+    // The plugin whose own page in Settings > Connections > Plugins is open, in place of the
+    // section (its row; an empty id: none). Settings' sections and its filter close it.
+    in-out property <PluginRow> detail;
     // Check for plugin updates (settings.json, `plugin_update_check`).
     in-out property <bool> check-updates;
     // The plugin page shown (Page.plugin): its sidebar entry's id, its title, what it holds.
@@ -1391,6 +1394,8 @@ export global Actions {
     callback discord-set(bool /* on */, string /* application id */);
     // A plugin allowed (with all it asks for) and started, or no longer.
     callback plugin-allow(string /* id */, bool /* on */);
+    // A plugin's own page in Settings opened from its row, or (an empty id) closed again.
+    callback plugin-details(string /* id */);
     // A plugin page's sidebar entry (its id), and a button pressed on the page shown.
     callback plugin-page-open(string);
     callback plugin-pressed(string /* node id */);

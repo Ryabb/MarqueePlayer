@@ -551,13 +551,19 @@ fn row(e: &Entry, grant: Option<&Grant>) -> PluginRow {
 }
 
 /// The list in Settings: each row changed in place when the plugins are the same, so the
-/// switch just turned keeps the keyboard focus. Also the running plugins' buttons.
+/// switch just turned keeps the keyboard focus; and the page of the one open, if one is. Also
+/// the running plugins' buttons.
 fn show(st: &Rc<State>) {
     controls::show(st);
     let Some(app) = st.app.upgrade() else { return };
     let settings = st.settings.borrow();
     app.global::<Plugins>().set_check_updates(settings.plugin_update_check);
     let rows: Vec<PluginRow> = PLUGINS.with(|p| p.borrow().iter().map(|e| row(e, settings.plugins.get(&e.found.manifest.id))).collect());
+    let open = app.global::<Plugins>().get_detail().id;
+    if !open.is_empty() {
+        // Closed when the plugin is gone.
+        app.global::<Plugins>().set_detail(rows.iter().find(|r| r.id == open).cloned().unwrap_or_default());
+    }
     let list = app.global::<Plugins>().get_list();
     if list.row_count() == rows.len() && list.iter().zip(&rows).all(|(a, b)| a.id == b.id) {
         for (i, r) in rows.into_iter().enumerate() {
@@ -567,6 +573,22 @@ fn show(st: &Rc<State>) {
         }
     } else {
         app.global::<Plugins>().set_list(ModelRc::new(VecModel::from(rows)));
+    }
+}
+
+/// Its row in Settings > Connections > Plugins clicked: its own page there, in place of the
+/// section, from the top. With no ID, back to the list, its row in view and outlined for a
+/// moment, as a setting found is.
+pub fn details(st: &Rc<State>, id: &str) {
+    let Some(app) = st.app.upgrade() else { return };
+    if id.is_empty() {
+        let name = app.global::<Plugins>().get_detail().name;
+        return crate::views::settings_jump(st, crate::settings::nav::CONNECTIONS, &name);
+    }
+    let row = PLUGINS.with(|p| p.borrow().iter().find(|e| e.found.manifest.id == id).map(|e| row(e, st.settings.borrow().plugins.get(id))));
+    if let Some(row) = row {
+        app.global::<Plugins>().set_detail(row);
+        app.global::<crate::Nav>().set_page_scroll(0.0);
     }
 }
 

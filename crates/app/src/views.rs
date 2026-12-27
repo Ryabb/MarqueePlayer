@@ -83,6 +83,8 @@ pub fn settings_section(st: &Rc<State>, section: usize) {
     v.set_hits(ModelRc::default());
     v.set_highlight("".into());
     v.set_section(section as i32);
+    // A plugin's own page in Connections closes too.
+    app.global::<crate::Plugins>().set_detail(Default::default());
     app.global::<Nav>().set_page_scroll(0.0);
     if section == settings::nav::ABOUT {
         crate::about::refresh(st);

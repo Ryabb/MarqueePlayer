@@ -80,7 +80,7 @@ key = "RWS3TAmSPWhWszrIaLaSSFDokObQrRCHcHFpAufcYTIs7xp70THJWXxC"
   means whichever music server the user is signed in to. Requests go nowhere else. An IPv4
   address is written as four plain numbers (`192.0.2.1`); one written any other way
   (`3221225985`, `0xc0.0.2.1`) is refused.
-- `user_network` labels a field on the plugin's row in Settings where the user types a host of
+- `user_network` labels a field on the plugin's page in Settings where the user types a host of
   their own (their server, say) and allows it, up to 4. Those hosts are the user's: they are
   kept in the app's settings, not in `plugin.toml`, so an update keeps them. The plugin is told
   them with `hosts_changed`; see [Network](#network).
@@ -338,7 +338,7 @@ off, or stopped with an error, its entries go, and a page of it on screen gives 
 The user can leave any of them out of the sidebar in Settings > Interface > Sidebar.
 
 A page with `sidebar = false` has no entry: a page for signing in, say, that is opened once. The
-plugin's row in Settings > Connections > Plugins has an **Open** button for the first such page,
+plugin's page in Settings > Connections > Plugins has an **Open** button for the first such page,
 and the plugin can open any of its pages with `open_page` in answer to a `pressed` or
 `submitted` of its own (a Sign in button on its other pages, or in its section of Search), so
 that it never takes the screen by itself: at another time, it is refused. It is also left out

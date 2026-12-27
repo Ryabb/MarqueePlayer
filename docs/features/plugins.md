@@ -6,9 +6,11 @@ choose whether it runs. One copy works on Windows, Linux and macOS; the Android 
 run plugins.
 
 Open **Settings > Connections > Plugins**. **Installed plugins** lists each plugin in the
-plugins folder with what it asks for; **More** shows its version, its author and what it says
-it does. Nothing runs until you turn its switch on, and turning it off stops it at once. You
-can also search Settings for `plugins`.
+plugins folder with what it asks for and its switch. Nothing runs until you turn its switch
+on, and turning it off stops it at once. Click a plugin (or its **Open**) for its own page:
+its version, its author and what it says it does, its switch again, and what you set for it,
+such as the hosts you type for it and its update. **Plugins** at the top of that page goes
+back to the list. You can also search Settings for `plugins`.
 
 ## Install or remove a plugin
 
@@ -70,7 +72,7 @@ ask for, and its row says what:
   station plays. What it added is like anything you add: remove it as you would. When you
   press a button on its page or its section of Search (**Play** on a mix, say), it may play
   songs in place of your queue, as playing an album does; it can never do that by itself.
-- **Reaches the hosts you type for it**: once it is on, its row has a field (the plugin names
+- **Reaches the hosts you type for it**: once it is on, its page has a field (the plugin names
   it: **Your server's address**, say). Type a host there, with its port if it needs one
   (`music.example.net:4533`), and choose **Allow**; it may then reach that host too, even one
   on your own network. **Remove** takes one away. Up to 4; they are kept when the plugin is
@@ -98,7 +100,7 @@ click on the name (or Enter or Space on it) folds them away, and again brings th
 and Forward return to them like any page. Settings > Interface > Sidebar lists them with the
 app's own, so you can leave any of them out. With no plugin running, the sidebar is as it
 always was. A plugin can keep a page out of the sidebar itself, one for signing in say:
-**Open** on its row in Settings > Connections > Plugins opens it, and so can a button on its
+**Open** on its page in Settings > Connections > Plugins opens it, and so can a button on its
 other pages. The app draws them with its own lists, buttons, switches and tiles, so they
 follow your theme and work with the keyboard and a screen reader. Their words are the
 plugin's own: it is told the language you chose, and writes in it if it can. A tile's picture
@@ -121,10 +123,10 @@ plugin's `plugin.toml` names. Turn on **Check for plugin updates** (off unless y
 and Marquee Player asks GitHub once a day whether such a plugin you turned on has a newer
 version; it asks at once when you turn it on, and at the next start after a day.
 
-1. A newer version shows under the plugin: **Version 1.2.0 is out**.
-2. Choose **Update**. The app downloads it and installs it only if every file is signed with the
-   key the installed plugin names, for that plugin and that version. Otherwise nothing changes,
-   and the log says why.
+1. A newer version shows on the plugin's row and on its page: **Version 1.2.0 is out**.
+2. Choose **Update** on its page. The app downloads it and installs it only if every file is
+   signed with the key the installed plugin names, for that plugin and that version. Otherwise
+   nothing changes, and the log says why.
 3. The plugin starts again as the new version. If the new version asks for more than you
    allowed, it stays off until you turn it on to allow that too.
 
