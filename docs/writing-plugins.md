@@ -245,7 +245,7 @@ A request's `result` holds one of the three, by name:
 | `show_search` | Its section of Search's results for a `query`, as nodes in `children` (see [Search](#search)). Only with `search` |
 | `queue_add` | Songs added to the end of the `queue` it was told, by the music server's IDs (`remote_ids`, 1 to 50); never starts playback (see [The queue](#the-queue)). Only with `queue` |
 | `queue_play` | Songs played in place of the queue, from the first, by the music server's IDs (`remote_ids`, 1 to 50); only in answer to a `pressed`, `submitted`, `menu_chosen` or `songs_chosen` (see [The queue](#the-queue)). Only with `queue` |
-| `set_control` | One of its buttons (`[[controls]]`) shown `on`, as a switch is, or off, by its `id` (see [Controls](#controls)) |
+| `set_control` | One of its buttons (`[[controls]]` in the queue panel or on the player bar) shown `on`, as a switch is, or off, by its `id`; any other `id` is refused (see [Controls](#controls)) |
 
 An action the app does not know, or one it refuses (a `show_page` for a page the manifest does
 not list, say), is left out and logged, the plugin is told with `refused`, and the reply's

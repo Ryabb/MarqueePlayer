@@ -33,7 +33,7 @@ impl Net for Held {
 fn start_with(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>) {
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into()), Network::SignedInServer], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()] };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Values::default()), granted, net, pages: vec!["picks".into()], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -262,7 +262,7 @@ fn a_request_that_cannot_be_read_is_told_as_refused() {
 #[test]
 fn only_a_plugin_allowed_the_server_is_told_its_address() {
     let (tx, rx) = crossbeam_channel::unbounded();
-    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -303,7 +303,7 @@ fn no_more_than_eight_requests_are_out_at_once() {
     let net = Arc::new(Held::default());
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone(), pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm: echo(&format!(r#"{{"actions": [{}]}}"#, requests.join(","))), storage: Box::new(Values::default()), granted, net: net.clone(), pages: vec![], controls: vec![] };
     let _w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -412,7 +412,7 @@ fn start_counted(wasm: Vec<u8>, net: Arc<dyn Net>) -> (Worker, Receiver<Output>,
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let (tx, rx) = crossbeam_channel::unbounded();
     let granted = Permissions { network: vec![Network::Host("api.example.com".into())], ..Default::default() };
-    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Calls(calls.clone())), granted, net, pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm, storage: Box::new(Calls(calls.clone())), granted, net, pages: vec![], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();
@@ -475,7 +475,7 @@ fn only_a_plugin_allowed_listening_is_told_what_plays() {
     for listening in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { listening, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -494,7 +494,7 @@ fn only_a_plugin_allowed_the_library_sees_and_arranges_an_artist_page() {
     for library in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { library, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(arrange), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -514,7 +514,7 @@ fn only_a_plugin_allowed_the_queue_is_told_how_much_is_left() {
     for queue in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { queue, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(""), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -533,7 +533,7 @@ fn a_plugin_adds_to_the_queue_only_when_allowed_and_one_at_a_time() {
     for queue in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { queue, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(add), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(add), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -567,7 +567,7 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
     for queue in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { queue, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(play), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec!["picks".into()] };
+        let setup = Setup { id: "test".into(), wasm: echo(play), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec!["picks".into()], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -592,12 +592,26 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
 }
 
 #[test]
+fn a_plugin_shows_on_only_the_buttons_its_manifest_lists() {
+    let reply = r#"{"actions": [{"type": "set_control", "id": "keep", "on": true}, {"type": "set_control", "id": "made-up", "on": true}]}"#;
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let setup = Setup { id: "test".into(), wasm: echo(reply), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec!["keep".into()] };
+    let _w = Worker::start(setup, move |o| {
+        let _ = tx.send(o);
+    }).unwrap();
+    let seen = until(&rx, |o| matches!(o, Output::Actions(_)));
+    let shown: Vec<_> = seen.iter().filter_map(|o| if let Output::Actions(a) = o { Some(a.clone()) } else { None }).flatten().collect();
+    assert_eq!(shown, [Action::SetControl { id: "keep".into(), on: true }], "{seen:?}");
+    assert!(seen.iter().any(|o| matches!(o, Output::Refused { action, why } if action == "set_control" && why.contains("made-up"))), "{seen:?}");
+}
+
+#[test]
 fn only_a_plugin_allowed_search_sees_and_answers_what_is_searched() {
     let answer = r#"{"actions": [{"type": "show_search", "query": "aardvark", "children": [{"kind": "text", "text": "Found"}]}]}"#;
     for search in [false, true] {
         let (tx, rx) = crossbeam_channel::unbounded();
         let granted = Permissions { search, ..Default::default() };
-        let setup = Setup { id: "test".into(), wasm: echo(answer), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![] };
+        let setup = Setup { id: "test".into(), wasm: echo(answer), storage: Box::new(Values::default()), granted, net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
         let w = Worker::start(setup, move |o| {
             let _ = tx.send(o);
         }).unwrap();
@@ -672,7 +686,7 @@ fn what_storage_held_back_is_written_when_due_without_a_call() {
     let written = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let (tx, rx) = crossbeam_channel::unbounded();
     let storage = Box::new(Later(Instant::now() + Duration::from_millis(300), written.clone()));
-    let setup = Setup { id: "test".into(), wasm: echo(""), storage, granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![] };
+    let setup = Setup { id: "test".into(), wasm: echo(""), storage, granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
     let w = Worker::start(setup, move |o| {
         let _ = tx.send(o);
     }).unwrap();

@@ -62,6 +62,8 @@ pub struct Setup {
     pub net: Arc<dyn Net>,
     /// The IDs of its manifest's pages, the only ones `show_page` may name.
     pub pages: Vec<String>,
+    /// The IDs of its manifest's buttons, the only ones `set_control` may name.
+    pub controls: Vec<String>,
 }
 
 pub struct Worker {
@@ -99,6 +101,7 @@ struct Run {
     stop: Arc<AtomicBool>,
     out: Out,
     pages: Vec<String>,
+    controls: Vec<String>,
     /// What the reply being carried out had refused, to tell the plugin.
     refusals: Vec<(String, String)>,
     /// The refusals logged this minute.
@@ -169,7 +172,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), held_bodies: 0, tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default(), added: None };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), held_bodies: 0, tx, stop, out, pages: setup.pages, controls: setup.controls, refusals: Vec::new(), lines: Lines::default(), added: None };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).chain(run.instance.storage_due()).min();
@@ -352,7 +355,7 @@ impl Run {
                     }
                     Err(why) => self.refuse("queue_add", why),
                 },
-                Action::SetControl { id, .. } if !valid_key(&id) => self.refuse("set_control", format!("not a control ID: {:?}", label(&id, 64))),
+                Action::SetControl { id, .. } if !self.controls.contains(&id) => self.refuse("set_control", format!("its manifest has no button {:?}", label(&id, 64))),
                 Action::SetControl { id, on } => for_app.push(Action::SetControl { id, on }),
                 Action::QueuePlay { .. } if !self.granted.queue => self.refuse("queue_play", "not allowed the queue".into()),
                 Action::QueuePlay { .. } if !answering => self.refuse("queue_play", "only in answer to a press or Enter on one of its pages".into()),
