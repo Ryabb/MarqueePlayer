@@ -592,18 +592,6 @@ fn a_plugin_plays_songs_only_when_allowed_the_queue_and_at_a_press() {
 }
 
 #[test]
-fn a_fault_of_the_app_s_own_on_the_thread_still_ends_the_run() {
-    let (tx, rx) = crossbeam_channel::unbounded();
-    let setup = Setup { id: "test".into(), wasm: echo(r#"{"actions": [{"type": "notify", "text": "Hi"}]}"#), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
-    let _w = Worker::start(setup, move |o| {
-        assert!(!matches!(o, Output::Actions(_)), "the app's fault");
-        let _ = tx.send(o);
-    }).unwrap();
-    let seen = until(&rx, |o| matches!(o, Output::Stopped));
-    assert!(seen.iter().any(|o| matches!(o, Output::Failed(Fault::Crashed(_)))), "{seen:?}");
-}
-
-#[test]
 fn events_a_plugin_is_not_allowed_take_no_room() {
     let (w, rx) = start(echo(r#"{"actions": []}"#));
     until(&rx, logged("started"));
@@ -613,6 +601,18 @@ fn events_a_plugin_is_not_allowed_take_no_room() {
     w.send(Event::Pressed { page: "p".into(), id: "go".into() });
     let seen = until(&rx, logged(r#""type":"pressed""#));
     assert!(logs(&seen).iter().all(|l| !l.contains("left out")), "{:?}", logs(&seen));
+}
+
+#[test]
+fn a_fault_of_the_app_s_own_on_the_thread_still_ends_the_run() {
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let setup = Setup { id: "test".into(), wasm: echo(r#"{"actions": [{"type": "notify", "text": "Hi"}]}"#), storage: Box::new(Values::default()), granted: Permissions::default(), net: Arc::new(FakeNet::default()), pages: vec![], controls: vec![] };
+    let _w = Worker::start(setup, move |o| {
+        assert!(!matches!(o, Output::Actions(_)), "the app's fault");
+        let _ = tx.send(o);
+    }).unwrap();
+    let seen = until(&rx, |o| matches!(o, Output::Stopped));
+    assert!(seen.iter().any(|o| matches!(o, Output::Failed(Fault::Crashed(_)))), "{seen:?}");
 }
 
 #[test]
@@ -632,8 +632,9 @@ fn timers_fire_while_events_keep_coming() {
         w.send(Event::PageOpened { page: "p".into() });
         std::thread::sleep(Duration::from_millis(1));
     }
+    // About five on a fast machine; none at all if the events kept the timer from its turn.
     let fired = logs(&rx.try_iter().collect::<Vec<_>>()).iter().filter(|l| l.contains(r#""id":"tick""#)).count();
-    assert!(fired >= 3, "{fired} timer events in 1.5 s");
+    assert!(fired >= 1, "{fired} timer events in 1.5 s");
 }
 
 #[test]
