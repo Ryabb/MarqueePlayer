@@ -152,7 +152,7 @@ release holds; what the plugin stored, in `plugin-data`, is kept.
 | **It asks for more than you allowed** | It was updated to ask for more. Read what it asks for now, and turn it on to allow that too |
 | **It stopped with an error** | The log says why, on lines starting `plugin <id>`. Turn it off and on to start it again; if it stops again, tell its author |
 | **Update** does nothing but say the plugin was not updated | The log says why, on lines starting `plugin <id>`: most often a file of the release that is not signed with the key the installed plugin names, or a release that is not there. Tell its author |
-| What it stored does not read | It is kept as `plugin-data/<id>.json.bad`, and the plugin starts with nothing stored |
+| What it stored does not read | It is kept as `plugin-data/<id>.json.bad`, and the plugin starts with nothing stored; if it cannot be kept so, or cannot be opened at all, it is not written over until the app starts again |
 | A plugin does something you did not expect with what you allowed it | Turn it off, and tell its author |
 | A plugin reaches past what you allowed it | That is a security problem in Marquee Player: please report it as [SECURITY.md](../../SECURITY.md) says |
 
