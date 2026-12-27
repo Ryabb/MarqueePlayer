@@ -98,16 +98,26 @@ pub fn show(st: &Rc<State>) {
     queue.truncate(MAX_BUTTONS);
     player.truncate(MAX_BUTTONS);
     let g = app.global::<Plugins>();
-    if differ(&g.get_queue_buttons(), &queue) {
-        g.set_queue_buttons(ModelRc::new(VecModel::from(queue)));
+    if let Some(new) = changed(&g.get_queue_buttons(), queue) {
+        g.set_queue_buttons(new);
     }
-    if differ(&g.get_player_buttons(), &player) {
-        g.set_player_buttons(ModelRc::new(VecModel::from(player)));
+    if let Some(new) = changed(&g.get_player_buttons(), player) {
+        g.set_player_buttons(new);
     }
 }
 
-fn differ(was: &ModelRc<PluginControl>, now: &[PluginControl]) -> bool {
-    was.row_count() != now.len() || was.iter().zip(now).any(|(a, b)| a != *b)
+/// The buttons `was` shows changed in place to `now` when they are the same buttons, so one
+/// shown on or off keeps the keyboard; a new model when they are not.
+fn changed(was: &ModelRc<PluginControl>, now: Vec<PluginControl>) -> Option<ModelRc<PluginControl>> {
+    if was.row_count() != now.len() || was.iter().zip(&now).any(|(a, b)| a.plugin != b.plugin || a.id != b.id) {
+        return Some(ModelRc::new(VecModel::from(now)));
+    }
+    for (i, b) in now.into_iter().enumerate() {
+        if was.row_data(i).as_ref() != Some(&b) {
+            was.set_row_data(i, b);
+        }
+    }
+    None
 }
 
 /// Its button `id` was pressed where `page` says (`$queue`, `$player`).

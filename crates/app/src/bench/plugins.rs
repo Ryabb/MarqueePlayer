@@ -42,8 +42,8 @@
 //! - one playing songs at a press on its page: the queue replaced, the first playing, a song
 //!   the library lacks left out; one adding to the menu of a song: its row says so, its entry
 //!   last under its name, chosen: told the song, and its answer played; one with a button in
-//!   the queue panel: named by its plugin, pressed and told, shown on as it answered, gone once
-//!   it is off; and one on the player bar, the same; an artist's tile with no menu while no
+//!   the queue panel: named by its plugin, pressed and told, shown on in place as it answered,
+//!   gone once it is off; and one on the player bar, the same; an artist's tile with no menu while no
 //!   plugin adds to it; one adding to the menus of albums, artists and playlists: its row says
 //!   so, its entry last in an album's, chosen: told the album with the server's ID and its
 //!   songs, and its answer played; told a playlist's songs in order; an artist's tile with only
@@ -878,18 +878,24 @@ pub fn run() {
         crate::plugins::install(st);
         app.global::<Actions>().invoke_plugin_allow("bench-switch".into(), true);
     });
-    step!(800, |_st, app, r| {
+    let model: Rc<RefCell<Option<slint::ModelRc<crate::PluginControl>>>> = Rc::default();
+    let m = model.clone();
+    step!(800, move |_st, app, r| {
         let b: Vec<_> = app.global::<Plugins>().get_queue_buttons().iter().collect();
+        *m.borrow_mut() = Some(app.global::<Plugins>().get_queue_buttons());
         let hint = row(app, "bench-switch").map(|r| r.1).unwrap_or_default();
         let radio = app.global::<crate::Icons>().get_radio();
         check(r, "one with a button in the queue panel: shown, named by its plugin, off, its row says so", b.len() == 1 && b[0].tip == "bench-switch: Keep going" && b[0].glyph == radio && !b[0].on && hint.contains("Adds the button \u{201c}Keep going\u{201d} to the queue."), format!("{} {hint}", b.len()));
         app.global::<Nav>().set_queue_open(true);
         app.global::<Actions>().invoke_plugin_control_pressed("bench-switch".into(), "$queue".into(), "keep".into());
     });
-    step!(1000, |st, app, r| {
+    step!(1000, move |st, app, r| {
         let told = std::fs::read_to_string(st.paths.plugin_data().join("bench-switch.json")).unwrap_or_default();
         let on = app.global::<Plugins>().get_queue_buttons().row_data(0).is_some_and(|b| b.on);
         check(r, "its button pressed: told so, as the queue's, and shown on as it answered", told.contains(r#"\"page\":\"$queue\",\"id\":\"keep\""#) && on, told);
+        // Changed in place, so a button pressed with the keyboard keeps it.
+        let same = model.borrow().as_ref() == Some(&app.global::<Plugins>().get_queue_buttons());
+        check(r, "shown on in place: the same buttons, not new ones", same, String::new());
         snapshot(app, "plugins-08-queue-button");
         app.global::<Nav>().set_queue_open(false);
         app.global::<Actions>().invoke_plugin_allow("bench-switch".into(), false);
