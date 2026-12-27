@@ -616,8 +616,9 @@ fn make_art(
 /// (0: before schema 8) are read again by the next full scan (`fill_tags`), and their
 /// folders regrouped. 9: "feat." with no space after it, full-width brackets
 /// (`names::featured`); a folder's titled tracks without an album artist are one album
-/// whatever their numbers (`group`).
-pub const TAGS_VERSION: i64 = 9;
+/// whatever their numbers (`group`). 10: every release type, not only the first ("album;
+/// live").
+pub const TAGS_VERSION: i64 = 10;
 
 /// Tracks read per transaction by `fill_tags`, whole folders at a time.
 const TAGS_BATCH: usize = 384;

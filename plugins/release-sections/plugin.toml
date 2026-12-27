@@ -1,0 +1,15 @@
+[plugin]
+id = "release-sections"
+name = "Release sections"
+version = "1.0.0"
+api = 1
+author = "Marquee Player"
+description = "Puts an artist's albums in sections by release type: albums, EPs, singles, live albums, compilations, soundtracks, remixes and demos."
+
+[permissions]
+library = "read"
+
+[[pages]]
+id = "options"
+title = "Sections"
+settings = true

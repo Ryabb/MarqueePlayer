@@ -26,7 +26,10 @@ The checks to pass before a push, in order, stopping at the first failure:
     date with the source's messages, placeholders matching (untranslated ones a warning);
   - clippy over the workspace with -D warnings, without and with the bench harness
     (--features marquee-player/bench);
-  - the workspace's tests.
+  - the workspace's tests;
+  - the plugins that come with the app (plugins/): each one's clippy and tests, and, where
+    the wasm32-unknown-unknown target is installed, that its plugin.wasm is what its source
+    builds (cargo xtask plugins --check); skipped and said so where it is not.
 Builds on the `fast` profile (Cargo.toml). Exits with the failing step's exit code. CI runs
 the same checks on Windows and Ubuntu, and on macOS when asked (.github/workflows/desktop.yml).
 
@@ -118,6 +121,19 @@ pub fn run(args: Vec<String>) -> Result<(), Fail> {
     report::step("clippy (without the bench harness)", || clippy(&["--workspace"], &[]))?;
     report::step("clippy (with the bench harness)", || clippy(&["-p", "marquee-player"], &["--features", "bench"]))?;
     report::step("tests (fast profile)", || cmd::status(&mut ws.cargo(&ws.target, &["test", "--workspace", "--profile", "fast", "--no-fail-fast"])))?;
+    for dir in crate::plugins::bundled(&ws.root) {
+        let name = crate::plugins::name(&dir);
+        report::step(&format!("clippy and tests of plugins/{name}"), || {
+            let code = cmd::status(&mut crate::plugins::cargo(&ws, &dir, &["clippy", "--locked", "--all-targets", "--", "-D", "warnings"]))?;
+            if code != 0 { Ok(code) } else { cmd::status(&mut crate::plugins::cargo(&ws, &dir, &["test", "--locked"])) }
+        })?;
+    }
+    if crate::plugins::wasm_target(&ws.root) {
+        report::step("the plugins' modules are what their source builds (cargo xtask plugins --check)", || crate::plugins::verify(&ws))?;
+    } else {
+        report::heading("the plugins' modules (cargo xtask plugins --check)");
+        println!("skipped: the wasm32-unknown-unknown target is not installed (rustup target add wasm32-unknown-unknown)");
+    }
     println!();
     println!("All checks passed.");
     Ok(())

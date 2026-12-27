@@ -213,6 +213,12 @@ fn update_catalog_clients(st: &State) {
         write::set_client(client.clone(), writes);
         streaming::set_client(client);
     }
+    crate::plugins::server_changed();
+}
+
+/// The signed-in server, if any: whether it is Plex, and its address.
+pub fn signed_in_server() -> Option<(bool, String)> {
+    with(|c| c.signed_in.as_ref().map(|s| (s.account.is_plex(), s.account.url.clone())))
 }
 
 fn restore_fields(st: &State, account: &Account) {

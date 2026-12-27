@@ -1,0 +1,13 @@
+[package]
+name = "marquee-plugin"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Writing a Marquee Player plugin in Rust: a trait to implement and a macro that makes it the module's, the app's functions (log, clock, random bytes, storage) as safe calls. Built for wasm32-unknown-unknown; elsewhere it has stand-ins, for a plugin's own tests."
+
+[dependencies]
+# The messages and page nodes, without the manifest reader (a plugin never reads one).
+plugin-api = { path = "../plugin-api", default-features = false }
+serde_json.workspace = true

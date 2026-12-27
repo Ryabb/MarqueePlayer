@@ -1,9 +1,11 @@
-// Settings > Connections: Last.fm, ListenBrainz, Discord.
+// Settings > Connections: Last.fm, ListenBrainz, Discord, plugins, and a plugin's own page.
 
 import { Theme } from "../../theme.slint";
-import { Player, Actions, LastFm, ListenBrainz, Server, Discord } from "../../stores.slint";
-import { Icons, TextButton, LineField, SettingCard, SettingRow, SwitchRow, StatusNote } from "../../widgets.slint";
+import { Player, Actions, LastFm, ListenBrainz, Server, Discord, Plugins } from "../../stores.slint";
+import { Icons, TextButton, LineField, SettingCard, SettingRow, SwitchRow, StatusNote, Switch } from "../../widgets.slint";
 import { SectionHead, ServiceHead } from "parts.slint";
+import { PluginRow } from "../../types.slint";
+import { PluginBlocks } from "../plugin.slint";
 
 // ---- Connections (Last.fm, ListenBrainz, Discord) -----------------------------
 
@@ -178,6 +180,140 @@ export component ConnectionsSection inherits VerticalLayout {
                     label: @tr("Save the Discord application ID");
                     clicked => { Actions.discord-set(Discord.enabled, Discord.app-id); }
                 }
+            }
+        }
+    }
+    // Plugins (plugins/mod.rs): a gap above, as for Discord.
+    VerticalLayout {
+        padding-top: 12px;
+        ServiceHead { title: @tr("Plugins"); blurb: @tr("Features others wrote. Each runs only once you allow it."); }
+    }
+    SettingCard {
+        SettingRow {
+            label: @tr("Installed plugins");
+            hint: @tr("Copy a plugin's folder into the plugins folder, then start Marquee Player again.");
+            TextButton {
+                text: @tr("Open plugins folder");
+                glyph: Icons.folder;
+                clicked => { Actions.plugins-open-folder(); }
+            }
+        }
+        SwitchRow {
+            label: @tr("Check for plugin updates");
+            hint: @tr("Once a day, GitHub is asked whether a plugin you turned on that names where its updates are published has a newer version. Nothing is installed until you click Update.");
+            checked: Plugins.check-updates;
+            toggled => { Actions.plugins-check-updates(!Plugins.check-updates); }
+        }
+        // Each plugin: its switch, and its own page (below), opened by a click on its row.
+        for p in Plugins.list: SettingRow {
+            label: p.name;
+            // An update out is said here too: it is installed from the plugin's page.
+            hint: p.update != "" ? @tr("Version {} is out", p.update) + " " + p.hint : p.hint;
+            clickable: true;
+            clicked => { Actions.plugin-details(p.id); }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: end;
+                Switch {
+                    checked: p.allowed;
+                    label: p.name;
+                    toggled => { Actions.plugin-allow(p.id, !p.allowed); }
+                }
+                TextButton {
+                    text: @tr("Open");
+                    glyph: Icons.chevron-right;
+                    label: @tr("Open {}", p.name);
+                    clicked => { Actions.plugin-details(p.id); }
+                }
+            }
+        }
+    }
+}
+
+// ---- A plugin's own page (plugins/mod.rs, `details`) ---------------------------
+
+// In place of the Connections section: what it says of itself, its switch and what it asks
+// for, then what the user sets for it: the hosts typed for it, its page kept out of the
+// sidebar, its update; and, while it runs, its page of settings as it last showed it.
+export component PluginSettings inherits VerticalLayout {
+    spacing: 16px;
+    private property <PluginRow> p: Plugins.detail;
+    HorizontalLayout {
+        alignment: start;
+        TextButton {
+            text: @tr("Plugins");
+            glyph: Icons.back;
+            label: @tr("Back to the plugins");
+            clicked => { Actions.plugin-details(""); }
+        }
+    }
+    ServiceHead { title: p.name; blurb: p.more; }
+    SettingCard {
+        SwitchRow {
+            label: p.name;
+            hint: p.hint;
+            checked: p.allowed;
+            divider: false;
+            toggled => { Actions.plugin-allow(p.id, !p.allowed); }
+        }
+        // The hosts the user types for it: a field to allow one, and each allowed with Remove.
+        if p.host-label != "": SettingRow {
+            label: p.host-label;
+            hint: p.hosts.length == 0 ? @tr("A name or address, with its port if it needs one. It reaches only what you allow here.") : "";
+            HorizontalLayout {
+                spacing: 8px;
+                host := LineField {
+                    preferred-width: 220px;
+                    placeholder: "music.example.net:4533";
+                    label: p.host-label;
+                    accepted(text) => { if Actions.plugin-add-host(p.id, text) { self.text = ""; } }
+                }
+                TextButton {
+                    text: @tr("Allow");
+                    label: @tr("Allow {} to reach it", p.name);
+                    clicked => { if Actions.plugin-add-host(p.id, host.text) { host.text = ""; } }
+                }
+            }
+        }
+        for h in p.hosts: SettingRow {
+            label: h;
+            hint: @tr("You allowed {} to reach it.", p.name);
+            TextButton {
+                text: @tr("Remove");
+                label: @tr("Stop {} from reaching {}", p.name, h);
+                clicked => { Actions.plugin-remove-host(p.id, h); }
+            }
+        }
+        if p.page != "": SettingRow {
+            label: p.page-title;
+            hint: @tr("A page of {} kept out of the sidebar.", p.name);
+            TextButton {
+                text: @tr("Open");
+                label: @tr("Open {}", p.page-title);
+                clicked => { Actions.plugin-page-open(p.page); }
+            }
+        }
+        if p.update != "": SettingRow {
+            label: @tr("Version {} is out", p.update);
+            hint: @tr("Installed only if its author's key signed it. It starts again once updated, unless it asks for more.");
+            TextButton {
+                text: p.updating ? @tr("Updating…") : @tr("Update");
+                label: p.updating ? @tr("Updating…") : @tr("Update {}", p.name);
+                clicked => { Actions.plugin-update(p.id); }
+            }
+        }
+    }
+    if p.settings: SettingCard {
+        VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 6px;
+            padding-bottom: 16px;
+            PluginBlocks {
+                blocks: Plugins.blocks;
+                pressed(id) => { Actions.plugin-pressed(id); }
+                submitted(id, text) => { Actions.plugin-submitted(id, text); }
+                toggled(id, on) => { Actions.plugin-toggled(id, on); }
             }
         }
     }

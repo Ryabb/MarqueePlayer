@@ -6,8 +6,9 @@
 //! 429 comes back as a `Head`, as WinHTTP gives it. When `follow` is true, ureq follows up
 //! to 10 redirects to any address (including https to http); signed-in requests (carrying an
 //! `Authorization` header, or made via the `*_same_server` calls such as Subsonic's) pass
-//! `follow = false` and are followed by `follow_same_server` in `lib.rs` instead, which
-//! refuses scheme changes and other hosts or ports. Without ureq's `gzip` feature nothing is
+//! `follow = false` and are followed by `follow` in `lib.rs` instead, which
+//! refuses scheme changes and other hosts or ports (or, for `download_checked`, any address
+//! its caller does not allow). Without ureq's `gzip` feature nothing is
 //! decompressed: a body comes as sent.
 
 use std::io::Read;
@@ -108,6 +109,8 @@ pub(super) fn download(req: &Request, sink: &mut dyn Sink, follow: bool) -> Resu
         etag: text("etag"),
         last_modified: text("last-modified"),
         icy: crate::ICY_HEADERS.iter().filter_map(|&n| text(n).map(|v| (n, v))).collect(),
+        // Names come in lower case.
+        headers: if sink.every_header() { response.headers().iter().filter_map(|(k, v)| Some((k.as_str().to_owned(), v.to_str().ok()?.trim().to_owned()))).collect() } else { Vec::new() },
     };
     if sink.head(&head).is_break() {
         return Ok((head, true));

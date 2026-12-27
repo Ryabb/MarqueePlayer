@@ -79,8 +79,8 @@ pub struct Models {
     pub grid: Rc<AlbumModel>,
     /// The open shelf's full page.
     pub shelf: Rc<AlbumModel>,
-    pub artist_albums: Rc<AlbumModel>,
-    pub artist_appears: Rc<AlbumModel>,
+    /// The artist page's sections, in order (as many as it has had at most).
+    pub artist: RefCell<Vec<Rc<AlbumModel>>>,
     pub search_albums: Rc<AlbumModel>,
     /// Artists, Genres and Labels tiles (an `Album` per tile: its name as the title).
     pub artists: Rc<AlbumModel>,

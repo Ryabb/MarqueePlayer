@@ -8,6 +8,7 @@
 //! - `perf`: what a change costs to draw against its base, two builds compared (`perf/`);
 //! - `media`: the README's screenshots and loops, taken again (`media.rs`);
 //! - `i18n`: the messages to translate, into the template and the catalogs (`i18n.rs`);
+//! - `plugins`: the plugins that come with the app, built into their modules (`plugins.rs`);
 //! - `release`: a numbered release for this system, packaged (`release/`).
 //!
 //! Where cargo builds, for every command: `--target-dir DIR`, else `CARGO_TARGET_DIR`, else
@@ -21,6 +22,7 @@ mod cmd;
 mod media;
 mod i18n;
 mod perf;
+mod plugins;
 mod release;
 mod report;
 mod workspace;
@@ -43,6 +45,8 @@ Commands:
            installer; Linux, the AppImage; macOS, the disk image
   i18n     the messages to translate, extracted into translations/ (template and catalogs);
            --check checks them (docs/translating.md)
+  plugins  the plugins that come with the app (plugins/), built into their plugin.wasm;
+           --check checks that each is what its source builds
   help     this text (`cargo xtask help <command>`, or `<command> --help`, for one command)
 
 Options every command takes:
@@ -78,12 +82,13 @@ fn run(command: &str, args: Vec<String>) -> Result<(), Fail> {
         "perf" => perf::run(args),
         "media" => media::run(args),
         "i18n" => i18n::run(args),
+        "plugins" => plugins::run(args),
         "help" | "--help" | "-h" => match args.first().map(String::as_str) {
             None => {
                 println!("{HELP}");
                 Ok(())
             }
-            Some(c @ ("build" | "check" | "bench" | "perf" | "media" | "release" | "i18n")) => run(c, vec!["--help".into()]),
+            Some(c @ ("build" | "check" | "bench" | "perf" | "media" | "release" | "i18n" | "plugins")) => run(c, vec!["--help".into()]),
             Some(other) => Err(Fail::usage(format!("no command is called `{other}` (cargo xtask --help lists them)"))),
         },
         other => Err(Fail::usage(format!("no command is called `{other}` (cargo xtask --help lists them)"))),

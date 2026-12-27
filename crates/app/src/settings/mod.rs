@@ -452,6 +452,10 @@ pub struct Settings {
     /// an id this version does not have (a later version's page) is kept and does nothing, and
     /// the entries that always show (Home, Settings) ignore it.
     pub sidebar_hidden: Vec<String>,
+    /// The running plugins' groups of the sidebar folded away under their headings, by their id
+    /// (`plugin:<id>`; `sidebar.rs`, `fold`). Settings files from before it load with all open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sidebar_folded: Vec<String>,
     /// Settings > Interface > Language: a language's code (`marquee_i18n::LANGUAGES`, "fr",
     /// "en-US"), or empty to follow the system's (`language.rs`). A code this version does not
     /// have follows the system's too, and is kept.
@@ -466,6 +470,18 @@ pub struct Settings {
     /// The newest version the automatic check announced in the pill: each is announced once.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub update_announced: String,
+    /// The plugins the user allowed, by ID, with what each was allowed (`plugins/mod.rs`). A
+    /// plugin not here does not run.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugins: BTreeMap<String, crate::plugins::Grant>,
+    /// Settings > Connections > Plugins > Check for plugin updates (`plugins/update.rs`): GitHub
+    /// asked once a day for the releases of each plugin turned on that names where they are
+    /// published. Off unless turned on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plugin_update_check: bool,
+    /// When GitHub was last asked about the plugins' releases (seconds since 1970; 0: never).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub plugin_update_checked_at: u64,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -562,6 +578,10 @@ impl Default for Settings {
             theme: String::new(),
             follow_art: None,
             sidebar_hidden: Vec::new(),
+            sidebar_folded: Vec::new(),
+            plugins: BTreeMap::new(),
+            plugin_update_check: false,
+            plugin_update_checked_at: 0,
         }
     }
 }

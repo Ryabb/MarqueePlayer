@@ -2,7 +2,7 @@
 // file of its own beside this one.
 
 import { Theme } from "../../theme.slint";
-import { Nav, Home, Library, Actions, Focus, Keys, Output, LastFm, ListenBrainz, Server, Discord, Lyrics, Visualizer, SettingsView } from "../../stores.slint";
+import { Nav, Home, Library, Actions, Focus, Keys, Output, LastFm, ListenBrainz, Server, Discord, Lyrics, Visualizer, SettingsView, Plugins } from "../../stores.slint";
 import { AutoFlickable } from "../../autoscroll.slint";
 import { Icon, Icons, SearchField, FocusRing, FocusTarget, SettingCard, Hairline } from "../../widgets.slint";
 import { EqualizerSection, EqPinnedCurve } from "../../eq.slint";
@@ -12,7 +12,7 @@ import { PlaybackSection } from "playback.slint";
 import { VizPreview, NowPlayingSection } from "now-playing.slint";
 import { InterfaceSection } from "interface.slint";
 import { SystemSection } from "system.slint";
-import { ConnectionsSection } from "connections.slint";
+import { ConnectionsSection, PluginSettings } from "connections.slint";
 import { KeysSection } from "keys.slint";
 import { AboutSection } from "about.slint";
 
@@ -369,7 +369,8 @@ export component SettingsPage inherits Rectangle {
             if SettingsView.filter == "" && SettingsView.section == 3: NowPlayingSection { }
             if SettingsView.filter == "" && SettingsView.section == 4: InterfaceSection { }
             if SettingsView.filter == "" && SettingsView.section == 5: SystemSection { }
-            if SettingsView.filter == "" && SettingsView.section == 6: ConnectionsSection { }
+            if SettingsView.filter == "" && SettingsView.section == 6 && Plugins.detail.id == "": ConnectionsSection { }
+            if SettingsView.filter == "" && SettingsView.section == 6 && Plugins.detail.id != "": PluginSettings { }
             if SettingsView.filter == "" && SettingsView.section == 7: KeysSection { }
             if SettingsView.filter == "" && SettingsView.section == 8: AboutSection { }
         }

@@ -83,6 +83,9 @@ pub fn settings_section(st: &Rc<State>, section: usize) {
     v.set_hits(ModelRc::default());
     v.set_highlight("".into());
     v.set_section(section as i32);
+    // A plugin's own page in Connections closes too, with its page of settings.
+    app.global::<crate::Plugins>().set_detail(Default::default());
+    crate::plugins::pages::leave();
     app.global::<Nav>().set_page_scroll(0.0);
     if section == settings::nav::ABOUT {
         crate::about::refresh(st);
@@ -300,6 +303,12 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
             Page::Shelf
         }
         Route::SearchAll { kind, query } => fill_search_all(st, *kind, query),
+        Route::Plugin { plugin, page, .. } => {
+            if !crate::plugins::pages::fill(st, plugin, page) {
+                return false;
+            }
+            Page::Plugin
+        }
         Route::Settings(section) => {
             crate::output::rescan_devices();
             let v = app.global::<SettingsView>();
@@ -331,6 +340,12 @@ fn show(st: &Rc<State>, route: &Route, scroll: f32) -> bool {
             *p
         }
     };
+    // Only once the next page is filled: when it no longer exists, the plugin page on screen
+    // stays, and what is pressed on it still reaches its plugin. A plugin page in place of
+    // another has said so itself (`pages::fill`).
+    if page != Page::Plugin {
+        crate::plugins::pages::leave();
+    }
     // The scroll goes in before the page switch, so the page is created already there.
     app.global::<Nav>().set_page_scroll(scroll);
     app.global::<Nav>().set_page(page);
@@ -1623,9 +1638,14 @@ pub fn open_artist(st: &Rc<State>, key_or_name: &str) {
 
 /// The artist tile at `index` of the artists shown.
 pub fn open_artist_at(st: &Rc<State>, index: usize) {
-    if let Some(key) = ARTISTS_SHOWN.with(|a| a.borrow().get(index).map(|(key, _)| key.clone())) {
+    if let Some(key) = artist_at(index) {
         open_artist(st, &key);
     }
+}
+
+/// The key of the artist on tile `index` of Artists.
+pub fn artist_at(index: usize) -> Option<String> {
+    ARTISTS_SHOWN.with(|a| a.borrow().get(index).map(|(key, _)| key.clone()))
 }
 
 /// A credit as links: each credited artist where their name stands in it (`kind` "track"
@@ -1689,13 +1709,47 @@ fn fill_artist(st: &Rc<State>, key: &str) {
     let favs = favourite_set(st, top.iter().map(|t| t.id));
     st.lists.artist.set(top, favs, false);
     st.lists.artist.set_playing(playing_track_id(st));
-    st.models.artist_albums.set(own);
-    st.models.artist_appears.set(appears);
+    let artist_key = artist.as_ref().map_or_else(|| key.to_owned(), |a| a.key.clone());
+    let known = artist.map(|a| a.name);
+    show_artist_sections(st, crate::plugins::artist::opened(&artist_key, known.as_deref(), own, appears));
+    let name = known.unwrap_or_else(|| tr!("Not in the library"));
     let p = app.global::<ArtistPage>();
-    p.set_name(artist.map_or_else(|| tr!("Not in the library"), |a| a.name).into());
-    p.set_albums(ModelRc::from(st.models.artist_albums.clone()));
-    p.set_appears(ModelRc::from(st.models.artist_appears.clone()));
+    p.set_name(name.into());
     p.set_top(ModelRc::from(st.lists.artist.clone()));
+}
+
+thread_local! {
+    /// The artist page's sections as drawn: changed row by row, so a section that stays keeps
+    /// its grid when another artist is opened.
+    static ARTIST_SECTIONS: Rc<VecModel<crate::AlbumSection>> = Rc::new(VecModel::default());
+}
+
+/// The artist page's grids, in order; a section without albums is left out.
+pub fn show_artist_sections(st: &Rc<State>, sections: Vec<(String, Vec<Album>)>) {
+    let Some(app) = st.app.upgrade() else { return };
+    let mut models = st.models.artist.borrow_mut();
+    let mut n = 0;
+    ARTIST_SECTIONS.with(|drawn| {
+        for (title, albums) in sections.into_iter().filter(|(_, albums)| !albums.is_empty()) {
+            if models.len() == n {
+                models.push(AlbumModel::new(Vec::new()));
+            }
+            models[n].set(albums);
+            let title = slint::SharedString::from(title);
+            if drawn.row_data(n).is_none_or(|d| d.title != title) {
+                let row = crate::AlbumSection { title, albums: ModelRc::from(models[n].clone()) };
+                if n < drawn.row_count() { drawn.set_row_data(n, row) } else { drawn.push(row) }
+            }
+            n += 1;
+        }
+        for m in &models[n..] {
+            m.set(Vec::new());
+        }
+        while drawn.row_count() > n {
+            drawn.remove(drawn.row_count() - 1);
+        }
+        app.global::<ArtistPage>().set_sections(ModelRc::from(drawn.clone()));
+    });
 }
 
 // ---- search ---------------------------------------------------------------------
@@ -1726,6 +1780,7 @@ pub fn show_search(st: &Rc<State>, id: u64, results: Result<library::SearchResul
     s.set_more_tracks(r.more_tracks);
     s.set_operators(r.operators);
     s.set_hint(if r.notes.is_empty() { "".into() } else { tr!("Searched as text: {}", r.notes.join(" \u{b7} ")).into() });
+    crate::plugins::search::searched(st, &s.get_query(), r.operators);
 }
 
 // ---- playlists ------------------------------------------------------------------

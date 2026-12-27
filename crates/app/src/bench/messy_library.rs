@@ -148,6 +148,8 @@ pub fn run_library() {
         check(r, "two spellings of a title: case and spaces merge, other words do not", has("Patchwork", "Scarlet Foxes", 8) && has("Patchwork (Deluxe)", "Scarlet Foxes", 1), String::new());
         let dates: Option<(String, String, String)> = st.db.query_row("SELECT date, genre, label FROM albums WHERE title = 'Dates'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok();
         check(r, "album values are the most common (fullest date of the year)", dates == Some(("2004-03-15".into(), "Pop".into(), "Paper Moon".into())), format!("{dates:?}"));
+        let types: Option<String> = st.db.query_row("SELECT release_type FROM albums WHERE title = 'Live'", [], |r| r.get(0)).ok();
+        check(r, "every release type of a file is kept", types.as_deref() == Some("album; live"), format!("{types:?}"));
         let paper: Vec<(String, i64)> = query::album_artists(&st.db).unwrap_or_default().into_iter().filter(|g| library::names::norm(&g.name) == "the paper harbour").map(|g| (g.name, g.albums)).collect();
         check(r, "names in other case and spacing are one artist, in the most common spelling", paper == vec![("The Paper Harbour".to_owned(), 4)], format!("{paper:?}"));
         let zoe = query::album_artists(&st.db).unwrap_or_default().into_iter().filter(|g| g.name.starts_with("Zo")).count();
@@ -167,6 +169,8 @@ pub fn run_library() {
         check(r, "she appears on the compilation and as a featured artist", ["Summer Hits 2003", "Low Tide"].iter().all(|t| appears.iter().any(|a| a.title == *t)), String::new());
         let page = app.global::<ArtistPage>();
         check(r, "the page names her", page.get_name() == "Mara Lind", page.get_name().to_string());
+        let titles: Vec<String> = page.get_sections().iter().map(|s| s.title.to_string()).collect();
+        check(r, "her albums, then those she appears on", titles == ["Albums", "Appears on"], format!("{titles:?}"));
     });
     step!(300, |st, _app, _r| views::open_artist(st, "Kenji Arai"));
     step!(1200, |st, app, r| {

@@ -22,6 +22,8 @@ library, on Windows, Linux and macOS.
 - **[Themes](docs/features/theming.md)** let you switch palettes, install your own and choose
   whether the accent follows the album cover. The visualizer follows what you hear.
 - **Internet radio.** Your stations and the radio-browser.info directory.
+- **[Plugins](docs/features/plugins.md)** others write add pages and features. Each runs in a
+  sandbox, only once you allow it.
 - **Listening stats.** What you played, and when.
 - **Smart playlists.** Rules, search operators like `year:1990s -is:remote`, M3U import and export.
 - **And more.** Synced lyrics, Last.fm, ListenBrainz, Discord, tag editing with undo, custom keys,

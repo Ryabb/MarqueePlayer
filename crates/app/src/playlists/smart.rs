@@ -52,6 +52,8 @@ pub enum Act {
     Play { shuffle: bool },
     Enqueue,
     Export { path: PathBuf, relative: bool },
+    /// A plugin's entry `id` in its menu (plugins/controls.rs): the plugin told its songs.
+    Plugin { plugin: String, id: String },
 }
 
 enum Job {
@@ -502,6 +504,10 @@ fn got_act(st: &Rc<State>, id: i64, act: Act, tracks: Vec<Track>) {
         }
         Act::Export { path, relative } => {
             crate::playlists::file::write_tracks(st, &tracks, &path, relative);
+        }
+        Act::Plugin { plugin, id: entry } => {
+            let name = query::playlist_name(&st.db, id).ok().flatten().unwrap_or_default();
+            crate::plugins::controls::songs(&plugin, &entry, "playlist", name, None, &tracks);
         }
     }
     log::debug!("smart playlist {id}: acted");

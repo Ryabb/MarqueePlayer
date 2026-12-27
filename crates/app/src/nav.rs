@@ -27,6 +27,8 @@ pub enum Route {
     /// section replaces the entry rather than adding one: Back leaves Settings, and
     /// returns to the section that was left.
     Settings(usize),
+    /// A plugin's page (plugins/pages.rs), with the title its manifest gives it.
+    Plugin { plugin: String, page: String, title: String },
 }
 
 impl Default for Route {
@@ -44,6 +46,7 @@ impl Route {
             Route::SearchAll { kind, query } => search_title(*kind, query),
             Route::SmartEdit(id) if *id < 0 => tr!("New smart playlist"),
             Route::SmartEdit(_) => tr!("Edit smart playlist"),
+            Route::Plugin { title, .. } => title.clone(),
             other => marquee_i18n::tr_static(other.page_name()).into(),
         }
     }
@@ -57,6 +60,7 @@ impl Route {
             Route::Shelf { .. } => tr_noop!("Shelf"),
             Route::SearchAll { .. } => tr_noop!("Search"),
             Route::Settings(_) => tr_noop!("Settings"),
+            Route::Plugin { .. } => tr_noop!("Plugin"),
             Route::Page(p) => match p {
                 Page::Home => tr_noop!("Home"),
                 Page::Albums => tr_noop!("Albums"),
@@ -77,6 +81,7 @@ impl Route {
                 Page::SmartEdit => tr_noop!("Smart playlist"),
                 Page::Listening => tr_noop!("Listening"),
                 Page::Radio => tr_noop!("Radio"),
+                Page::Plugin => tr_noop!("Plugin"),
             },
         }
     }

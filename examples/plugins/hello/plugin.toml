@@ -1,0 +1,12 @@
+[plugin]
+id = "hello"
+name = "Hello"
+version = "0.1.0"
+api = 1
+author = "Marquee Player"
+description = "An example: a page with a button that counts its presses."
+
+[[pages]]
+id = "hello"
+title = "Hello"
+icon = "sparkle"
