@@ -34,6 +34,8 @@ pub const MAX_IN_FLIGHT: usize = 8;
 pub const MAX_QUEUED: usize = 256;
 /// The bodies of the requests waiting their turn, at most, in bytes; more are refused.
 pub const MAX_QUEUED_BODIES: usize = 8 * 1024 * 1024;
+/// No request is sent while the answers not yet told hold more than this, in bytes.
+pub const MAX_HELD_BODIES: usize = 32 * 1024 * 1024;
 /// The `refused` events sent for one reply, at most: each is a call of its own.
 pub const MAX_TOLD: usize = 8;
 /// One `queue_add` at most this often, and none while the last is not answered.
@@ -90,6 +92,8 @@ struct Run {
     /// Answers held back, in order of when each is to be told: of requests refused before they
     /// were sent, and of those answered sooner than [`MIN_TIMER_MS`] after they were.
     answers: VecDeque<(Instant, String, HttpResult)>,
+    /// The bytes of their bodies.
+    held_bodies: usize,
     tx: Sender<Msg>,
     /// Set by [`Worker::stop`]: what is under way ends, and nothing more is begun.
     stop: Arc<AtomicBool>,
@@ -165,7 +169,7 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             return out(Output::Stopped);
         }
     };
-    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default(), added: None };
+    let mut run = Run { instance, timers: BTreeMap::new(), granted: setup.granted, server: None, net: setup.net, in_flight: 0, queued: VecDeque::new(), queued_bodies: 0, answers: VecDeque::new(), held_bodies: 0, tx, stop, out, pages: setup.pages, refusals: Vec::new(), lines: Lines::default(), added: None };
     let mut ok = run.event(&Event::Started { api: API });
     while ok {
         let next = run.timers.values().map(|t| t.next).chain(run.answers.front().map(|a| a.0)).chain(run.instance.storage_due()).min();
@@ -210,14 +214,17 @@ fn run(setup: Setup, rx: Receiver<Msg>, tx: Sender<Msg>, out: Out, stop: Arc<Ato
             }
             Ok(Msg::HttpDone(id, result, sent)) => {
                 run.in_flight -= 1;
-                run.send_queued();
                 run.hold(sent + Duration::from_millis(MIN_TIMER_MS), id, result);
-                run.answer_held()
+                let ok = run.answer_held();
+                run.send_queued();
+                ok
             }
             Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {
                 run.instance.flush_storage();
-                run.answer_held() && run.fire_timers()
+                let ok = run.answer_held();
+                run.send_queued();
+                ok && run.fire_timers()
             }
         };
     }
@@ -246,6 +253,11 @@ pub fn keep_last(actions: &mut Vec<Action>) {
         })
     });
     actions.reverse();
+}
+
+/// The bytes an answer held back keeps.
+fn held(result: &HttpResult) -> usize {
+    if let HttpResult::Ok { body, .. } = result { body.len() } else { 0 }
 }
 
 fn body_len(req: &HttpRequest) -> usize {
@@ -359,9 +371,11 @@ impl Run {
     fn http(&mut self, req: HttpRequest) {
         let id = req.id.clone();
         let waiting = self.queued.len() + self.answers.len();
+        // The answers not yet told count as waiting, so one sent at once does not pass them.
         let refused = match policy::check(req, &self.granted, self.server.as_deref()) {
-            Ok(req) if self.in_flight < MAX_IN_FLIGHT => return self.send(req),
             Ok(_) if waiting >= MAX_QUEUED => format!("more than {MAX_QUEUED} requests waiting"),
+            Ok(_) if self.held_bodies > MAX_HELD_BODIES => format!("more than {} MiB of answers waiting to be told", MAX_HELD_BODIES / (1024 * 1024)),
+            Ok(req) if self.in_flight < MAX_IN_FLIGHT => return self.send(req),
             Ok(req) if self.queued_bodies + body_len(&req) > MAX_QUEUED_BODIES => format!("more than {} MiB of requests waiting", MAX_QUEUED_BODIES / (1024 * 1024)),
             Ok(req) => {
                 self.queued_bodies += body_len(&req);
@@ -398,6 +412,7 @@ impl Run {
 
     /// An answer to tell at `due`, after those due sooner.
     fn hold(&mut self, due: Instant, id: String, result: HttpResult) {
+        self.held_bodies += held(&result);
         let at = self.answers.partition_point(|a| a.0 <= due);
         self.answers.insert(at, (due, id, result));
     }
@@ -410,6 +425,7 @@ impl Run {
                 return true;
             }
             let (_, id, result) = self.answers.pop_front().expect("one is due");
+            self.held_bodies -= held(&result);
             if !self.event(&Event::HttpDone { id, result }) {
                 return false;
             }
@@ -429,8 +445,11 @@ impl Run {
         }));
     }
 
+    /// Those waiting their turn sent, while fewer are out than may be, and the answers not yet
+    /// told hold no more than [`MAX_HELD_BODIES`].
     fn send_queued(&mut self) {
         while self.in_flight < MAX_IN_FLIGHT
+            && self.held_bodies <= MAX_HELD_BODIES
             && let Some(req) = self.queued.pop_front()
         {
             self.queued_bodies -= body_len(&req);
