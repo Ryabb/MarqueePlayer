@@ -1707,8 +1707,9 @@ fn fill_artist(st: &Rc<State>, key: &str) {
     st.lists.artist.set(top, favs, false);
     st.lists.artist.set_playing(playing_track_id(st));
     let artist_key = artist.as_ref().map_or_else(|| key.to_owned(), |a| a.key.clone());
-    let name = artist.map_or_else(|| tr!("Not in the library"), |a| a.name);
-    show_artist_sections(st, crate::plugins::artist::opened(&artist_key, &name, own, appears));
+    let known = artist.map(|a| a.name);
+    show_artist_sections(st, crate::plugins::artist::opened(&artist_key, known.as_deref(), own, appears));
+    let name = known.unwrap_or_else(|| tr!("Not in the library"));
     let p = app.global::<ArtistPage>();
     p.set_name(name.into());
     p.set_top(ModelRc::from(st.lists.artist.clone()));

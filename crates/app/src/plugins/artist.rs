@@ -39,8 +39,12 @@ thread_local! {
 }
 
 /// An artist's page opened (`views::fill_artist`): its sections as last arranged, and the
-/// plugins told.
-pub fn opened(key: &str, name: &str, own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
+/// plugins told, of an artist in the library (`name`).
+pub fn opened(key: &str, name: Option<&str>, own: Vec<Album>, appears: Vec<Album>) -> Vec<(String, Vec<Album>)> {
+    let Some(name) = name else {
+        OPEN.with(|o| *o.borrow_mut() = None);
+        return arrange(&[], &own, &appears);
+    };
     if super::any_running(|p| p.library) {
         let event = told(key, name, &own, &appears);
         super::workers(|w| w.send(event.clone()));
@@ -162,7 +166,7 @@ mod tests {
     fn only_an_artist_the_plugins_were_told_of_is_arranged() {
         let groups = [AlbumGroup { title: "Singles".into(), albums: vec![1] }];
         assert!(!keep("p", "n:never opened", &groups));
-        opened("n:opened", "Opened", vec![album(1)], vec![]);
+        opened("n:opened", Some("Opened"), vec![album(1)], vec![]);
         assert!(keep("p", "n:opened", &groups));
         assert!(ARRANGED.with(|a| a.borrow().contains_key("n:opened") && !a.borrow().contains_key("n:never opened")));
     }
